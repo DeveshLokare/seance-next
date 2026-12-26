@@ -506,7 +506,7 @@ class ParserTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"EVALUATE", "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "OPEN",
+        @ValueSource(strings = {"GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "OPEN",
                 "CLOSE", "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET", "INITIALIZE", "EXIT"})
         void unsupportedVerbsAreNamed(String verb) {
             UnsupportedFeatureException e = error(proc("DISPLAY 'A'", "   " + verb + " X."),
@@ -541,11 +541,6 @@ class ParserTest {
             UnsupportedFeatureException from = error(proc("ACCEPT X FROM DATE."),
                     UnsupportedFeatureException.class, P, 17);
             assertThat(from.getMessage()).contains("ACCEPT FROM");
-        }
-
-        @Test
-        void nextSentenceIsUnsupported() {
-            error(proc("IF A = 1 NEXT SENTENCE END-IF."), UnsupportedFeatureException.class, P, 17);
         }
 
         @Test
@@ -953,17 +948,6 @@ class ParserTest {
         }
 
         @Test
-        void abbreviatedCombinedConditionsAreUnsupported() {
-            UnsupportedFeatureException e = error(proc("IF A = 1 OR 2 DISPLAY 'X'."),
-                    UnsupportedFeatureException.class, P, 20);
-            assertThat(e.getMessage()).contains("Abbreviated");
-            error(proc("IF A = 1 OR > 2 DISPLAY 'X'."), UnsupportedFeatureException.class, P, 20);
-            error(proc("IF A = 1 AND NOT = 2 DISPLAY 'X'."), UnsupportedFeatureException.class, P, 21);
-            error(proc("IF A > 1 AND < 9 DISPLAY 'X'."), UnsupportedFeatureException.class, P, 21);
-            error(proc("IF A = 1 AND NOT 2 DISPLAY 'X'."), UnsupportedFeatureException.class, P, 25);
-        }
-
-        @Test
         void twoElsesAreRejectedAtTheSecondElse() {
             ParseException e = error(proc("IF A = 1 DISPLAY 'X' ELSE DISPLAY 'Y' ELSE DISPLAY 'Z'."),
                     ParseException.class, P, 46);
@@ -983,7 +967,7 @@ class ParserTest {
             error(proc("IF A = DISPLAY 'X'."), ParseException.class, P, 15);
             error(proc("IF (A = 1 DISPLAY 'X'."), ParseException.class, P, 18);
             error(proc("IF A > 1 OR DISPLAY 'X'."), ParseException.class, P, 20);
-            error(proc("IF A GREATER THAN OR EQUAL TO B CONTINUE."), UnsupportedFeatureException.class, P, 13);
+            error(proc("IF A NOT CONTINUE."), ParseException.class, P, 17);
         }
 
         @Test

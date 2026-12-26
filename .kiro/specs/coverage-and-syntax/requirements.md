@@ -42,7 +42,7 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 1. THE core SHALL provide `Seance.coverage(String)`, which returns a Coverage_Report and never throws a SeanceException.
 2. WHEN a program is fully supported, THE Coverage_Report SHALL have no Findings and SHALL be marked complete.
-3. WHEN a program has several unsupported constructs, THE Coverage_Report SHALL contain one Finding per statement or data clause that has one (the first in it), in source order, at most 500; the count per construct name SHALL include those over 500.
+3. WHEN a program has several unsupported constructs, THE Coverage_Report SHALL contain one Finding per statement or data clause that has one (the first in it; an `EVALUATE` can have one for its subjects and one for each `WHEN`), in source order, at most 500; the count per construct name SHALL include those over 500.
 4. WHEN `Seance.translate` throws an UnsupportedFeatureException, THE Findings SHALL contain one with the same message, line and column. It need not be the first, because translation checks syntax before meaning.
 5. AFTER a Finding in the DATA DIVISION, THE scan SHALL resume at the next clause of the entry or after its period; AFTER a Finding in a statement, at the next verb, scope terminator, ELSE or period of the enclosing block.
 6. IF a ParseException occurs, THEN THE Coverage_Report SHALL be marked incomplete, with the error's message and position, and SHALL keep the Findings before it.
@@ -98,12 +98,12 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 #### Acceptance Criteria
 
-1. THE Front_End SHALL accept `EVALUATE` with one or more subjects joined by `ALSO`, where a subject is an expression, an item, a literal, `TRUE` or `FALSE`, ended by `END-EVALUATE` or a period.
-2. THE Front_End SHALL accept `WHEN` objects `ANY`, `[NOT] value`, `[NOT] value THRU value`, a condition, a partial condition, `TRUE` and `FALSE`, and `WHEN OTHER` as the last branch.
-3. WHEN several `WHEN` phrases precede one statement list, THE Generated_Program SHALL run the list if any of them matches; a last `WHEN` without statements SHALL do nothing (S5e).
+1. THE Front_End SHALL accept `EVALUATE` with one or more subjects joined by `ALSO`, where a subject is an expression, an item, a literal, `TRUE` or `FALSE`, ended by `END-EVALUATE`, a period, or the end of the IF or PERFORM around it.
+2. THE Front_End SHALL accept `WHEN` objects `ANY`, `[NOT] value`, `[NOT] value THRU value`, a condition, a partial condition (`> 10 AND < 20`, `POSITIVE`), `TRUE` and `FALSE`, and `WHEN OTHER` as the last branch, behind a `WHEN` that has statements (S5j, S5k). NOT applies to a whole range.
+3. WHEN several `WHEN` phrases precede one statement list, THE Generated_Program SHALL run the list if any of them matches; a last `WHEN` without statements SHALL do nothing (S5e). It SHALL be followed by `END-EVALUATE` or a period (S5n). IF such an `EVALUATE` is the last statement of another `WHEN`, THEN THE Front_End SHALL report it as unsupported (S5m).
 4. THE Generated_Program SHALL test the branches in source order and run at most one statement list.
-5. IF the number of objects differs from the number of subjects, or the kinds do not match, THEN THE Validator SHALL throw a ParseException.
-6. THE rule on division inside a condition SHALL apply to subjects and objects.
+5. IF the number of objects differs from the number of subjects, or the kinds do not match, THEN THE Front_End SHALL throw a ParseException: a value takes values and partial conditions, a condition takes `TRUE` and `FALSE`, and `TRUE` or `FALSE` takes conditions (S5g, S5h, S5i, S5l).
+6. THE rules for comparisons in a condition (division, mixed kinds, constants, S15) SHALL apply to every subject and object.
 7. THE Input_Generator SHALL treat `WHEN` literals and range ends like literals compared with the subject.
 
 ### Requirement 7: ON SIZE ERROR and REMAINDER
@@ -126,10 +126,11 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 #### Acceptance Criteria
 
-1. THE Front_End SHALL accept abbreviated combined conditions with an omitted subject, or an omitted subject and operator, and SHALL expand them to full relations in the AST.
+1. THE Front_End SHALL accept abbreviated combined conditions with an omitted subject, or an omitted subject and operator, and SHALL expand them to full relations in the AST. IF an abbreviation refers across a parenthesis, or its values stand in parentheses (`A = (1 OR 2)`), THEN THE Front_End SHALL report it as unsupported (S6c, S6d).
 2. THE Front_End SHALL treat `NOT` in an abbreviated condition as `cobc` does, as recorded in the Verified_Table.
 3. THE Front_End SHALL accept `GREATER THAN OR EQUAL TO`, `LESS THAN OR EQUAL TO`, `<>` and `NEXT SENTENCE`.
-4. IF a name in an abbreviated condition is a Condition_Name, THEN THE Front_End SHALL read it as a condition of its own.
+4. IF a name in an abbreviated condition is a Condition_Name, THEN THE Front_End SHALL read it as a condition of its own. It and a sign condition SHALL NOT change what a later abbreviation refers to; with nothing else before it, the abbreviation SHALL be a ParseException (S6b, S6e, S6f).
+5. IF `NOT` stands directly before a comparison that starts with `ZERO`, THEN THE Front_End SHALL report it as unsupported (S16).
 
 ### Requirement 9: INITIALIZE and other statements
 

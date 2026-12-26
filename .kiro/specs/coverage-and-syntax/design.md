@@ -13,11 +13,14 @@ The new syntax fits the v1 architecture: each construct becomes a new AST record
 | S3 | `REMAINDER` with truncated, rounded and decimal quotients; negative operands; size error of the quotient only and of the remainder only |
 | S4 | 88-level lookup: lists, ranges, alphanumeric padding, figurative values; reversed range; `SET` with several names |
 | S5 | `EVALUATE`: `ALSO`, `ANY`, `NOT`, `THRU`, `TRUE`/`FALSE`, stacked `WHEN`, partial conditions; a branch that changes the subject |
+| S5f to S5o | more EVALUATE forms, compared for eight values; malformed WHENs; an empty WHEN at the end of another WHEN |
 | S6 | abbreviated conditions, with `NOT` in each position |
+| S6b to S6f | abbreviations with arithmetic, sign conditions, level-88 names and parentheses |
 | S7 | `INITIALIZE` elementary, group, `REPLACING`, items with VALUE |
 | S8 | continuation of literals (short previous line, doubled quote at the break) and words; `*>`; format directives switched mid-file; tabs and long lines in free format |
 | S9 | `HIGH-VALUES`, `LOW-VALUES`, `QUOTES`, `ALL 'AB'` in MOVE, DISPLAY and comparisons |
-| S10 | `NEXT SENTENCE` versus `CONTINUE` inside nested IFs and an inline PERFORM |
+| S10, S10b | `NEXT SENTENCE` versus `CONTINUE` inside nested IFs, inline PERFORMs and EVALUATE; statements that it always skips |
+| S16 | `NOT` before a comparison that starts with `ZERO` |
 | S13 | `FILLER`, unnamed items, levels, level 88 with every kind of value; malformed forms |
 | S14 | `ALL literal` in VALUE, MOVE, DISPLAY and comparisons, text and numeric |
 | S12 | commas and semicolons as separators; a period that touches the next word |
@@ -74,11 +77,11 @@ The implementation differs from the first draft of this section, which had a `Di
 | 88-level | `ConditionName(name, List<ValueRange>)` in `DataItem.conditionNames()` |
 | condition-name use | `ConditionNameTest(Identifier)`, a `Condition` |
 | `SET ... TO TRUE` | `SetTrue(List<Identifier>)` |
-| `EVALUATE` | `Evaluate(subjects, List<WhenBranch>, Optional<List<Statement>> other)` |
+| `EVALUATE` | `Evaluate(subjects, List<WhenBranch>)`; a `WhenBranch` has its `WhenPhrase`s and statements, and none of the former for `WHEN OTHER`; sealed `EvaluateSubject` and `WhenObject` |
 | Size_Error_Phrase | `Optional<SizeErrorPhrase>` on the ten arithmetic records |
 | `REMAINDER` | `Optional<Identifier> remainder` on the two `DIVIDE ... GIVING` records |
 | `INITIALIZE` | `Initialize(targets, replacing)` |
-| `NEXT SENTENCE` | `NextSentence()` |
+| `NEXT SENTENCE` | `NextSentence()`, always inside a `Sentence(statements)`; other sentences leave no trace in the AST |
 | abbreviated condition | expanded to `And`/`Or`/`Relational`; no node |
 
 A `FILLER` gets the name `FILLER n`, which no program can write, so every map keyed by name keeps working. It has a Java field only when it has level-88 entries.
@@ -96,7 +99,7 @@ private boolean isMidGrade() {
 
 A Condition_Name expands to ordinary relations (`ConditionName.test`), so the emitter, the comparison rules and the `SchemaBuilder` need nothing of their own for it.
 
-- **EVALUATE** becomes `if / else if / else`. A subject that is an arithmetic expression is computed once into a local. A Java `switch` is not used: ranges, `ALSO` and padding rules do not fit it.
+- **EVALUATE** becomes `if / else if / else`. A subject that is an arithmetic expression or a condition is computed once into a local. A Java `switch` is not used: ranges, `ALSO` and padding rules do not fit it. `Evaluate.tests` turns a WHEN phrase into ordinary conditions, and the Validator, the emitter and the `SchemaBuilder` work on those. The chain itself cannot be split over methods: large branches move to helpers, and a chain of more than 60,000 characters is a TranslationException.
 - **Size errors** use a new runtime method and a flag:
 
 ```java
@@ -106,7 +109,7 @@ if (sizeError) { ... } else { ... }
 ```
 
   `tryStore` and `tryStoreRounded` return false and leave the field unchanged when the rounded value needs more than `i` integer digits. A zero divisor still raises `SizeError`; the statement catches it and sets the flag. Statements without the phrase keep using `store`.
-- **NEXT SENTENCE** needs sentence boundaries, which the AST does not keep. The parser records the sentence end, and the emitter wraps the sentence in a labelled block and emits `break sentence;`.
+- **NEXT SENTENCE** needs sentence boundaries. The parser keeps a sentence together as a `Sentence` only when it contains NEXT SENTENCE, and the printer gives it its own period. The emitter wraps it in a labelled block and emits `break sentence;`. At the end of a sentence (`ELSE NEXT SENTENCE.`) no jump is needed. Java rejects unreachable statements, so what a NEXT SENTENCE always skips is left out, with a comment (`SentenceFlow`). A helper method that contains a jump returns `true`, and its caller jumps on.
 - **Figurative constants** other than zero and spaces are filled to the length of the other operand.
 
 ## Input generation

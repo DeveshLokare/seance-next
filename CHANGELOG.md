@@ -6,6 +6,15 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (conditions and EVALUATE)
+- `EVALUATE` with any number of subjects (`ALSO`), values, `THRU` ranges, `ANY`, conditions, partial conditions (`WHEN > 10`), `TRUE`/`FALSE`, stacked `WHEN`s and `WHEN OTHER`. It becomes an `if / else if / else` chain, and its values steer the generated inputs.
+- Abbreviated conditions (`A = 1 OR 2`, `A > 1 AND NOT > 5`), `<>`, and `GREATER` / `LESS THAN OR EQUAL TO`.
+- `NEXT SENTENCE`, as a jump out of a labelled block, or as nothing at the end of a sentence.
+### Changed (conditions and EVALUATE)
+- `ALSO` and `OTHER` are reserved words, as in GnuCOBOL, and no longer accepted as names.
+### Fixed (conditions and EVALUATE)
+- `NOT` directly before a comparison that starts with `ZERO` (`A = 1 OR NOT ZERO = A`) is reported as unsupported. GnuCOBOL 3.2.0 reads `NOT ZERO` as a sign test or crashes, so the Java did something else than the original. `NOT (ZERO = A)` works.
+- A sum or product of literals beyond 64 bits (`COMPUTE N = 5000000 * 5000000 * 5000000`) is reported as unsupported. GnuCOBOL 3.2.0 lets it wrap around, so verification failed.
 ### Added (data entries)
 - Level-88 condition names (lists, `THRU` ranges, every constant) and `SET name ... TO TRUE`. Each becomes a Java method such as `isAtEof()`, and its values steer the generated inputs.
 - `FILLER` and unnamed items, and levels 02 to 04.

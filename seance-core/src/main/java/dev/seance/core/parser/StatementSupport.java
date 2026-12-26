@@ -24,6 +24,10 @@ final class StatementSupport {
                 || Keywords.FIGURATIVE_SPACE.contains(t.text()) || Keywords.OTHER_FIGURATIVES.contains(t.text()));
     }
 
+    static boolean atZero(TokenCursor c) {
+        return c.peek().type() == TokenType.WORD && Keywords.FIGURATIVE_ZERO.contains(c.peek().text());
+    }
+
     /** Consumes a figurative constant, including {@code ALL literal}; {@link #atFigurative} must hold. */
     static FigurativeOperand figurative(TokenCursor c) {
         Token t = c.advance();

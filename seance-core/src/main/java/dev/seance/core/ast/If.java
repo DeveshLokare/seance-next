@@ -12,4 +12,9 @@ public record If(Condition condition, List<Statement> thenBranch, List<Statement
         elseBranch = List.copyOf(elseBranch);
         Objects.requireNonNull(statementText, "statementText");
     }
+
+    @Override
+    public List<List<Statement>> blocks() {
+        return List.of(thenBranch, elseBranch);
+    }
 }

@@ -12,6 +12,7 @@ import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
+import dev.seance.core.ast.Evaluate;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
@@ -43,7 +44,7 @@ import java.util.function.Consumer;
 
 /**
  * Walks a validated program in source order (leading statements, then each paragraph; an IF's then-branch
- * before its else-branch; an inline PERFORM body in place) and records one {@link SchemaEntry} per ACCEPT.
+ * before its else-branch; the branches of an EVALUATE in order; an inline PERFORM body in place) and records one {@link SchemaEntry} per ACCEPT.
  */
 final class SchemaBuilder {
 
@@ -87,12 +88,7 @@ final class SchemaBuilder {
     private static void forEach(List<Statement> statements, Consumer<Statement> visitor) {
         for (Statement s : statements) {
             visitor.accept(s);
-            if (s instanceof If i) {
-                forEach(i.thenBranch(), visitor);
-                forEach(i.elseBranch(), visitor);
-            } else if (s instanceof Perform p) {
-                forEach(p.inlineBody(), visitor);
-            }
+            s.blocks().forEach(b -> forEach(b, visitor));
         }
     }
 
@@ -103,6 +99,9 @@ final class SchemaBuilder {
             case DivideByGiving d -> addName(d.divisor());
             case Compute c -> scan(c.expr());
             case If i -> scan(i.condition());
+            // WHEN values and range ends decide branches just as literals in a condition do.
+            case Evaluate e -> e.branches().forEach(b -> b.phrases().forEach(p ->
+                    e.tests(p).ifPresent(tests -> tests.forEach(this::scan))));
             case Perform p -> {
                 p.paragraph().ifPresent(id -> performedParagraphs.add(id.name()));
                 switch (p.kind()) {
@@ -202,15 +201,11 @@ final class SchemaBuilder {
 
     private void walk(List<Statement> statements, boolean repeatable) {
         for (Statement s : statements) {
-            switch (s) {
-                case Accept a -> entries.add(entryFor(a, repeatable));
-                case If i -> {
-                    walk(i.thenBranch(), repeatable);
-                    walk(i.elseBranch(), repeatable);
-                }
-                case Perform p -> walk(p.inlineBody(), repeatable || p.isInline());
-                default -> { }
+            if (s instanceof Accept a) {
+                entries.add(entryFor(a, repeatable));
             }
+            boolean loop = s instanceof Perform p && p.isInline();
+            s.blocks().forEach(b -> walk(b, repeatable || loop));
         }
     }
 

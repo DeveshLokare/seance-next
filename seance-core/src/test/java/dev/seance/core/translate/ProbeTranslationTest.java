@@ -33,13 +33,12 @@ class ProbeTranslationTest {
 
     /**
      * Probes of syntax that the coverage-and-syntax spec adds. Each must be rejected until its task is done;
-     * remove the name then. S9b (non-numeric data in a numeric item) and S15 (a GnuCOBOL bug) stay.
+     * remove the name then. S9b (non-numeric data in a numeric item), S5m, S6c, S15, S16 and S17 (GnuCOBOL bugs) stay.
      */
     static final Set<String> NOT_SUPPORTED_YET = Set.of(
-            "S1-size-error", "S2-not-size-error", "S3-remainder", "S5-evaluate", "S5b-partial-condition",
-            "S5e-empty-when", "S6-abbreviated", "S7-initialize", "S9b-high-to-numeric", "S10-next-sentence",
-            "S15-negative-literal",
-            "S11-structure");
+            "S1-size-error", "S2-not-size-error", "S3-remainder", "S7-initialize", "S9b-high-to-numeric",
+            "S15-negative-literal", "S11-structure", "S6c-abbreviation-parentheses", "S16-not-zero",
+            "S5m-empty-when-nested", "S17-constant-overflow");
 
     static List<Path> probes() {
         return ProbeFiles.cblFiles();

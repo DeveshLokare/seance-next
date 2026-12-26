@@ -57,10 +57,10 @@ class SeanceTest {
 
     @Test
     void anUnsupportedConstructKeepsItsPosition() {
-        Throwable t = catchThrowable(() -> Seance.translate(source("MAIN-PARA.", "  EVALUATE NUM", "  END-EVALUATE.")));
+        Throwable t = catchThrowable(() -> Seance.translate(source("MAIN-PARA.", "  INSPECT NUM", "  TALLYING NUM.")));
         assertThat(t).isExactlyInstanceOf(UnsupportedFeatureException.class);
         assertThat(((SeanceException) t).line()).isEqualTo(9);
-        assertThat(t.getMessage()).contains("EVALUATE");
+        assertThat(t.getMessage()).contains("INSPECT");
     }
 
     @Test

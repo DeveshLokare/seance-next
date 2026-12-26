@@ -50,10 +50,19 @@ class CoverageProperties {
         List<String> lines = new ArrayList<>(insert(seed, r.nextInt(4)).lines);
         for (int i = r.nextInt(4); i > 0; i--) {
             int at = r.nextInt(lines.size());
-            switch (r.nextInt(4)) {
+            switch (r.nextInt(6)) {
                 case 0 -> lines.remove(at);
                 case 1 -> lines.add(at, lines.get(r.nextInt(lines.size())));
                 case 2 -> lines.set(at, lines.get(at).replace(".", ""));
+                case 3, 4 -> { // one word less, or the same word twice
+                    List<String> words = new ArrayList<>(Arrays.asList(lines.get(at).strip().split(" +")));
+                    int word = r.nextInt(words.size());
+                    String removed = words.remove(word);
+                    if (r.nextBoolean()) {
+                        words.addAll(word, List.of(removed, removed));
+                    }
+                    lines.set(at, "           " + String.join(" ", words));
+                }
                 default -> lines.set(at, lines.get(at).replaceFirst("(\\S+) *$", ""));
             }
         }
@@ -121,12 +130,12 @@ class CoverageProperties {
     }
 
     private static final Pattern STATEMENT = Pattern.compile(
-            " +(MOVE|ADD|SUBTRACT|MULTIPLY|DIVIDE|COMPUTE|IF|PERFORM|DISPLAY|ACCEPT|STOP|GOBACK|CONTINUE)\\b.*");
+            " +(MOVE|ADD|SUBTRACT|MULTIPLY|DIVIDE|COMPUTE|IF|PERFORM|DISPLAY|ACCEPT|STOP|GOBACK|CONTINUE|SET|EVALUATE|NEXT)\\b.*");
 
     /** Each is one statement with one unsupported construct, which starts on its first line. */
     private static final List<String> STATEMENTS = List.of(
             "GO TO ZZ-PARA",
-            "EVALUATE ZZ-A ALSO TRUE|WHEN 1 THRU 5 ALSO ANY DISPLAY 'A'|WHEN OTHER IF 1 = 2|DISPLAY 'B' ELSE|"
+            "EVALUATE ZZ-T(1) ALSO TRUE|WHEN 1 THRU 5 ALSO ANY DISPLAY 'A'|WHEN OTHER IF 1 = 2|DISPLAY 'B' ELSE|"
                     + "DISPLAY 'C' END-IF|END-EVALUATE",
             "READ ZZ-FILE NEXT RECORD INTO ZZ-A|AT END DISPLAY 'E'|NOT AT END CONTINUE|END-READ",
             "CALL 'SUB' USING BY REFERENCE ZZ-A|ON EXCEPTION DISPLAY 'E'|END-CALL",
@@ -138,13 +147,13 @@ class CoverageProperties {
             "PERFORM ZZ-A THRU ZZ-B UNTIL ZZ-A = 1",
             "PERFORM WITH TEST AFTER UNTIL ZZ-A = 1|DISPLAY 'L'|END-PERFORM",
             "PERFORM DISPLAY 'ONCE'|END-PERFORM",
-            "IF ZZ-A = 1 OR 2|DISPLAY 'A' ELSE|DISPLAY 'B'|END-IF",
+            "IF (1 = 2) OR 3|DISPLAY 'A' ELSE|DISPLAY 'B'|END-IF",
             "MOVE FUNCTION MAX(1 2) TO ZZ-A",
             "MOVE ZZ-T(3) TO ZZ-A",
             "SET ZZ-A TO 1",
             "SORT ZZ-S ON ASCENDING KEY ZZ-K|INPUT PROCEDURE IS ZZ-P OUTPUT PROCEDURE IS ZZ-Q",
             "EXIT PERFORM",
-            "NEXT SENTENCE",
+            "INITIALIZE ZZ-A REPLACING NUMERIC DATA BY 1",
             "WRITE ZZ-R FROM ZZ-A AFTER ADVANCING 2 LINES|INVALID KEY DISPLAY 'K' END-WRITE");
 
     private static final List<String> DATA = List.of(

@@ -28,6 +28,8 @@ import dev.seance.core.ast.DisplayOperand;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
+import dev.seance.core.ast.Evaluate;
+import dev.seance.core.ast.EvaluateSubject;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
@@ -38,6 +40,7 @@ import dev.seance.core.ast.If;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
+import dev.seance.core.ast.NextSentence;
 import dev.seance.core.ast.Not;
 import dev.seance.core.ast.NumberLiteral;
 import dev.seance.core.ast.NumericPic;
@@ -55,6 +58,7 @@ import dev.seance.core.ast.Program;
 import dev.seance.core.ast.RelOp;
 import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.Sentence;
 import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.Sign;
 import dev.seance.core.ast.SignCondition;
@@ -67,6 +71,9 @@ import dev.seance.core.ast.SubtractGiving;
 import dev.seance.core.ast.UnaryMinus;
 import dev.seance.core.ast.Value;
 import dev.seance.core.ast.ValueRange;
+import dev.seance.core.ast.WhenBranch;
+import dev.seance.core.ast.WhenObject;
+import dev.seance.core.ast.WhenPhrase;
 
 /**
  * Generates Programs that the Validator accepts and that cover every supported statement, expression,
@@ -117,6 +124,8 @@ public final class ProgramArbitraries {
         private int nameCounter;
 
         private boolean inCondition;
+        /** Whether the statements being generated belong to a {@link Sentence}. */
+        private boolean inSentence;
 
         Builder(Random random) {
             this.r = random;
@@ -128,10 +137,10 @@ public final class ProgramArbitraries {
             for (int i = 1; i <= paragraphCount; i++) {
                 paragraphNames.add("PARA-" + i);
             }
-            List<Statement> leading = statements(0, 0, 4);
+            List<Statement> leading = sentences(0);
             List<Paragraph> paragraphs = new ArrayList<>();
             for (int i = 0; i < paragraphCount; i++) {
-                paragraphs.add(new Paragraph(paragraphNames.get(i), statements(0, i + 1, 4)));
+                paragraphs.add(new Paragraph(paragraphNames.get(i), sentences(i + 1)));
             }
             return new Program("PROG-" + r.nextInt(1000), ws, leading, paragraphs, 0);
         }
@@ -321,11 +330,136 @@ public final class ProgramArbitraries {
             }
             return new If(condition, thenBranch, elseBranch, 0, 0, "");
         }
-        private static final int STATEMENT_KINDS = 23;
+
+        /** The statements of a paragraph; some form a sentence with a NEXT SENTENCE in it. */
+        private List<Statement> sentences(int firstTarget) {
+            List<Statement> out = new ArrayList<>(statements(0, firstTarget, 4));
+            if (r.nextInt(5) == 0) {
+                inSentence = true;
+                List<Statement> own = new ArrayList<>(statements(0, firstTarget, 3));
+                Statement jump = new NextSentence(0, 0, "");
+                if (r.nextInt(6) > 0) {
+                    jump = new If(condition(0), List.of(jump), List.of(), 0, 0, "");
+                }
+                own.add(r.nextInt(own.size() + 1), jump);
+                inSentence = false;
+                out.add(r.nextInt(out.size() + 1), new Sentence(own, 0, 0));
+            }
+            return out;
+        }
+
+        // ------------------------------------------------------------ EVALUATE
+
+        private Statement evaluate(int depth, int firstTarget) {
+            List<EvaluateSubject> subjects = new ArrayList<>();
+            do {
+                subjects.add(subject());
+            } while (r.nextInt(3) == 0);
+            int count = 1 + r.nextInt(4);
+            boolean other = r.nextBoolean();
+            List<WhenBranch> branches = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                List<WhenPhrase> phrases = new ArrayList<>();
+                do {
+                    phrases.add(new WhenPhrase(subjects.stream().map(this::whenObject).toList(), 0, 0, ""));
+                } while (r.nextInt(4) == 0);
+                List<Statement> statements = statements(depth + 1, firstTarget, 2);
+                if (statements.isEmpty() && (other || i < count - 1)) {
+                    statements = List.of(display()); // only the last WHEN may be empty
+                }
+                branches.add(new WhenBranch(phrases, behindEmptyWhen(statements), 0, 0));
+            }
+            if (other) {
+                branches.add(new WhenBranch(List.of(), behindEmptyWhen(statements(depth + 1, firstTarget, 2)), 0, 0));
+            }
+            return new Evaluate(subjects, branches, 0, 0, "");
+        }
+
+        /** An EVALUATE that ends with an empty WHEN may not stand last in another WHEN (probe S5m). */
+        private static List<Statement> behindEmptyWhen(List<Statement> statements) {
+            if (!statements.isEmpty() && statements.get(statements.size() - 1) instanceof Evaluate e
+                    && !e.branches().get(e.branches().size() - 1).isOther()
+                    && e.branches().get(e.branches().size() - 1).statements().isEmpty()) {
+                List<Statement> out = new ArrayList<>(statements);
+                out.add(new Continue(0, 0, ""));
+                return out;
+            }
+            return statements;
+        }
+
+        private EvaluateSubject subject() {
+            return switch (r.nextInt(8)) {
+                case 0, 1 -> new EvaluateSubject.Of(numericRef());
+                case 2 -> new EvaluateSubject.Of(conditionExpression(1));
+                case 3 -> new EvaluateSubject.Of(new Identifier(pick(alnum).name()));
+                case 4 -> new EvaluateSubject.Of(alnumComparand());
+                case 5 -> new EvaluateSubject.Test(condition(1));
+                default -> new EvaluateSubject.Truth(r.nextInt(4) > 0);
+            };
+        }
+
+        private WhenObject whenObject(EvaluateSubject subject) {
+            if (r.nextInt(7) == 0) {
+                return new WhenObject.Any();
+            }
+            return switch (subject) {
+                case EvaluateSubject.Test t -> new WhenObject.Truth(r.nextBoolean());
+                case EvaluateSubject.Truth t -> r.nextInt(8) == 0 ? new WhenObject.Truth(r.nextBoolean())
+                        : new WhenObject.Test(condition(1));
+                case EvaluateSubject.Of s -> r.nextInt(4) == 0 ? new WhenObject.Partial(partial(s.value()))
+                        : range(s.value());
+            };
+        }
+
+        private WhenObject range(Expression subject) {
+            Expression low = whenValue(subject);
+            Expression high = whenValue(subject);
+            boolean range = r.nextInt(3) == 0
+                    && comparison(subject, RelOp.LE, high).op() == RelOp.LE
+                    && comparison(subject, RelOp.GE, low).op() == RelOp.GE;
+            return new WhenObject.Range(r.nextInt(3) == 0, low, range ? Optional.of(high) : Optional.empty());
+        }
+
+        private Expression whenValue(Expression subject) {
+            if (!isText(subject)) {
+                return conditionExpression(2);
+            }
+            return subject instanceof Identifier && r.nextInt(4) == 0 ? constantOperand() : alnumComparand();
+        }
+
+        private boolean isText(Expression e) {
+            return e instanceof StringLiteral || e instanceof FigurativeOperand f && f.kind() != Figurative.ZERO
+                    || e instanceof Identifier id && alnum.stream().anyMatch(i -> i.name().equals(id.name()));
+        }
+
+        /** Starts with a comparison of {@code subject}; an OR never stands left of an AND, which needs parentheses. */
+        private Condition partial(Expression subject) {
+            Condition out = !isText(subject) && r.nextInt(3) == 0
+                    ? new SignCondition(subject, Sign.values()[r.nextInt(3)], r.nextBoolean())
+                    : comparison(subject, RelOp.values()[r.nextInt(RelOp.values().length)], whenValue(subject));
+            if (out instanceof SignCondition s && s.sign() == Sign.ZERO) {
+                return out; // GnuCOBOL accepts nothing behind it (probe S5o)
+            }
+            if (r.nextInt(3) == 0) {
+                out = new And(out, condition(1));
+            }
+            return r.nextInt(3) == 0 ? new Or(out, condition(1)) : out;
+        }
+
+        private Expression conditionExpression(int depth) {
+            inCondition = true;
+            try {
+                return expression(depth);
+            } finally {
+                inCondition = false;
+            }
+        }
+
+        private static final int STATEMENT_KINDS = 26;
 
         private Statement statement(int depth, int firstTarget) {
             int kind = r.nextInt(STATEMENT_KINDS);
-            if (depth >= MAX_STATEMENT_DEPTH && (kind == 11 || kind == 13)) {
+            if (depth >= MAX_STATEMENT_DEPTH && (kind == 11 || kind == 13 || kind >= 24)) {
                 kind = 0;
             }
             boolean canPerform = firstTarget < paragraphNames.size();
@@ -355,6 +489,8 @@ public final class ProgramArbitraries {
                 case 18 -> new Goback(0, 0, "");
                 case 19 -> new Continue(0, 0, "");
                 case 21 -> conditionNames.isEmpty() ? move() : setTrue();
+                case 23 -> inSentence ? new NextSentence(0, 0, "") : display();
+                case 24, 25 -> evaluate(depth, firstTarget);
                 case 20 -> new Compute(numericRef(), false, expression(MAX_EXPR_DEPTH - 1), 0, 0, "");
                 default -> move();
             };
@@ -504,6 +640,31 @@ public final class ProgramArbitraries {
                     default -> new FigurativeOperand(Figurative.ZERO);
                 };
             }
+            Expression e = operation(depth);
+            return literalDigits(e) > 18 ? numericRef() : e;
+        }
+
+        /** At most how many digits a sum or product of literals has; 0 for other expressions (probe S17). */
+        private static int literalDigits(Expression e) {
+            return switch (e) {
+                case NumberLiteral n -> Math.max(n.value().precision(), n.value().scale());
+                case FigurativeOperand f -> 1;
+                case UnaryMinus u -> literalDigits(u.operand());
+                case BinaryOp b -> {
+                    int left = literalDigits(b.left());
+                    int right = b.op() == BinOp.POW ? 1 : literalDigits(b.right());
+                    yield left == 0 || right == 0 ? 0 : switch (b.op()) {
+                        case ADD, SUB -> Math.max(left, right) + 4; // the scales differ by at most 3
+                        case MUL -> left + right;
+                        case POW -> left * Math.max(1, ((NumberLiteral) b.right()).value().intValue());
+                        case DIV -> 0;
+                    };
+                }
+                default -> 0;
+            };
+        }
+
+        private Expression operation(int depth) {
             return switch (r.nextInt(7)) {
                 case 0 -> new BinaryOp(BinOp.ADD, expression(depth + 1), expression(depth + 1));
                 case 1 -> new BinaryOp(BinOp.SUB, expression(depth + 1), expression(depth + 1));

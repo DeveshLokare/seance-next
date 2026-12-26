@@ -113,14 +113,15 @@ class UnsupportedConstructsTest {
                 proc("NOT ON SIZE ERROR", "ADD 1 TO N NOT ON SIZE ERROR CONTINUE.", "NOT", "NOT ON SIZE ERROR"),
                 proc("REMAINDER", "DIVIDE 2 INTO N GIVING N REMAINDER N.", "REMAINDER", "REMAINDER"),
                 proc("FUNCTION", "COMPUTE N = FUNCTION ABS(N).", "FUNCTION", "FUNCTION"),
-                proc("abbreviated combined condition", "IF N = 1 OR 2 CONTINUE END-IF.", "2 ", "Abbreviated"),
+                proc("abbreviation after a parenthesis", "IF (N = 1) OR 2 CONTINUE END-IF.", "2 ", "Abbreviated"),
+                proc("values in parentheses", "IF N = (1 OR 2) CONTINUE END-IF.", "(1", "Abbreviated"),
+                proc("NOT ZERO", "IF NOT ZERO = N CONTINUE END-IF.", "NOT", "ZERO"),
                 proc("PERFORM THRU", "PERFORM P1 THRU P2.", "THRU", "THRU"),
                 proc("PERFORM THROUGH", "PERFORM P1 THROUGH P2.", "THROUGH", "THROUGH"),
                 proc("WITH TEST AFTER", "PERFORM P1 WITH TEST AFTER UNTIL N > 1.", "WITH", "TEST AFTER"),
                 proc("VARYING AFTER", "PERFORM P1 VARYING N FROM 1 BY 1 UNTIL N > 2 AFTER N", "AFTER", "AFTER"),
                 proc("ACCEPT FROM", "ACCEPT N FROM DATE.", "FROM", "ACCEPT FROM"),
                 proc("DISPLAY UPON", "DISPLAY N UPON CONSOLE.", "UPON", "DISPLAY UPON"),
-                proc("NEXT SENTENCE", "IF N = 1 NEXT SENTENCE END-IF.", "NEXT", "NEXT SENTENCE"),
                 proc("MOVE CORRESPONDING", "MOVE CORRESPONDING G TO G.", "CORRESPONDING", "CORRESPONDING"),
                 proc("qualified name", "MOVE GC OF G TO N.", "OF", "Qualified"),
                 proc("subscript", "DISPLAY N(1).", "(", "Subscripts"),
@@ -132,7 +133,7 @@ class UnsupportedConstructsTest {
                 proc("signed numeric-to-alphanumeric MOVE", "MOVE -1 TO X.", "MOVE", "Numeric-to-alphanumeric MOVE"),
                 proc("alphanumeric vs numeric comparison", "IF X = N CONTINUE END-IF.", "X =", "Comparing"),
                 proc("sign test on alphanumeric", "IF X IS POSITIVE CONTINUE END-IF.", "X IS", "sign condition")));
-        for (String verb : List.of("EVALUATE", "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN",
+        for (String verb : List.of("GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN",
                 "CLOSE", "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET", "INITIALIZE", "EXIT")) {
             cases.add(proc(verb + " statement", verb, verb, 1, "DISPLAY N", "   " + verb + " SOMETHING."));
         }

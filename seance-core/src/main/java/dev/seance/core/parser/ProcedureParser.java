@@ -1,8 +1,10 @@
 package dev.seance.core.parser;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import dev.seance.core.ParseException;
 import dev.seance.core.UnsupportedFeatureException;
@@ -17,6 +19,8 @@ import dev.seance.core.ast.DisplayOperand;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
+import dev.seance.core.ast.Evaluate;
+import dev.seance.core.ast.EvaluateSubject;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
@@ -26,6 +30,7 @@ import dev.seance.core.ast.If;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
+import dev.seance.core.ast.NextSentence;
 import dev.seance.core.ast.Operand;
 import dev.seance.core.ast.Paragraph;
 import dev.seance.core.ast.Perform;
@@ -37,12 +42,16 @@ import dev.seance.core.ast.PerformVarying;
 import dev.seance.core.ast.RelOp;
 import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.Sentence;
 import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
 import dev.seance.core.ast.StringLiteral;
 import dev.seance.core.ast.SubtractFrom;
 import dev.seance.core.ast.SubtractGiving;
+import dev.seance.core.ast.WhenBranch;
+import dev.seance.core.ast.WhenObject;
+import dev.seance.core.ast.WhenPhrase;
 import dev.seance.core.lexer.Token;
 import dev.seance.core.lexer.TokenType;
 
@@ -50,9 +59,10 @@ import dev.seance.core.lexer.TokenType;
  * PROCEDURE DIVISION body: sentences, paragraphs and every supported statement (Reqs 10, 11, 13-16).
  *
  * <p>Scope handling follows the open-block rules of the design: a sentence period closes every open
- * IF; END-IF closes the innermost IF; an inline PERFORM is closed only by END-PERFORM, so a period
- * inside one is an error. The open blocks are the Java call stack of {@link #parseIf} and
- * {@link #parsePerform}; the counters below give precise error messages.
+ * IF and EVALUATE; END-IF closes the innermost IF, and WHEN or END-EVALUATE every IF inside the EVALUATE;
+ * an inline PERFORM is closed only by END-PERFORM, so a period inside one is an error. The open blocks are
+ * the Java call stack of {@link #parseIf}, {@link #parseEvaluate} and {@link #parsePerform}; the counters
+ * below give precise error messages.
  */
 final class ProcedureParser {
 
@@ -63,7 +73,11 @@ final class ProcedureParser {
     private final ExpressionParser expr;
     private int openIfs;
     private int openInlinePerforms;
+    private int openEvaluates;
     private int blockDepth;
+    private boolean nextSentence;
+    /** Where the last EVALUATE that ends with an empty WHEN was closed, as a token position. */
+    private int emptyWhenEnd = -1;
 
     ProcedureParser(TokenCursor cursor) {
         this.c = cursor;
@@ -79,6 +93,9 @@ final class ProcedureParser {
      * of it (AT END, WHEN, END-READ), so words that start no statement are skipped instead of reported.
      */
     private boolean afterFinding;
+
+    /** Coverage scan only: a skipped SEARCH is open, and a WHEN belongs to it and not to an EVALUATE around it. */
+    private boolean searchOpen;
 
     record Body(List<Statement> leading, List<Paragraph> paragraphs) {
     }
@@ -137,7 +154,15 @@ final class ProcedureParser {
         return new Body(leading, paragraphs);
     }
 
+    /** The statements of one sentence, wrapped in a {@link Sentence} when a NEXT SENTENCE jumps to its end. */
     private List<Statement> sentence() {
+        Token first = c.peek();
+        nextSentence = false;
+        List<Statement> statements = sentenceStatements();
+        return nextSentence ? List.of(new Sentence(statements, first.line(), first.column())) : statements;
+    }
+
+    private List<Statement> sentenceStatements() {
         afterFinding = false;
         List<Statement> statements = statementList();
         while (afterFinding && (c.atWord("ELSE") || c.atWord("END-IF") || c.atWord("END-PERFORM"))) {
@@ -162,13 +187,29 @@ final class ProcedureParser {
         throw c.expected("'.' to end the sentence");
     }
 
-    /** Statements up to (not including) a period, ELSE, END-IF, END-PERFORM or end of source. */
+    /** Statements up to (not including) the end of the enclosing block or sentence. */
     private List<Statement> statementList() {
+        boolean outerSearch = searchOpen;
+        searchOpen = false;
+        try {
+            return statementsOfList();
+        } finally {
+            searchOpen = outerSearch;
+        }
+    }
+
+    /** Whether {@code t} ends a statement list: a period, ELSE, WHEN, a scope terminator or the end of the source. */
+    private boolean endsList(Token t) {
+        return t.type() == TokenType.PERIOD || t.type() == TokenType.EOF
+                || t.isWord("ELSE") || t.isWord("END-IF") || t.isWord("END-PERFORM")
+                || openEvaluates > 0 && (t.isWord("WHEN") && !searchOpen || t.isWord("END-EVALUATE"));
+    }
+
+    private List<Statement> statementsOfList() {
         List<Statement> out = new ArrayList<>();
         while (true) {
             Token t = c.peek();
-            if (t.type() == TokenType.PERIOD || t.type() == TokenType.EOF
-                    || t.isWord("ELSE") || t.isWord("END-IF") || t.isWord("END-PERFORM")) {
+            if (endsList(t)) {
                 return out;
             }
             if (afterFinding && !startsStatement(t)) {
@@ -198,6 +239,9 @@ final class ProcedureParser {
             }
         }
         int reached = c.position();
+        if (verb.isWord("SEARCH")) {
+            searchOpen = true;
+        }
         if (reached == start) {
             skipVerb();
         }
@@ -250,20 +294,22 @@ final class ProcedureParser {
     /** Skips to the next verb, or to the end of the sentence or of the enclosing branch. */
     private void skipToStatement() {
         Token t = c.peek();
-        while (t.type() != TokenType.PERIOD && t.type() != TokenType.EOF && !t.isWord("ELSE") && !t.isWord("END-IF")
-                && !t.isWord("END-PERFORM") && !startsStatement(t)) {
+        while (!endsList(t) && !startsStatement(t)) {
             c.advance();
+            if (t.isWord("END-SEARCH")) {
+                searchOpen = false;
+            }
             t = c.peek();
         }
     }
 
-    /** The condition of an IF. A scan that cannot read it still reads the statements behind it. */
-    private Condition ifCondition(Token verb, int start) {
+    /** Reads the header of a block. A scan that cannot read it still reads the statements behind it. */
+    private <T> T header(Token verb, int start, Supplier<T> part, T unread) {
         if (!c.collecting()) {
-            return expr.condition();
+            return part.get();
         }
         try {
-            return expr.condition();
+            return part.get();
         } catch (UnsupportedFeatureException e) {
             report(e, verb);
         } catch (ParseException e) {
@@ -275,28 +321,7 @@ final class ProcedureParser {
         int reached = c.position();
         skipToStatement();
         c.markSkipped(reached);
-        return UNREAD;
-    }
-
-    /** As {@link #ifCondition}, for the phrase of a PERFORM. */
-    private PerformKind scannedPerformKind(boolean outOfLine, Token verb, int start) {
-        if (!c.collecting()) {
-            return performKind(outOfLine);
-        }
-        try {
-            return performKind(outOfLine);
-        } catch (UnsupportedFeatureException e) {
-            report(e, verb);
-        } catch (ParseException e) {
-            if (!explained(start)) {
-                throw e;
-            }
-            afterFinding = true;
-        }
-        int reached = c.position();
-        skipToStatement();
-        c.markSkipped(reached);
-        return new PerformOnce();
+        return unread;
     }
 
     // ------------------------------------------------------------------ statements
@@ -335,13 +360,19 @@ final class ProcedureParser {
                 yield new Continue(t.line(), t.column(), text(start));
             }
             case "SET" -> parseSet(start);
+            case "EVALUATE" -> parseEvaluate(start);
             case "GO" -> throw TokenCursor.unsupported(t, "GO TO");
             case "NEXT" -> {
-                if (c.peek(1).isWord("SENTENCE")) {
-                    throw TokenCursor.unsupported(t, "NEXT SENTENCE");
+                if (!c.peek(1).isWord("SENTENCE")) {
+                    throw unknownVerb(t);
                 }
-                throw unknownVerb(t);
+                c.advance();
+                c.advance();
+                nextSentence = true;
+                yield new NextSentence(t.line(), t.column(), text(start));
             }
+            case "WHEN", "END-EVALUATE" -> throw new ParseException(t.text() + " without a matching EVALUATE",
+                    t.line(), t.column());
             default -> {
                 if (StatementSupport.atExec(c)) {
                     throw TokenCursor.unsupported(t, "EXEC " + c.peek(1).text());
@@ -622,7 +653,7 @@ final class ProcedureParser {
         enterBlock(verb);
         openIfs++;
         try {
-            Condition cond = ifCondition(verb, start);
+            Condition cond = header(verb, start, expr::condition, UNREAD);
             c.acceptWord("THEN");
             String header = text(start);
             List<Statement> thenBranch = statementList();
@@ -652,6 +683,118 @@ final class ProcedureParser {
             openIfs--;
             blockDepth--;
         }
+    }
+
+    // ------------------------------------------------------------------ EVALUATE
+
+    private Statement parseEvaluate(int start) {
+        Token verb = c.advance();
+        enterBlock(verb);
+        openEvaluates++;
+        boolean outerSearch = searchOpen;
+        searchOpen = false;
+        try {
+            // No subjects: a scan could not read them, so the WHEN objects mean nothing either.
+            List<EvaluateSubject> subjects = header(verb, start, this::evaluateSubjects, List.of());
+            String header = text(start);
+            if (!c.atWord("WHEN")) {
+                throw c.expected("WHEN or ALSO in EVALUATE");
+            }
+            List<WhenBranch> branches = new ArrayList<>();
+            while (c.atWord("WHEN")) {
+                branches.add(whenBranch(verb, start, subjects, branches));
+            }
+            WhenBranch last = branches.get(branches.size() - 1);
+            Token end = c.peek();
+            if (c.atWord("END-EVALUATE")) {
+                c.advance();
+            } else if (last.statements().isEmpty() && end.type() == TokenType.WORD) {
+                throw new ParseException("A WHEN without statements must be followed by END-EVALUATE or a period",
+                        end.line(), end.column());
+            }
+            // A period, or the end of an IF or PERFORM around it, closes it implicitly.
+            if (last.statements().isEmpty() && !last.isOther()) {
+                emptyWhenEnd = c.position();
+            }
+            return new Evaluate(subjects.isEmpty() ? List.of(new EvaluateSubject.Truth(true)) : subjects, branches,
+                    verb.line(), verb.column(), header);
+        } finally {
+            searchOpen = outerSearch;
+            openEvaluates--;
+            blockDepth--;
+        }
+    }
+
+    private List<EvaluateSubject> evaluateSubjects() {
+        List<EvaluateSubject> subjects = new ArrayList<>();
+        do {
+            subjects.add(expr.evaluateSubject());
+        } while (c.acceptWord("ALSO"));
+        return subjects;
+    }
+
+    /** The WHEN phrases at the cursor and their statements. Only the last branch may have none (probe S5e). */
+    private WhenBranch whenBranch(Token verb, int start, List<EvaluateSubject> subjects, List<WhenBranch> before) {
+        Token when = c.peek();
+        if (!before.isEmpty() && before.get(before.size() - 1).isOther()) {
+            throw new ParseException("WHEN OTHER must be the last WHEN of its EVALUATE", when.line(), when.column());
+        }
+        List<WhenPhrase> phrases = new ArrayList<>();
+        while (c.atWord("WHEN") && !c.peek(1).isWord("OTHER")) {
+            phrases.add(whenPhrase(verb, start, subjects));
+        }
+        if (phrases.isEmpty()) {
+            c.advance();
+            c.advance();
+        }
+        if (c.atWord("WHEN") && !phrases.isEmpty() || phrases.isEmpty() && before.isEmpty()) {
+            Token at = phrases.isEmpty() ? when : c.peek();
+            throw new ParseException("WHEN OTHER must follow a WHEN that has statements", at.line(), at.column());
+        }
+        List<Statement> statements = statementList();
+        if (emptyWhenEnd == c.position() && (c.atWord("WHEN") || c.atWord("END-EVALUATE"))) {
+            // GnuCOBOL runs off the end of the inner EVALUATE there (probe S5m).
+            UnsupportedFeatureException e = new UnsupportedFeatureException("Empty WHEN at the end of a WHEN",
+                    "An EVALUATE that ends with an empty WHEN is not supported as the last statement of another WHEN,"
+                    + " because GnuCOBOL then misplaces its end; put CONTINUE behind the empty WHEN",
+                    when.line(), when.column());
+            if (!c.collecting()) {
+                throw e;
+            }
+            report(e, verb);
+        }
+        return new WhenBranch(phrases, statements, when.line(), when.column());
+    }
+
+    private WhenPhrase whenPhrase(Token verb, int start, List<EvaluateSubject> subjects) {
+        Token when = c.peek();
+        int from = c.position();
+        c.advance();
+        List<WhenObject> unread = Collections.nCopies(Math.max(1, subjects.size()), new WhenObject.Any());
+        List<WhenObject> objects = unread;
+        if (subjects.isEmpty()) {
+            int reached = c.position();
+            skipToStatement();
+            c.markSkipped(reached);
+        } else {
+            objects = header(verb, start, () -> whenObjects(when, subjects), unread);
+        }
+        return new WhenPhrase(objects, when.line(), when.column(), text(from));
+    }
+
+    private List<WhenObject> whenObjects(Token when, List<EvaluateSubject> subjects) {
+        List<WhenObject> objects = new ArrayList<>();
+        for (EvaluateSubject subject : subjects) {
+            if (!objects.isEmpty() && !c.acceptWord("ALSO")) {
+                break;
+            }
+            objects.add(expr.whenObject(subject));
+        }
+        if (objects.size() < subjects.size() || c.atWord("ALSO")) {
+            throw new ParseException("WHEN needs one object for each of the " + subjects.size()
+                    + " subjects of EVALUATE", when.line(), when.column());
+        }
+        return objects;
     }
 
     // ------------------------------------------------------------------ PERFORM
@@ -685,11 +828,12 @@ final class ProcedureParser {
             if (c.atWord("THRU") || c.atWord("THROUGH")) {
                 throw TokenCursor.unsupported(c.peek(), "PERFORM ... THRU", "PERFORM ... " + c.peek().text());
             }
-            PerformKind kind = scannedPerformKind(true, verb, start);
+            PerformKind kind = header(verb, start, () -> performKind(true), new PerformOnce());
             return new Perform(Optional.of(para), kind, List.of(), verb.line(), verb.column(), text(start));
         }
 
-        PerformKind kind = once ? new PerformOnce() : scannedPerformKind(false, verb, start);
+        PerformKind kind = once ? new PerformOnce()
+                : header(verb, start, () -> performKind(false), new PerformOnce());
         String header = text(start);
         enterBlock(verb);
         openInlinePerforms++;
@@ -846,7 +990,7 @@ final class ProcedureParser {
 
     private void enterBlock(Token at) {
         if (blockDepth >= MAX_BLOCK_DEPTH) {
-            throw new ParseException("IF and PERFORM statements are nested more than " + MAX_BLOCK_DEPTH
+            throw new ParseException("IF, EVALUATE and PERFORM statements are nested more than " + MAX_BLOCK_DEPTH
                     + " levels deep", at.line(), at.column());
         }
         blockDepth++;

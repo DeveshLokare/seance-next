@@ -22,6 +22,26 @@ import dev.seance.core.ast.Program;
 
 class ValidatorTest {
 
+    /** Found by the comparison of random programs with GnuCOBOL (probe S17). */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "COMPUTE NUM = 3037000500 * 3037000500.",
+            "COMPUTE NUM = 2 * (5000000 * 5000000 * 5000000).",
+            "COMPUTE NUM = 99999.99999 * 99999.99999.",
+            "COMPUTE NUM = 2 ** 62 * 4.",
+            "IF NUM > 571305 * 75449.9 * 199107.205 CONTINUE.",
+            "EVALUATE NUM WHEN 5000000 * 5000000 * 5000000 CONTINUE."})
+    void aConstantOver64BitsIsUnsupported(String statement) {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> validate(source(statement)))
+                .isInstanceOf(UnsupportedFeatureException.class).hasMessageContaining("64 bits");
+    }
+
+    @Test
+    void largeConstantsThatGnuCobolComputesRightAreAccepted() {
+        validate(source("COMPUTE NUM = 3037000499 * 3037000499.", "COMPUTE NUM = CNT * 5000000 * 5000000 * 5000000.",
+                "COMPUTE NUM = 2 ** 64.", "COMPUTE NUM = 1.5 ** 100 * 2."));
+    }
+
     private static final int D = DATA_FIRST_LINE;
 
     /** Column of the first occurrence of {@code token} in a procedure line. */

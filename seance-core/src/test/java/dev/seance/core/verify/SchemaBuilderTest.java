@@ -49,6 +49,27 @@ class SchemaBuilderTest {
     }
 
     @Test
+    void whenValuesAndRangeEndsAndAcceptsInBranches() {
+        InputSchema s = schema(
+                "MAIN-PARA.",
+                "    EVALUATE X ALSO TRUE",
+                "        WHEN 'A' THRU 'C' ALSO ANY ACCEPT Y",
+                "        WHEN NOT 'D' ALSO Y = 'E' OR 'F'",
+                "            IF X = 'G' NEXT SENTENCE END-IF",
+                "            ACCEPT X",
+                "        WHEN > 'H' ALSO FALSE CONTINUE",
+                "        WHEN OTHER PERFORM 2 TIMES ACCEPT Y END-PERFORM",
+                "    END-EVALUATE.",
+                "    EVALUATE 7 WHEN 8 THRU 9 STOP RUN.");
+        // TRUE against FALSE never matches, so 'H' decides nothing.
+        assertThat(s.literalsFor("X")).containsExactly("A", "C", "D", "G");
+        assertThat(s.literalsFor("Y")).containsExactly("E", "F");
+        assertThat(s.constants()).extracting(c -> c.toPlainString()).containsExactlyInAnyOrder("7", "8", "9");
+        assertThat(s.entries()).extracting(SchemaEntry::targetName).containsExactly("Y", "X", "Y");
+        assertThat(s.entries()).extracting(SchemaEntry::repeatable).containsExactly(false, false, true);
+    }
+
+    @Test
     void notEqualAndTheWordedOperators() {
         InputSchema s = schema(
                 "MAIN-PARA.",

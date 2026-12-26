@@ -32,6 +32,8 @@ import dev.seance.core.ast.DisplayOperand;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
+import dev.seance.core.ast.Evaluate;
+import dev.seance.core.ast.EvaluateSubject;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
@@ -42,6 +44,7 @@ import dev.seance.core.ast.If;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
+import dev.seance.core.ast.NextSentence;
 import dev.seance.core.ast.Not;
 import dev.seance.core.ast.NumberLiteral;
 import dev.seance.core.ast.NumericPic;
@@ -59,6 +62,7 @@ import dev.seance.core.ast.Program;
 import dev.seance.core.ast.RelOp;
 import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.Sentence;
 import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.Statement;
@@ -70,6 +74,8 @@ import dev.seance.core.ast.SubtractGiving;
 import dev.seance.core.ast.UnaryMinus;
 import dev.seance.core.ast.Value;
 import dev.seance.core.ast.ValueRange;
+import dev.seance.core.ast.WhenBranch;
+import dev.seance.core.ast.WhenPhrase;
 import dev.seance.core.coverage.CoverageCollector;
 
 /**
@@ -160,9 +166,14 @@ public final class Validator {
             switch (s) {
                 case If x -> {
                     check(() -> condition(x.condition()));
-                    x.thenBranch().forEach(this::scan);
-                    x.elseBranch().forEach(this::scan);
+                    x.blocks().forEach(b -> b.forEach(this::scan));
                 }
+                case Evaluate x -> {
+                    check(() -> x.subjects().forEach(this::subject));
+                    whenPhrases(x).forEach(p -> check(() -> whenPhrase(x, p)));
+                    x.blocks().forEach(b -> b.forEach(this::scan));
+                }
+                case Sentence x -> x.statements().forEach(this::scan);
                 case Perform x -> {
                     check(() -> performTarget(x));
                     check(() -> performKind(x.kind()));
@@ -333,11 +344,19 @@ public final class Validator {
                 case Compute x -> {
                     numericItem(x.target(), "COMPUTE");
                     arithmetic(x.expr());
+                    constantValue(x.expr());
                 }
                 case If x -> {
                     condition(x.condition());
-                    x.thenBranch().forEach(this::statement);
-                    x.elseBranch().forEach(this::statement);
+                    x.blocks().forEach(b -> b.forEach(this::statement));
+                }
+                case Evaluate x -> {
+                    x.subjects().forEach(this::subject);
+                    whenPhrases(x).forEach(p -> whenPhrase(x, p));
+                    x.blocks().forEach(b -> b.forEach(this::statement));
+                }
+                case Sentence x -> x.statements().forEach(this::statement);
+                case NextSentence x -> {
                 }
                 case Perform x -> perform(x);
                 case Display x -> x.operands().forEach(this::displayOperand);
@@ -350,6 +369,27 @@ public final class Validator {
                 }
                 case SetTrue x -> x.names().forEach(this::conditionName);
             }
+        }
+
+        private void subject(EvaluateSubject subject) {
+            switch (subject) {
+                case EvaluateSubject.Of s -> {
+                    rejectDivision(s.value());
+                    comparand(s.value());
+                }
+                case EvaluateSubject.Test s -> condition(s.condition());
+                case EvaluateSubject.Truth s -> {
+                }
+            }
+        }
+
+        private static List<WhenPhrase> whenPhrases(Evaluate e) {
+            return e.branches().stream().map(WhenBranch::phrases).flatMap(List::stream).toList();
+        }
+
+        /** Every comparison that a WHEN stands for has to follow the rules of an ordinary condition. */
+        private void whenPhrase(Evaluate e, WhenPhrase phrase) {
+            e.tests(phrase).ifPresent(tests -> tests.forEach(this::condition));
         }
 
         private SymbolTable.ConditionEntry conditionName(Identifier id) {
@@ -607,11 +647,58 @@ public final class Validator {
                 case FigurativeOperand f -> f.kind() == Figurative.ZERO ? Kind.ZERO : Kind.ALPHANUMERIC;
                 case UnaryMinus u -> {
                     arithmetic(u);
+                    constantValue(u);
                     yield Kind.NUMERIC;
                 }
                 case BinaryOp b -> {
                     arithmetic(b);
+                    constantValue(b);
                     yield Kind.NUMERIC;
+                }
+            };
+        }
+
+        private static final BigDecimal LONG_MAX = BigDecimal.valueOf(Long.MAX_VALUE);
+
+        /**
+         * The value of an expression of literals only, else null. GnuCOBOL computes sums and products of literals
+         * while compiling, in signed 64-bit integers without the decimal point, and lets them wrap around (probe
+         * S17). Such a result is rejected.
+         */
+        private static BigDecimal constantValue(Expression e) {
+            return switch (e) {
+                case NumberLiteral n -> n.value();
+                case FigurativeOperand f -> f.kind() == Figurative.ZERO ? BigDecimal.ZERO : null;
+                case Identifier id -> null;
+                case StringLiteral s -> null;
+                case UnaryMinus u -> {
+                    BigDecimal v = constantValue(u.operand());
+                    yield v == null ? null : v.negate();
+                }
+                case BinaryOp b -> {
+                    BigDecimal l = constantValue(b.left());
+                    BigDecimal r = constantValue(b.right());
+                    if (l == null || r == null) {
+                        yield null;
+                    }
+                    BigDecimal v = switch (b.op()) {
+                        case ADD -> l.add(r);
+                        case SUB -> l.subtract(r);
+                        case MUL -> l.multiply(r);
+                        case DIV -> null;
+                        // A power wraps too, and the emitter reproduces that (probe N18d).
+                        case POW -> l.scale() > 0 ? null : l.abs().compareTo(BigDecimal.ONE) <= 0 ? l
+                                : r.compareTo(BigDecimal.valueOf(63)) > 0 ? LONG_MAX
+                                : l.pow(r.intValue()).min(LONG_MAX).max(LONG_MAX.negate());
+                    };
+                    if (v != null && new BigDecimal(v.unscaledValue()).abs().compareTo(LONG_MAX) > 0) {
+                        Identifier at = leftmost(b);
+                        throw new UnsupportedFeatureException("Constant expression over 64 bits",
+                                "A sum or product of literals with more than 18 digits is not supported, because GnuCOBOL"
+                                + " computes it in 64 bits and gets a wrong result; compute it in steps, in items",
+                                pos(at.line()), pos(at.column()));
+                    }
+                    yield v;
                 }
             };
         }
@@ -748,18 +835,10 @@ public final class Validator {
 
         private static void collectPerforms(List<Statement> statements, List<Edge> out) {
             for (Statement s : statements) {
-                switch (s) {
-                    case Perform p -> {
-                        p.paragraph().ifPresent(target -> out.add(new Edge(target.name(), p)));
-                        collectPerforms(p.inlineBody(), out);
-                    }
-                    case If i -> {
-                        collectPerforms(i.thenBranch(), out);
-                        collectPerforms(i.elseBranch(), out);
-                    }
-                    default -> {
-                    }
+                if (s instanceof Perform p) {
+                    p.paragraph().ifPresent(target -> out.add(new Edge(target.name(), p)));
                 }
+                s.blocks().forEach(b -> collectPerforms(b, out));
             }
         }
 

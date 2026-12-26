@@ -91,13 +91,20 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S3-remainder` | DIVIDE ... REMAINDER, signs, decimals, size errors | S3 |
 | `S4-condition-names` ... `S4d-value-too-long` | 88-levels, SET TO TRUE, reversed range, wrong kind, values that do not fit | S4–S4d |
 | `S5-evaluate` ... `S5e-empty-when` | EVALUATE forms, partial condition, malformed WHEN | S5–S5e |
+| `S5f-evaluate-more` | 30 EVALUATE forms, each for eight values | S5f |
+| `S5g-condition-object` ... `S5l-name-object`, `S5n-empty-when-end-if`, `S5o-zero-and` | malformed WHEN phrases | S5g–S5o |
+| `S5m-empty-when-nested` | an EVALUATE that ends with an empty WHEN inside another WHEN | S5m |
 | `S6-abbreviated` | abbreviated conditions with NOT in each position | S6 |
+| `S6b-abbreviated-more` | 47 abbreviated conditions, each for eight values | S6b |
+| `S6c-abbreviation-parentheses` ... `S6f-carry-from-name` | abbreviations next to parentheses, sign conditions and level-88 names | S6c–S6f |
 | `S7-initialize` | INITIALIZE and REPLACING | S7 |
 | `S8-continuation` ... `S8g-other-quote` | continuation lines, inline comments, free format | S8–S8g |
 | `S12-separators`, `S12b-comma-in-parentheses` | commas, semicolons and periods as separators | S12, S12b |
 | `S9-figurative`, `S9b-high-to-numeric` | HIGH-VALUES, LOW-VALUES, QUOTES, ALL | S9, S9b |
-| `S10-next-sentence` | NEXT SENTENCE and CONTINUE | S10 |
+| `S10-next-sentence`, `S10b-next-sentence-blocks` | NEXT SENTENCE and CONTINUE, in every kind of block | S10, S10b |
 | `S13-data-entries` ... `S13e-set-data-item` | FILLER, unnamed items, levels, 88-level values and misuse | S13–S13e |
 | `S14-all-literal` | ALL literal in VALUE, MOVE, DISPLAY and comparisons | S14 |
 | `S15-negative-literal` | order comparison with a negative literal longer than the item | S15 |
+| `S16-not-zero` | NOT in front of a comparison that starts with ZERO | S16 |
+| `S17-constant-overflow` | sums and products of literals beyond 64 bits | S17 |
 | `S11-structure` | levels, FILLER, EXIT paragraph, END PROGRAM | S11 |

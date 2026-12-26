@@ -37,7 +37,7 @@ class FrontEndTest {
         SeanceException e = frontEndError(proc(
                 "DISPLAY 'OK'.",
                 "  FROBNICATE X.",
-                "EVALUATE TRUE.",
+                "GO TO P1.",
                 "DISPLAY 'unterminated"));
         // The unknown verb on line 2 comes before the unsupported verb on line 3 and the lexer error
         // (unterminated literal) on line 4, so it is the one reported.
@@ -69,7 +69,7 @@ class FrontEndTest {
 
     @Test
     void unsupportedBeforeMalformedIsReportedFirst() {
-        SeanceException e = frontEndError(proc("EVALUATE TRUE.", "FROBNICATE X."));
+        SeanceException e = frontEndError(proc("GO TO P1.", "FROBNICATE X."));
         assertThat(e).isExactlyInstanceOf(UnsupportedFeatureException.class);
         assertThat(e.line()).isEqualTo(PROC_FIRST_LINE);
     }

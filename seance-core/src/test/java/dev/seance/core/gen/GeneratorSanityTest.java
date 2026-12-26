@@ -22,6 +22,8 @@ import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.UnaryMinus;
+import dev.seance.core.ast.Evaluate;
+import dev.seance.core.ast.Sentence;
 import dev.seance.core.semantic.Validator;
 
 /** Task 14.1: generated programs are valid and, across a sample, use every statement form. */
@@ -48,6 +50,9 @@ class GeneratorSanityTest {
                 "ADD", "SUB", "MUL", "DIV", "POW", "UnaryMinus",
                 "Relational", "SignCondition", "Not", "And", "Or",
                 "SetTrue", "ConditionNameTest", "FILLER", "level 88",
+                "Evaluate", "Sentence", "NextSentence", "WHEN", "stacked WHEN", "WHEN OTHER",
+                "subject Of", "subject Test", "subject Truth",
+                "object Any", "object Range", "object Partial", "object Test", "object Truth",
                 "group", "level 77", "NumericValue", "StringValue", "FigurativeValue");
     }
 
@@ -73,9 +78,18 @@ class GeneratorSanityTest {
         switch (s) {
             case If i -> {
                 condition(i.condition());
-                i.thenBranch().forEach(this::statement);
-                i.elseBranch().forEach(this::statement);
+                i.blocks().forEach(b -> b.forEach(this::statement));
             }
+            case Evaluate e -> {
+                e.subjects().forEach(x -> forms.add("subject " + x.getClass().getSimpleName()));
+                e.branches().forEach(b -> {
+                    forms.add(b.isOther() ? "WHEN OTHER" : b.phrases().size() > 1 ? "stacked WHEN" : "WHEN");
+                    b.phrases().forEach(p -> p.objects().forEach(o -> forms.add("object " + o.getClass().getSimpleName())));
+                    b.phrases().forEach(p -> e.tests(p).ifPresent(tests -> tests.forEach(this::condition)));
+                    b.statements().forEach(this::statement);
+                });
+            }
+            case Sentence x -> x.statements().forEach(this::statement);
             case Perform p -> {
                 forms.add("Perform " + (p.isInline() ? "inline " : "out ") + p.kind().getClass().getSimpleName());
                 p.inlineBody().forEach(this::statement);
@@ -161,13 +175,7 @@ class GeneratorSanityTest {
     private static void collectAccepts(Statement s, List<String> out) {
         switch (s) {
             case dev.seance.core.ast.Accept a -> out.add(a.target().name());
-            case If i -> {
-                i.thenBranch().forEach(st -> collectAccepts(st, out));
-                i.elseBranch().forEach(st -> collectAccepts(st, out));
-            }
-            case Perform p -> p.inlineBody().forEach(st -> collectAccepts(st, out));
-            default -> {
-            }
+            default -> s.blocks().forEach(b -> b.forEach(st -> collectAccepts(st, out)));
         }
     }
 }

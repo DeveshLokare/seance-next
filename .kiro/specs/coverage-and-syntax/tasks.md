@@ -49,14 +49,14 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
   - [x] 4.3 New figurative constants
     - _Requirements: 9.7_
 
-- [ ] 5. Conditions and EVALUATE
-  - [ ] 5.1 Word operators, `<>` and abbreviated conditions, with Property 4
+- [x] 5. Conditions and EVALUATE
+  - [x] 5.1 Word operators, `<>` and abbreviated conditions, with Property 4
     - _Requirements: 8.1–8.4_
-  - [ ] 5.2 `EVALUATE`: parser, validator, printer
+  - [x] 5.2 `EVALUATE`: parser, validator, printer
     - _Requirements: 6.1, 6.2, 6.5, 6.6_
-  - [ ] 5.3 `EVALUATE`: emitter and execution tests
+  - [x] 5.3 `EVALUATE`: emitter and execution tests
     - _Requirements: 6.3, 6.4_
-  - [ ] 5.4 `NEXT SENTENCE`
+  - [x] 5.4 `NEXT SENTENCE`
     - _Requirements: 8.3_
 
 - [ ] 6. Arithmetic
@@ -71,9 +71,9 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
   - _Requirements: 9.1, 9.2, 9.5, 9.6_
 
 - [ ] 8. Verification
-  - [ ] 8.1 Constants from `WHEN` (those from 88-levels came with task 4); new cap; check that the v1 samples get the same inputs
+  - [ ] 8.1 New cap for the constants (those from 88-levels came with task 4, those from `WHEN` with task 5); check that the v1 samples get the same inputs
     - _Requirements: 5.6, 6.7_
-  - [ ] 8.2 Extend `ProgramArbitraries` (task 4 added its own constructs) and `JavaMutator`; run Property 6 in the default and thorough tiers
+  - [ ] 8.2 Extend `ProgramArbitraries` (tasks 4 and 5 added their own constructs) and `JavaMutator`; run Property 6 in the default and thorough tiers
     - _Requirements: 10.1–10.3_
 
 - [ ] 9. Sample and wrap-up

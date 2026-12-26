@@ -1,6 +1,7 @@
 package dev.seance.core.translate;
 
 import java.math.BigDecimal;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
@@ -32,6 +33,8 @@ final class ExpressionEmitter {
     private final Map<String, DataItem> items;
     private final JavaNames names;
     private final UnaryOperator<String> convert;
+    /** Expressions and conditions whose value a local variable holds, by identity. */
+    private final Map<Object, String> locals = new IdentityHashMap<>();
 
     /**
      * @param convert turns COBOL literal text into one character per byte
@@ -40,6 +43,15 @@ final class ExpressionEmitter {
         this.items = items;
         this.names = names;
         this.convert = convert;
+    }
+
+    /** From now on {@code node}, this very instance, is written as {@code local}. */
+    void bind(Object node, String local) {
+        locals.put(node, local);
+    }
+
+    void unbind(Object node) {
+        locals.remove(node);
     }
 
     // ------------------------------------------------------------------ numeric expressions
@@ -52,6 +64,10 @@ final class ExpressionEmitter {
     }
 
     String number(Expression e) {
+        String local = locals.get(e);
+        if (local != null) {
+            return local;
+        }
         return switch (e) {
             case NumberLiteral n -> decimal(n.value());
             case Identifier id -> field(id) + ".value()";
@@ -157,19 +173,23 @@ final class ExpressionEmitter {
     // ------------------------------------------------------------------ conditions
 
     String condition(Condition c) {
+        String local = locals.get(c);
+        if (local != null) {
+            return local;
+        }
         return switch (c) {
             case Relational r -> relational(r);
             case SignCondition s -> sign(s);
             case ConditionNameTest t -> names.condition(t.name().name()) + "()";
-            case Not n when n.inner() instanceof ConditionNameTest -> "!" + condition(n.inner());
+            case Not n when n.inner() instanceof ConditionNameTest || locals.containsKey(n.inner()) -> "!" + condition(n.inner());
             case Not n -> "!(" + condition(n.inner()) + ")";
             case And a -> operandOfAnd(a.left()) + " && " + operandOfAnd(a.right());
             case Or o -> condition(o.left()) + " || " + condition(o.right());
         };
     }
 
-    private String operandOfAnd(Condition c) {
-        return c instanceof Or ? "(" + condition(c) + ")" : condition(c);
+    String operandOfAnd(Condition c) {
+        return c instanceof Or && !locals.containsKey(c) ? "(" + condition(c) + ")" : condition(c);
     }
 
     private String sign(SignCondition s) {

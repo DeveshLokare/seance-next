@@ -15,6 +15,7 @@ import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
+import dev.seance.core.ast.Evaluate;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
@@ -27,6 +28,7 @@ import dev.seance.core.ast.PerformUntil;
 import dev.seance.core.ast.PerformVarying;
 import dev.seance.core.ast.Program;
 import dev.seance.core.ast.Relational;
+import dev.seance.core.ast.Sentence;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.TypedPic;
@@ -49,6 +51,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
@@ -80,6 +83,10 @@ class InputGeneratorProperties {
             out.addAll(i.elseBranch());
         } else if (s instanceof Perform p) {
             out.addAll(p.inlineBody());
+        } else if (s instanceof Evaluate e) {
+            e.branches().forEach(b -> out.addAll(b.statements()));
+        } else if (s instanceof Sentence x) {
+            out.addAll(x.statements());
         }
         return out;
     }
@@ -104,6 +111,7 @@ class InputGeneratorProperties {
             case DivideByGiving d -> names(d.divisor(), divisors);
             case Compute c -> inExpression(c.expr(), divisors);
             case If i -> inCondition(i.condition(), divisors);
+            case Evaluate e -> whenConditions(e).forEach(c -> inCondition(c, divisors));
             case Perform p -> {
                 if (p.kind() instanceof PerformUntil u) {
                     inCondition(u.until(), divisors);
@@ -113,6 +121,12 @@ class InputGeneratorProperties {
             }
             default -> { }
         }
+    }
+
+    /** The comparisons of every WHEN phrase that can match. */
+    private static List<Condition> whenConditions(Evaluate e) {
+        return e.branches().stream().flatMap(b -> b.phrases().stream()).map(e::tests).flatMap(Optional::stream)
+                .flatMap(List::stream).toList();
     }
 
     private static void names(Object operand, Set<String> into) {
@@ -339,6 +353,7 @@ class InputGeneratorProperties {
         for (Statement s : statements) {
             switch (s) {
                 case If i -> out.add(i.condition());
+                case Evaluate e -> out.addAll(whenConditions(e));
                 case Perform p when p.kind() instanceof PerformUntil u -> out.add(u.until());
                 case Perform p when p.kind() instanceof PerformVarying v -> out.add(v.until());
                 default -> { }

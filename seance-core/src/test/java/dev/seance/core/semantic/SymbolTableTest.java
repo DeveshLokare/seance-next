@@ -37,7 +37,7 @@ class SymbolTableTest {
 
     @Test
     void duplicateDataNamesAreReportedAtTheSecondDeclaration() {
-        Program p = parse(source(List.of("01 G.", "   05 DUP PIC 9.", "   05 OTHER PIC 9.", "77 DUP PIC 9."), "STOP RUN."));
+        Program p = parse(source(List.of("01 G.", "   05 DUP PIC 9.", "   05 SPARE PIC 9.", "77 DUP PIC 9."), "STOP RUN."));
         ParseException e = catchThrowableOfType(ParseException.class, () -> new SymbolTable(p));
         assertThat(e.getMessage()).contains("DUP");
         assertThat(e.line()).isEqualTo(D + 3);

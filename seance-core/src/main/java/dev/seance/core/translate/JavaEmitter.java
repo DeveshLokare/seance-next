@@ -14,9 +14,11 @@ import dev.seance.core.ast.AddGiving;
 import dev.seance.core.ast.AddTo;
 import dev.seance.core.ast.AlphanumericPic;
 import dev.seance.core.ast.And;
+import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
 import dev.seance.core.ast.ConditionName;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.Continue;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Display;
@@ -24,6 +26,9 @@ import dev.seance.core.ast.DisplayOperand;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
+import dev.seance.core.ast.Evaluate;
+import dev.seance.core.ast.EvaluateSubject;
+import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
 import dev.seance.core.ast.FigurativeValue;
@@ -33,6 +38,7 @@ import dev.seance.core.ast.If;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
+import dev.seance.core.ast.NextSentence;
 import dev.seance.core.ast.NumberLiteral;
 import dev.seance.core.ast.NumericPic;
 import dev.seance.core.ast.NumericValue;
@@ -46,6 +52,7 @@ import dev.seance.core.ast.PerformUntil;
 import dev.seance.core.ast.PerformVarying;
 import dev.seance.core.ast.Program;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.Sentence;
 import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
@@ -54,7 +61,11 @@ import dev.seance.core.ast.StringValue;
 import dev.seance.core.ast.SubtractFrom;
 import dev.seance.core.ast.SubtractGiving;
 import dev.seance.core.ast.TypedPic;
+import dev.seance.core.ast.UnaryMinus;
 import dev.seance.core.ast.Value;
+import dev.seance.core.ast.WhenBranch;
+import dev.seance.core.ast.WhenObject;
+import dev.seance.core.ast.WhenPhrase;
 import dev.seance.core.semantic.SymbolTable;
 
 /**
@@ -84,6 +95,12 @@ public final class JavaEmitter {
     private final Map<String, Integer> parts = new HashMap<>();
     private String owner = "";
     private boolean dry;
+    private SentenceFlow flow;
+    /** The Java statement for a NEXT SENTENCE that has something to skip. */
+    private String jump = BREAK_SENTENCE;
+    private static final String BREAK_SENTENCE = "break sentence;";
+    /** Locals of the method being written; the next method may use their names again. */
+    private final List<String> methodLocals = new ArrayList<>();
 
     public int currentLine() {
         return currentLine;
@@ -106,6 +123,9 @@ public final class JavaEmitter {
         this.leafWeights.clear();
         this.owner = "";
         this.dry = false;
+        this.flow = new SentenceFlow();
+        this.jump = BREAK_SENTENCE;
+        this.methodLocals.clear();
         for (DataItem item : program.workingStorage()) {
             index(item);
         }
@@ -130,7 +150,7 @@ public final class JavaEmitter {
             w.open("private void " + names.procedureStartMethod() + "()");
             owner = names.procedureStartMethod();
             block(program.leadingStatements());
-            w.close();
+            closeMethod();
             flushHelpers();
         }
         for (Paragraph p : program.paragraphs()) {
@@ -141,7 +161,7 @@ public final class JavaEmitter {
             w.open("private void " + names.method(p.name()) + "()");
             owner = names.method(p.name());
             block(p.statements());
-            w.close();
+            closeMethod();
             flushHelpers();
         }
         program.workingStorage().forEach(this::conditionMethods);
@@ -337,12 +357,26 @@ public final class JavaEmitter {
 
     // ------------------------------------------------------------------ statements
 
+    private void closeMethod() {
+        w.close();
+        methodLocals.forEach(names.locals()::release);
+        methodLocals.clear();
+    }
+
     /**
-     * Writes a statement list. A list too large for one JVM method is cut into consecutive chunks: the first
+     * Writes a statement list, without the statements that a NEXT SENTENCE always skips. A list too large for one JVM method is cut into consecutive chunks: the first
      * stays here, each later one becomes a helper method that is called in order (behaviour is unchanged,
      * because generated statements share no locals).
      */
-    private void block(List<Statement> statements) {
+    private void block(List<Statement> list) {
+        List<Statement> statements = SentenceFlow.reachable(list);
+        reachableBlock(statements);
+        if (statements.size() < list.size()) {
+            w.line("// L" + list.get(statements.size()).line() + ": never reached, because NEXT SENTENCE skips it.");
+        }
+    }
+
+    private void reachableBlock(List<Statement> statements) {
         if (dry || splitter.fits(statements, this::weight)) {
             for (Statement s : statements) {
                 statement(s);
@@ -356,11 +390,26 @@ public final class JavaEmitter {
                     statement(s);
                 }
             } else {
-                int part = parts.merge(owner, 1, Integer::sum) + 1;
-                String name = names.freshMethod(owner + "Part" + part);
-                w.line(name + "();");
-                pending.add(new MethodSplitter.Helper(name, chunks.get(k)));
+                callHelper(chunks.get(k));
             }
+        }
+    }
+
+    /** Moves statements into a method of their own. A NEXT SENTENCE there makes it return true, and the caller jump. */
+    private void callHelper(List<Statement> statements) {
+        int part = parts.merge(owner, 1, Integer::sum) + 1;
+        String name = names.freshMethod(owner + "Part" + part);
+        boolean jumps = flow.needsJump(statements);
+        pending.add(new MethodSplitter.Helper(name, statements, jumps));
+        if (jumps && !flow.neverCompletes(statements)) {
+            w.open("if (" + name + "())");
+            w.line(jump);
+            w.close();
+            return;
+        }
+        w.line(name + "();");
+        if (jumps) {
+            w.line(jump);
         }
     }
 
@@ -368,11 +417,17 @@ public final class JavaEmitter {
         while (!pending.isEmpty()) {
             MethodSplitter.Helper helper = pending.removeFirst();
             w.blank();
-            w.line("/** Continues " + owner + ", which was too large for one JVM method. */");
-            w.open("private void " + helper.name() + "()");
+            w.line("/** Continues " + owner + ", which was too large for one JVM method."
+                    + (helper.jumps() ? " Returns true after NEXT SENTENCE." : "") + " */");
+            w.open("private " + (helper.jumps() ? "boolean " : "void ") + helper.name() + "()");
+            jump = helper.jumps() ? "return true;" : BREAK_SENTENCE;
             block(helper.statements());
-            w.close();
+            if (helper.jumps() && !flow.neverCompletes(helper.statements())) {
+                w.line("return false;");
+            }
+            closeMethod();
         }
+        jump = BREAK_SENTENCE;
     }
 
     /** The estimated size of a statement in generated characters; nested lists count at most one method. */
@@ -381,6 +436,8 @@ public final class JavaEmitter {
             case If i -> 120 + 6L * i.statementText().length() + capped(i.thenBranch()) + capped(i.elseBranch());
             case Perform p when !p.inlineBody().isEmpty() ->
                     160 + 6L * p.statementText().length() + capped(p.inlineBody());
+            case Evaluate e -> evaluateHeaderWeight(e) + Math.min(branchesWeight(e), MethodSplitter.LIMIT);
+            case Sentence x -> 60 + capped(x.statements());
             default -> leafWeight(s);
         };
     }
@@ -396,10 +453,23 @@ public final class JavaEmitter {
         return sum;
     }
 
+    private long branchesWeight(Evaluate e) {
+        return e.branches().stream().mapToLong(b -> capped(b.statements())).sum();
+    }
+
     private final Map<Statement, Long> leafWeights = new java.util.IdentityHashMap<>();
 
-    /** Renders a statement that has no nested list into a scratch writer and measures it. */
+    /** A chain of tests cannot be cut, so it has to fit into one method. */
+    private long evaluateHeaderWeight(Evaluate e) {
+        return measured(e, 2 * MethodSplitter.LIMIT, () -> evaluateStatement(e, false));
+    }
+
     private long leafWeight(Statement s) {
+        return measured(s, MethodSplitter.LIMIT, () -> statement(s));
+    }
+
+    /** Renders a statement, without its nested lists, into a scratch writer and measures it. */
+    private long measured(Statement s, long limit, Runnable render) {
         Long known = leafWeights.get(s);
         if (known != null) {
             return known;
@@ -414,7 +484,7 @@ public final class JavaEmitter {
         dry = true;
         long size;
         try {
-            statement(s);
+            render.run();
             size = w.toString().length();
             currentLine = line;
             currentColumn = column;
@@ -424,9 +494,9 @@ public final class JavaEmitter {
             warnings = savedWarnings;
             dry = savedDry;
         }
-        if (size > MethodSplitter.LIMIT) {
+        if (size > limit) {
             throw new TranslationException("Statement too large to translate (about " + size
-                    + " characters of Java; one method holds at most " + MethodSplitter.LIMIT + "): "
+                    + " characters of Java; one method holds at most " + limit + "): "
                     + abbreviate(s.statementText()), Math.max(1, s.line()), Math.max(1, s.column()));
         }
         leafWeights.put(s, size);
@@ -438,6 +508,10 @@ public final class JavaEmitter {
     }
 
     private void statement(Statement s) {
+        if (s instanceof Sentence sentence) {
+            sentence(sentence);
+            return;
+        }
         currentLine = Math.max(1, s.line());
         currentColumn = Math.max(1, s.column());
         w.line("// L" + s.line() + ": " + SourceWriter.comment(s.statementText()));
@@ -468,6 +542,13 @@ public final class JavaEmitter {
                     ExpressionEmitter.hasUnsafeDivision(c.expr()));
             case If i -> ifStatement(i);
             case Perform p -> perform(p);
+            case Evaluate e -> evaluateStatement(e, true);
+            case NextSentence n -> {
+                if (!flow.isAtEnd(n)) {
+                    w.line(jump);
+                }
+            }
+            case Sentence x -> throw new IllegalStateException("handled above");
             case StopRun stop -> w.line("StopRun.raise();");
             case Goback g -> w.line("StopRun.raise();");
             case SetTrue set -> {
@@ -600,6 +681,113 @@ public final class JavaEmitter {
         w.close();
     }
 
+    /** A sentence with a NEXT SENTENCE: a labelled block, unless every jump is already at its end. */
+    private void sentence(Sentence s) {
+        flow.enter(s);
+        if (!flow.needsJump(s.statements())) {
+            block(s.statements());
+            return;
+        }
+        String outer = jump;
+        jump = BREAK_SENTENCE;
+        w.open("sentence:");
+        block(s.statements());
+        w.close();
+        jump = outer;
+    }
+
+    /**
+     * {@code if / else if / else} in the order of the WHEN phrases. A subject that has to be computed is computed once,
+     * into a local variable.
+     *
+     * @param complete false to write only the tests and comments, to measure them
+     */
+    private void evaluateStatement(Evaluate e, boolean complete) {
+        List<SentenceFlow.Arm> arms = SentenceFlow.arms(e);
+        List<Object> bound = new ArrayList<>();
+        List<String> locals = new ArrayList<>();
+        for (int i = 0; i < e.subjects().size(); i++) {
+            Object node = computed(e, i);
+            if (node == null) {
+                continue;
+            }
+            String local = names.locals().temporary("subject");
+            locals.add(local);
+            if (node instanceof Condition c) {
+                w.condition("boolean " + local + " = ", List.of(condition(c)), ";");
+            } else {
+                w.line("var " + local + " = " + expr.number((Expression) node) + ";");
+            }
+            expr.bind(node, local);
+            bound.add(node);
+        }
+        boolean separate = complete && !dry && branchesWeight(e) > MethodSplitter.LIMIT;
+        for (int k = 0; k < arms.size(); k++) {
+            SentenceFlow.Arm arm = arms.get(k);
+            boolean opened = k > 0 || !arm.always();
+            if (opened) {
+                openArm(arm, k == 0);
+            }
+            whenComments(arm.branch());
+            if (complete && separate && capped(arm.branch().statements()) > SMALL_BRANCH) {
+                callHelper(arm.branch().statements());
+            } else if (complete) {
+                block(arm.branch().statements());
+            }
+            if (opened && k == arms.size() - 1) {
+                w.close();
+            }
+        }
+        if (arms.size() < e.branches().size()) {
+            w.line("// L" + e.branches().get(arms.size()).line() + ": never reached, because the WHEN before it"
+                    + " always matches.");
+        }
+        bound.forEach(expr::unbind);
+        if (complete && !dry) {
+            methodLocals.addAll(locals);
+        } else {
+            locals.forEach(names.locals()::release);
+        }
+    }
+
+    /** A branch up to this size stays in the method of its EVALUATE when the large ones move out. */
+    private static final long SMALL_BRANCH = 200;
+
+    /** The expression or condition of subject {@code i} when it needs a local variable, else null. */
+    private static Object computed(Evaluate e, int i) {
+        boolean used = e.branches().stream().flatMap(b -> b.phrases().stream())
+                .anyMatch(p -> !(p.objects().get(i) instanceof WhenObject.Any));
+        return switch (e.subjects().get(i)) {
+            case EvaluateSubject.Of s when used && (s.value() instanceof BinaryOp || s.value() instanceof UnaryMinus) ->
+                    s.value();
+            case EvaluateSubject.Test s when used && !(s.condition() instanceof ConditionNameTest) -> s.condition();
+            default -> null;
+        };
+    }
+
+    private void openArm(SentenceFlow.Arm arm, boolean first) {
+        if (arm.always()) {
+            w.closeAndOpen("else");
+            return;
+        }
+        List<String> phrases = arm.tests().stream().map(tests -> tests.size() == 1 ? expr.condition(tests.get(0))
+                : tests.stream().map(expr::operandOfAnd).collect(Collectors.joining(" && "))).toList();
+        if (!first) {
+            w.dedent();
+        }
+        w.condition(first ? "if (" : "} else if (", phrases.isEmpty() ? List.of("false") : phrases, ") {");
+        w.indent();
+    }
+
+    private void whenComments(WhenBranch b) {
+        if (b.isOther()) {
+            w.line("// L" + b.line() + ": WHEN OTHER");
+        }
+        for (WhenPhrase p : b.phrases()) {
+            w.line("// L" + p.line() + ": " + SourceWriter.comment(p.text()));
+        }
+    }
+
     private void perform(Perform p) {
         switch (p.kind()) {
             case PerformOnce once -> performBody(p);
@@ -633,6 +821,10 @@ public final class JavaEmitter {
                 w.line(control + ".store(" + expr.number(v.from()) + ");");
                 w.open("while (!(" + condition(v.until()) + "))");
                 performBody(p);
+                if (flow.neverCompletes(p.inlineBody())) {
+                    w.close();
+                    return;
+                }
                 w.line(control + ".store(" + control + ".value().add(" + expr.number(v.by()) + "));");
                 w.close();
             }

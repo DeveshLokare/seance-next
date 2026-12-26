@@ -26,7 +26,7 @@ seance/
 │       ├── semantic/              # SymbolTable, Validator (unknown names, type misuse, unsupported features, recursive PERFORM)
 │       ├── Seance.java, TranslationResult.java, TranslationException.java   # translate(String) facade, result record, error type
 │       ├── coverage/              # CoverageCollector, CoverageReport, Finding (Seance.coverage), CoverageMain (scripts/coverage)
-│       ├── translate/             # NameMapper, JavaNames, LocalScope, JavaEmitter, ExpressionEmitter, SourceWriter, MethodSplitter,
+│       ├── translate/             # NameMapper, JavaNames, LocalScope, JavaEmitter, ExpressionEmitter, SourceWriter, MethodSplitter, SentenceFlow (NEXT SENTENCE, reachable branches),
 │       │                          # JavaCompilation, CompilationResult, CompilerDiagnostic
 │       ├── verify/                # ProcessLauncher, BoundedCapture, VerificationContext, CobcLookup, CobcRunner, CobcStatus, CobolSession, ProcessRun, HarnessUnavailableException, JavaRunner, JavaSession, HarnessFrames, ProtocolException, InputGenerator (SchemaBuilder, SchemaEntry, InputSchema, LineValidity, NumericDomain, AlphanumericDomain), RunComparator, Verdicts, Shrinker, Verifier, CobolPreparer, JavaPreparer, EquivalenceChecker, VerificationReport (Verdict, ComparisonKind, RunComparison, FailureDetail, ShrunkFailure, Timings, RunRecord; RunRecords applies the size limits), VerifyOptions; OutcomeKind, RunOutcome, TestInput, Preparation, RunSession; JavaMutator (single-site mutants of generated Java: the mutation properties and Verifier.verifyMutant)
 │       └── explain/               # ExplanationService interface, Explanation record, ExplanationRequest, ExplanationResult

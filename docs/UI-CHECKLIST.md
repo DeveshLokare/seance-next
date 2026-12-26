@@ -28,7 +28,7 @@ character in it; a file over 50 KB (51,201 bytes or more); a file with Latin-1 b
       not ask.
 
 ## Unsupported constructs
-- [ ] Paste a program with `GO TO`, `EVALUATE` and `CALL`, press Summon. Under the error, a list opens with the
+- [ ] Paste a program with `GO TO`, `INSPECT` and `CALL`, press Summon. Under the error, a list opens with the
       number of unsupported places, one label per construct and one entry per place.
 - [ ] Click an entry, and reach one with Tab and press Enter: the editor scrolls to that line and selects it.
 - [ ] Edit the text or load a sample: the list disappears. A plain syntax error shows no list.

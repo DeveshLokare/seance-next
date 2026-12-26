@@ -106,8 +106,8 @@ class CoverageTest {
         assertThat(found(r)).containsExactly("4 INPUT-OUTPUT SECTION", "8 FILE SECTION", "12 USAGE COMP-3",
                 "18 OCCURS", "20 Edited PIC", "23 PROCEDURE DIVISION section", "25 OPEN",
                 "26 PERFORM ... THRU", "28 READ", "35 Subscript or reference modification",
-                "38 PROCEDURE DIVISION section", "40 EVALUATE", "47 ON SIZE ERROR", "50 EXIT");
-        assertThat(r.statements() - r.supported()).isEqualTo(7);
+                "38 PROCEDURE DIVISION section", "47 ON SIZE ERROR", "50 EXIT");
+        assertThat(r.statements() - r.supported()).isEqualTo(6);
     }
 
     @Test
@@ -170,8 +170,30 @@ class CoverageTest {
 
     @Test
     void nextSentenceAfterAListOfNamesIsNotANameInIt() {
-        assertThat(found(Seance.coverage(program(A, "    MOVE 1 TO A NEXT SENTENCE."))))
-                .containsExactly("9 NEXT SENTENCE");
+        assertThat(Seance.coverage(program(A, "    MOVE 1 TO A NEXT SENTENCE.")).translatable()).isTrue();
+        assertThat(found(Seance.coverage(program(A, "    MOVE FUNCTION X TO A NEXT SENTENCE.", "    EXIT."))))
+                .containsExactly("9 FUNCTION", "10 EXIT");
+    }
+
+    @Test
+    void everyPartOfAnEvaluateIsReported() {
+        CoverageReport r = Seance.coverage(program(A,
+                "    EVALUATE A ALSO TRUE",
+                "        WHEN A(1) ALSO ANY GO TO MAIN-PARA",           // 10
+                "        WHEN 1 ALSO A = (1 OR 2) DISPLAY 'A'",         // 11
+                "        WHEN 2 ALSO 1 / A = 2",                        // 12
+                "        WHEN 3 ALSO A = 1 OR 2",
+                "            SEARCH T AT END DISPLAY 'N'",              // 14
+                "                WHEN T(1) = 5 GO TO MAIN-PARA",        // 15
+                "            END-SEARCH",
+                "        WHEN OTHER EXIT",                              // 17
+                "    END-EVALUATE",
+                "    EVALUATE A(1) WHEN 1 WHEN X DISPLAY 'B' WHEN OTHER EXIT."));
+        assertThat(r.stoppedAt()).isEmpty();
+        assertThat(found(r)).containsExactly("10 Subscript or reference modification", "10 GO TO",
+                "11 Abbreviated condition", "12 Division in a condition", "14 SEARCH", "15 GO TO", "17 EXIT",
+                "19 Subscript or reference modification", "19 EXIT");
+        assertThat(r.statements() - r.supported()).isEqualTo(7);
     }
 
     @Test
@@ -186,10 +208,11 @@ class CoverageTest {
     void everyFindingNamesItsConstruct() {
         CoverageReport r = Seance.coverage(program(A, "    SORT A.", "    MERGE A.", "    RELEASE A.", "    RETURN A.",
                 "    CANCEL 'X'.", "    COMPUTE A X = 1.", "    ADD 1 TO A GIVING X.", "    ACCEPT A FROM DATE.",
-                "    DISPLAY A UPON CONSOLE.", "    IF A = 1 OR 2 CONTINUE."));
+                "    DISPLAY A UPON CONSOLE.", "    IF (A = 1) OR 2 CONTINUE.",
+                "    IF NOT ZERO = A CONTINUE.", "    EVALUATE TRUE WHEN A = 1 THRU 2 CONTINUE."));
         assertThat(r.counts().keySet()).containsExactlyInAnyOrder("SORT", "MERGE", "RELEASE", "RETURN", "CANCEL",
                 "Several receiving fields", "ADD ... TO ... GIVING", "ACCEPT FROM", "DISPLAY UPON",
-                "Abbreviated condition");
+                "Abbreviated condition", "NOT ZERO", "THRU after a condition");
     }
 
     @Test

@@ -9,7 +9,7 @@ Part of the rules in `cobol-semantics.md`, which is always loaded. GnuCOBOL wins
 
 ## Verified against GnuCOBOL
 Checked with **GnuCOBOL 3.2.0** in the Docker dev image (`Dockerfile.dev`: `eclipse-temurin:21-jdk`, apt package `gnucobol3`; `cobc -x`, default dialect, fixed format) on 2026-12-04, with the probes in `verification/` (`scripts/run-probes`). The spec assumed Ubuntu would give 3.1.2; the image actually gives 3.2.0. The local MSYS2 build is also 3.2.0 and differs only where noted. **The Docker result is the one the runtime follows.** Row ids are the probe names in `verification/`.
-Rows S1 to S15 were recorded on 2026-12-26 in the same image, for `coverage-and-syntax`.
+Rows S1 to S17 were recorded on 2026-12-26 in the same image, for `coverage-and-syntax`.
 
 | Row | Behaviour | Probe output (Docker, GnuCOBOL 3.2.0) | Status |
 |---|---|---|---|
@@ -57,7 +57,7 @@ Rows S1 to S15 were recorded on 2026-12-26 in the same image, for `coverage-and-
 | N21 | Sign conditions | A = 0: ZERO, NOT POSITIVE, NOT NEGATIVE; B = -1: NEGATIVE, NOT POSITIVE, NOT ZERO; C = 1: POSITIVE, NOT NEGATIVE, NOT ZERO; `C - 1 IS ZERO`, `A - 1 IS NEGATIVE`, `A = ZERO` true | VERIFIED |
 | N22 | Control flow | fall-through in source order; PERFORM returns; GOBACK in a PERFORMed paragraph ends the program | VERIFIED |
 | N23 | IF without statements | `IF c END-IF`, `IF c stmt ELSE END-IF`, `IF c ELSE END-IF` and `IF c.` are compile errors; `IF c ELSE stmt END-IF` compiles (warning with -Wdialect). The parser rejects the erroneous forms | VERIFIED (3.2.0, both builds) |
-| N24 | cobc crash | `IF NOT ZERO >= S ** 0` makes cobc segfault (`unknown (signal)`, `Please report this!`); `IF ZERO >= S ** 0` and `COMPUTE R = S ** 0` compile. The verifier reports INCONCLUSIVE | VERIFIED (3.2.0, both builds) |
+| N24 | cobc crash | `IF NOT ZERO >= S ** 0` makes cobc segfault (`unknown (signal)`, `Please report this!`); `IF ZERO >= S ** 0` and `COMPUTE R = S ** 0` compile. The parser rejects NOT before ZERO (S16) | VERIFIED (3.2.0, both builds) |
 | N25 | NOT before a negated condition | `NOT A NOT = B`, `NOT A NOT > B`, `NOT A IS NOT NEGATIVE` are compile errors (invalid expression); `NOT (A NOT = B)`, `NOT A <= B` and `NOT NOT A = B` compile. The parser rejects the first group | VERIFIED (3.2.0, both builds) |
 | N26 | Zero-length literal | `DISPLAY 'A' '' 'B'` shows `A B`; `DISPLAY '[' '' ']'` shows `[ ]`; `MOVE '' TO X` fills with spaces; `X = ''` compares with spaces. cobc warns and assumes one space | VERIFIED (3.2.0, Docker) |
 | S1 | size error, `ADD 10 TO A B`, A `99` = 95, B `999` = 95 | `ADD SE`, A `95`, B `105`; same with the receivers swapped. `9.96` ROUNDED into `9V9`: size error, unchanged; `9.99` truncated: `9.9`, no size error; 5 - 9 into unsigned: `04`, no size error; zero divisor: size error | VERIFIED |
@@ -71,7 +71,19 @@ Rows S1 to S15 were recorded on 2026-12-26 in the same image, for `coverage-and-
 | S5b | `WHEN > 10` | accepted | VERIFIED |
 | S5c, S5d | wrong number of objects; `WHEN OTHER` not last | "wrong number of WHEN parameters"; syntax error | VERIFIED: COMPILE ERROR |
 | S5e | last WHEN without statements | accepted with a warning; does nothing | VERIFIED |
+| S5f | 30 EVALUATE forms for A = -2 to 5: partial conditions, signs, ranges, expressions, ALSO, nesting, implicit ends | see the probe | VERIFIED |
+| S5g | value subject, `WHEN A > 1` | "condition expression found where decimal expression was expected" | VERIFIED: COMPILE ERROR |
+| S5h, S5i | value subject, `WHEN TRUE`; subject TRUE, `WHEN 5` | "incomplete expression" | VERIFIED: COMPILE ERROR |
+| S5j, S5k | WHEN OTHER alone, or behind a WHEN without statements | "unexpected OTHER" | VERIFIED: COMPILE ERROR, **corrected**: the spec allowed it |
+| S5l | value subject, `WHEN level-88-name` | "invalid use of 88 level in WHEN expression" | VERIFIED: COMPILE ERROR |
+| S5m | EVALUATE that ends with an empty WHEN, last in a WHEN | the program ends at the wrong place (`2`, then nothing); with CONTINUE behind it, or before a period, right | VERIFIED: GnuCOBOL bug -> rejected |
+| S5n | empty WHEN, then END-IF | "unexpected END-IF" | VERIFIED: COMPILE ERROR |
+| S5o | `WHEN IS ZERO AND B = 2` | "invalid conditional expression"; POSITIVE and NEGATIVE can be combined | VERIFIED: COMPILE ERROR |
 | S6 | 19 abbreviated conditions for A = 0 to 4 | see the probe | VERIFIED |
+| S6b | 47 abbreviated conditions for A = -2 to 5 | see the probe | VERIFIED |
+| S6c | abbreviations and parentheses | `A > (1 AND < 4)` is true for A < 1; `A = 1 OR (2 AND B = 2)` is always true | VERIFIED: inconsistent -> rejected |
+| S6d | `(A = 1) OR 2` | "boolean expected with logical operator" | VERIFIED: COMPILE ERROR |
+| S6e, S6f | `A POSITIVE AND < 3`; `LOW-A OR 3` | "boolean expected with logical operator" | VERIFIED: COMPILE ERROR |
 | S7 | INITIALIZE, REPLACING | see the probe; FILLER is not shown there | VERIFIED |
 | S8 | continuation of literals, words and numbers | literal padded to column 72; `12` / `34` gives `1234` | VERIFIED |
 | S8b | quote in column 72, then two quotes | one quote character | VERIFIED |
@@ -83,6 +95,7 @@ Rows S1 to S15 were recorded on 2026-12-26 in the same image, for `coverage-and-
 | S9 | HIGH-VALUES, LOW-VALUES, QUOTES, ALL | bytes FF, 00, `"`; `ALL 'AB'` in `X(3)`: `ABA`; DISPLAY of a constant shows it once | VERIFIED |
 | S9b | `MOVE HIGH-VALUES` to `9(4)` | accepted by cobc, content not numeric | VERIFIED: rejected by Séance |
 | S10 | NEXT SENTENCE and CONTINUE | NEXT SENTENCE also leaves an inline PERFORM (`LOOP 1`, then `S6 2`) | VERIFIED |
+| S10b | NEXT SENTENCE in EVALUATE, ELSE, nested loops, at the end, in front of statements | see the probe | VERIFIED |
 | S12 | commas and semicolons | spaces, also without a space next to them and after a PIC string; `DISPLAY 1,5`: `15`; `A., DISPLAY B.DISPLAY X.` is three sentences | VERIFIED |
 | S12b | `(1 +, 2)` | "unexpected comma delimiter" | VERIFIED: COMPILE ERROR |
 | S13 | FILLER with level 88, unnamed items, every kind of 88 value | see the probe | VERIFIED |
@@ -92,4 +105,6 @@ Rows S1 to S15 were recorded on 2026-12-26 in the same image, for `coverage-and-
 | S13e | `SET data-item TO TRUE` | "invalid SET statement" | VERIFIED: COMPILE ERROR |
 | S14 | `ALL literal` | MOVE `ALL '123'` to `S9(4)`: `+2312`; `ALL '123456'` to `S9(4)`, `9(2)V9`, `V99`: `+5612`, `12.0`, `.00`; VALUE `ALL '123'` in `9(4)`: `1231`; `ALL ''` is a space | VERIFIED |
 | S15 | `S9` item 0 against negative literals | `< -9` false, `< -10` **true**, `< - 10` false, `= -10` false; 88 range `-84 THRU 5` does not match | VERIFIED: GnuCOBOL bug -> rejected |
+| S16 | `NOT ZERO` before an operator | `B = 2 AND NOT ZERO < A` is true for A > 0; `A = 1 OR NOT ZERO = A` is always true; `IF NOT ZERO = A` crashes cobc (N24 has the same cause) | VERIFIED: GnuCOBOL bug -> rejected |
+| S17 | sums and products of literals beyond 64 bits | `5000000 * 5000000 * 5000000 * T` into `S9(18)` → `-127208515966861312`; `99999.99999 * 99999.99999` → `776627961`; the unscaled digits wrap around in signed 64 bits. `T * 5000000 * ...` and `3037000499 * 3037000499` are right | VERIFIED: GnuCOBOL bug -> rejected |
 | S11 | levels 02 and 03, FILLER, unnamed item, EXIT paragraph, END PROGRAM | `[A][D]` | VERIFIED |

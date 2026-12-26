@@ -99,13 +99,6 @@ final class VerifySupport {
         if (type.isInstance(statement)) {
             return true;
         }
-        if (statement instanceof dev.seance.core.ast.If i) {
-            return i.thenBranch().stream().anyMatch(st -> hasStatement(st, type))
-                    || i.elseBranch().stream().anyMatch(st -> hasStatement(st, type));
-        }
-        if (statement instanceof dev.seance.core.ast.Perform p) {
-            return p.inlineBody().stream().anyMatch(st -> hasStatement(st, type));
-        }
-        return false;
+        return statement.blocks().stream().flatMap(List::stream).anyMatch(st -> hasStatement(st, type));
     }
 }

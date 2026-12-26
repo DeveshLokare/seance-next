@@ -29,9 +29,12 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
     a `.ps1` file and run that.
 - Next version: batch COBOL-85 in six milestones (`docs/ROADMAP.md`). Spec `coverage-and-syntax` (milestone 1):
   task 1 done (probes S1 to S11, steering split into `semantics-*.md`); task 2 done except 2.6, the baseline on real
-  programs, which needs programs from the user. Tasks 3 (source formats, separators) and 4 (data entries, 88-levels, constants) done; next is task 5
-  (conditions and EVALUATE). A new AST node breaks the switches in `GeneratorSanityTest`, `SampleCoverageTest` and
+  programs, which needs programs from the user. Tasks 3 (source formats, separators), 4 (data entries, 88-levels, constants) and 5 (abbreviated conditions,
+  EVALUATE, NEXT SENTENCE) done; next is task 6 (ON SIZE ERROR and REMAINDER). A new AST node breaks the switches in `GeneratorSanityTest`, `SampleCoverageTest` and
   `InputGeneratorProperties`; extend `ProgramArbitraries` in the same task.
+  `Statement.blocks()` gives the nested statement lists of any statement; use it instead of a switch per block kind.
+  `Evaluate.tests(phrase)` turns a WHEN into ordinary conditions for the Validator, the emitter and the `SchemaBuilder`.
+  Generated Java must not contain unreachable statements: `SentenceFlow` decides what follows a NEXT SENTENCE.
   A coverage scan is the normal parser and Validator with a `CoverageCollector`; every new construct must keep
   `CoverageProperties` passing (raise its tries to 20,000 or more after changing the parser: rare cases need it).
   `ProbeTranslationTest.NOT_SUPPORTED_YET` lists the probes whose syntax is not implemented yet; remove a name
@@ -110,7 +113,7 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   between `BY` and `UNTIL` as the design EBNF shows, because GnuCOBOL uses the standard position.
 - **Strictness beyond the spec** (all rejected, with messages): END-PERFORM while an inner IF is still
   open; level numbers 02–04; `ADD ... TO ... GIVING`; several GIVING/receiving fields where the subset
-  has one; `GREATER THAN OR EQUAL TO`; qualified names (`OF`/`IN`); subscripts; `NEXT SENTENCE`;
+  has one; qualified names (`OF`/`IN`); subscripts;
   inline PERFORM without TIMES/UNTIL/VARYING; `COMPUTE ... EQUAL`.
 - **Known limitations**: comment-entry paragraphs (AUTHOR etc.) are still lexed, so text such as
   `O'BRIEN` there is a lexer error. A `+` sign on a literal is not recorded, so `MOVE +5 TO alnum` is

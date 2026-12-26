@@ -21,6 +21,8 @@ import dev.seance.core.ast.DisplayOperand;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
+import dev.seance.core.ast.Evaluate;
+import dev.seance.core.ast.EvaluateSubject;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
@@ -31,6 +33,7 @@ import dev.seance.core.ast.If;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
+import dev.seance.core.ast.NextSentence;
 import dev.seance.core.ast.Not;
 import dev.seance.core.ast.NumberLiteral;
 import dev.seance.core.ast.NumericPic;
@@ -48,6 +51,7 @@ import dev.seance.core.ast.Program;
 import dev.seance.core.ast.RelOp;
 import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.Sentence;
 import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.Statement;
@@ -60,6 +64,9 @@ import dev.seance.core.ast.TypedPic;
 import dev.seance.core.ast.UnaryMinus;
 import dev.seance.core.ast.Value;
 import dev.seance.core.ast.ValueRange;
+import dev.seance.core.ast.WhenBranch;
+import dev.seance.core.ast.WhenObject;
+import dev.seance.core.ast.WhenPhrase;
 
 /**
  * Prints an AST as normalized fixed-format COBOL (Req 18).
@@ -67,8 +74,9 @@ import dev.seance.core.ast.ValueRange;
  * <ul>
  *   <li>Every line is six spaces (sequence area), a blank indicator, and at most 65 code characters, so
  *       code never passes column 72. Long statements wrap between tokens; a literal is never split.</li>
- *   <li>Every IF ends with END-IF and every inline PERFORM with END-PERFORM, so the statements of a
- *       paragraph can form one sentence that ends with a single period.</li>
+ *   <li>Every IF, EVALUATE and inline PERFORM ends with its scope terminator, so the statements of a paragraph
+ *       can form one sentence that ends with a single period. Only a {@link Sentence}, whose NEXT SENTENCE
+ *       depends on the periods around it, is printed as a sentence of its own.</li>
  *   <li>Parentheses are added only where needed to keep the AST's evaluation order.</li>
  *   <li>Unary minus prints as {@code - X} (with a space) so it never merges into a signed literal.</li>
  * </ul>
@@ -165,15 +173,25 @@ public final class CobolPrinter {
 
     // ------------------------------------------------------------------ procedure division
 
-    /** Prints statements as one sentence: the last line gets the period. */
+    /** Prints statements as one sentence, except for the sentences that NEXT SENTENCE needs. */
     private static void sentence(Out out, List<Statement> statements) {
-        if (statements.isEmpty()) {
-            return;
-        }
+        boolean open = false;
         for (Statement s : statements) {
-            statement(out, s, 0);
+            if (s instanceof Sentence own) {
+                if (open) {
+                    out.appendPeriod();
+                }
+                own.statements().forEach(t -> statement(out, t, 0));
+                out.appendPeriod();
+                open = false;
+            } else {
+                statement(out, s, 0);
+                open = true;
+            }
         }
-        out.appendPeriod();
+        if (open) {
+            out.appendPeriod();
+        }
     }
 
     private static int indent(int depth) {
@@ -203,7 +221,87 @@ public final class CobolPrinter {
                 x.inlineBody().forEach(b -> statement(out, b, depth + 1));
                 out.line(indent, List.of("END-PERFORM"));
             }
+            case Evaluate x -> evaluate(out, x, depth);
             default -> out.line(indent, simpleStatement(s));
+        }
+    }
+
+    private static void evaluate(Out out, Evaluate e, int depth) {
+        List<String> header = new ArrayList<>(List.of("EVALUATE"));
+        for (int i = 0; i < e.subjects().size(); i++) {
+            if (i > 0) {
+                header.add("ALSO");
+            }
+            switch (e.subjects().get(i)) {
+                case EvaluateSubject.Of s -> expression(s.value(), header, ExprLevel.ADD);
+                case EvaluateSubject.Test s -> condition(s.condition(), header, CondLevel.OR);
+                case EvaluateSubject.Truth s -> header.add(s.value() ? "TRUE" : "FALSE");
+            }
+        }
+        out.line(indent(depth), header);
+        for (WhenBranch b : e.branches()) {
+            if (b.isOther()) {
+                out.line(indent(depth + 1), List.of("WHEN", "OTHER"));
+            }
+            for (WhenPhrase p : b.phrases()) {
+                List<String> when = new ArrayList<>(List.of("WHEN"));
+                for (int i = 0; i < p.objects().size(); i++) {
+                    if (i > 0) {
+                        when.add("ALSO");
+                    }
+                    whenObject(p.objects().get(i), when);
+                }
+                out.line(indent(depth + 1), when);
+            }
+            b.statements().forEach(s -> statement(out, s, depth + 2));
+            if (!b.statements().isEmpty() && endsWithEmptyWhen(b.statements().get(b.statements().size() - 1))) {
+                // GnuCOBOL misplaces the end of such an EVALUATE when it stands last in a WHEN (probe S5m).
+                out.line(indent(depth + 2), List.of("CONTINUE"));
+            }
+        }
+        out.line(indent(depth), List.of("END-EVALUATE"));
+    }
+
+    private static boolean endsWithEmptyWhen(Statement s) {
+        return s instanceof Evaluate e && !e.branches().get(e.branches().size() - 1).isOther()
+                && e.branches().get(e.branches().size() - 1).statements().isEmpty();
+    }
+
+    private static void whenObject(WhenObject o, List<String> t) {
+        switch (o) {
+            case WhenObject.Any x -> t.add("ANY");
+            case WhenObject.Truth x -> t.add(x.value() ? "TRUE" : "FALSE");
+            case WhenObject.Test x -> condition(x.condition(), t, CondLevel.OR);
+            case WhenObject.Partial x -> partial(x.condition(), t);
+            case WhenObject.Range x -> {
+                if (x.negated()) {
+                    t.add("NOT");
+                }
+                expression(x.low(), t, ExprLevel.ADD);
+                x.high().ifPresent(high -> {
+                    t.add("THRU");
+                    expression(high, t, ExprLevel.ADD);
+                });
+            }
+        }
+    }
+
+    /** A condition without the subject of its first comparison, which the EVALUATE names. */
+    private static void partial(Condition c, List<String> t) {
+        switch (c) {
+            case Or o -> {
+                partial(o.left(), t);
+                t.add("OR");
+                condition(o.right(), t, CondLevel.AND);
+            }
+            case And a -> {
+                partial(a.left(), t);
+                t.add("AND");
+                condition(a.right(), t, CondLevel.NOT);
+            }
+            case Relational r -> comparison(r, t);
+            case SignCondition s -> signTest(s, t);
+            default -> throw new IllegalStateException("a partial condition starts with a comparison");
         }
     }
 
@@ -317,7 +415,13 @@ public final class CobolPrinter {
                 t.add("TO");
                 t.add("TRUE");
             }
+            case NextSentence x -> {
+                t.add("NEXT");
+                t.add("SENTENCE");
+            }
             case If x -> throw new IllegalStateException("IF is printed as a block");
+            case Evaluate x -> throw new IllegalStateException("EVALUATE is printed as a block");
+            case Sentence x -> throw new IllegalStateException("a sentence stands directly in a paragraph");
         }
         return t;
     }
@@ -459,45 +563,58 @@ public final class CobolPrinter {
             }
             case Not n -> {
                 t.add("NOT");
-                // GnuCOBOL rejects a NOT in front of a condition that has its own NOT (NOT A NOT = B).
-                boolean negatedPrimary = n.inner() instanceof Relational r && r.op() == RelOp.NE
-                        || n.inner() instanceof SignCondition s && s.negated();
-                if (negatedPrimary) {
+                List<String> inner = new ArrayList<>();
+                condition(n.inner(), inner, CondLevel.PRIMARY);
+                // GnuCOBOL rejects a NOT in front of a condition that has its own NOT (NOT A NOT = B), and misreads
+                // one in front of ZERO (probe S16).
+                boolean parentheses = n.inner() instanceof Relational r && r.op() == RelOp.NE
+                        || n.inner() instanceof SignCondition s && s.negated()
+                        || inner.get(0).equals("ZERO");
+                if (parentheses) {
                     t.add("(");
                 }
-                condition(n.inner(), t, CondLevel.PRIMARY);
-                if (negatedPrimary) {
+                t.addAll(inner);
+                if (parentheses) {
                     t.add(")");
                 }
             }
             case Relational r -> {
                 expression(r.left(), t, ExprLevel.ADD);
-                switch (r.op()) {
-                    case EQ -> t.add("=");
-                    case NE -> {
-                        t.add("NOT");
-                        t.add("=");
-                    }
-                    case GT -> t.add(">");
-                    case LT -> t.add("<");
-                    case GE -> t.add(">=");
-                    case LE -> t.add("<=");
-                }
-                expression(r.right(), t, ExprLevel.ADD);
+                comparison(r, t);
             }
             case ConditionNameTest n -> t.add(n.name().name());
             case SignCondition s -> {
                 expression(s.operand(), t, ExprLevel.ADD);
-                t.add("IS");
-                if (s.negated()) {
-                    t.add("NOT");
-                }
-                t.add(s.sign().name());
+                signTest(s, t);
             }
         }
         if (parens) {
             t.add(")");
         }
+    }
+
+    /** The operator and the right operand. */
+    private static void comparison(Relational r, List<String> t) {
+        switch (r.op()) {
+            case EQ -> t.add("=");
+            case NE -> {
+                t.add("NOT");
+                t.add("=");
+            }
+            case GT -> t.add(">");
+            case LT -> t.add("<");
+            case GE -> t.add(">=");
+            case LE -> t.add("<=");
+        }
+        expression(r.right(), t, ExprLevel.ADD);
+    }
+
+    private static void signTest(SignCondition s, List<String> t) {
+        t.add("IS");
+        if (s.negated()) {
+            t.add("NOT");
+        }
+        t.add(s.sign().name());
     }
 
     // ------------------------------------------------------------------ literals

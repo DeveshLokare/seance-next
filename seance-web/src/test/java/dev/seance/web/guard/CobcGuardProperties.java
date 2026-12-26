@@ -36,7 +36,7 @@ class CobcGuardProperties {
     static final List<String> UNSUPPORTED = List.of(
             "CALL \"SYSTEM\" USING WS-CMD",
             "CALL 'PROG'",
-            "EVALUATE TRUE WHEN OTHER CONTINUE END-EVALUATE",
+            "INSPECT A TALLYING B FOR ALL 'X'",
             "GO TO P1",
             "STRING A DELIMITED BY SIZE INTO B",
             "OPEN INPUT F1",

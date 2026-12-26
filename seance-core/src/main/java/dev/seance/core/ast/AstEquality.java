@@ -104,6 +104,36 @@ public final class AstEquality {
             case Goback x -> b instanceof Goback;
             case Continue x -> b instanceof Continue;
             case SetTrue x -> b instanceof SetTrue y && list(x.names(), y.names(), AstEquality::equal);
+            case Evaluate x -> b instanceof Evaluate y
+                    && list(x.subjects(), y.subjects(), AstEquality::equal)
+                    && list(x.branches(), y.branches(), AstEquality::equal);
+            case NextSentence x -> b instanceof NextSentence;
+            case Sentence x -> b instanceof Sentence y && list(x.statements(), y.statements(), AstEquality::equal);
+        };
+    }
+
+    private static boolean equal(WhenBranch a, WhenBranch b) {
+        return list(a.phrases(), b.phrases(), (WhenPhrase x, WhenPhrase y) ->
+                        list(x.objects(), y.objects(), AstEquality::equal))
+                && list(a.statements(), b.statements(), AstEquality::equal);
+    }
+
+    private static boolean equal(EvaluateSubject a, EvaluateSubject b) {
+        return switch (a) {
+            case EvaluateSubject.Of x -> b instanceof EvaluateSubject.Of y && equal(x.value(), y.value());
+            case EvaluateSubject.Test x -> b instanceof EvaluateSubject.Test y && equal(x.condition(), y.condition());
+            case EvaluateSubject.Truth x -> x.equals(b);
+        };
+    }
+
+    private static boolean equal(WhenObject a, WhenObject b) {
+        return switch (a) {
+            case WhenObject.Any x -> b instanceof WhenObject.Any;
+            case WhenObject.Range x -> b instanceof WhenObject.Range y && x.negated() == y.negated()
+                    && equal(x.low(), y.low()) && optional(x.high(), y.high(), AstEquality::equal);
+            case WhenObject.Partial x -> b instanceof WhenObject.Partial y && equal(x.condition(), y.condition());
+            case WhenObject.Test x -> b instanceof WhenObject.Test y && equal(x.condition(), y.condition());
+            case WhenObject.Truth x -> x.equals(b);
         };
     }
 

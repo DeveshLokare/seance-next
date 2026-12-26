@@ -483,7 +483,7 @@ class EquivalenceCheckerTest {
         assertThat(report.failures()).isNotEmpty();
     }
 
-    /** GnuCOBOL 3.2.0 segfaults on this condition; Property 2 found it with a generated program. */
+    /** GnuCOBOL 3.2.0 segfaults on NOT ZERO. The Parser rejects that, so only cobc gets to see it here. */
     @Test
     @Tag("cobc")
     void aCobcSegmentationFaultIsInconclusive() throws IOException, URISyntaxException {
@@ -495,12 +495,17 @@ class EquivalenceCheckerTest {
                 "       WORKING-STORAGE SECTION.",
                 "       77 S PIC S9(2)V99 VALUE 1.5.",
                 "       PROCEDURE DIVISION.",
-                "           IF NOT ZERO >= S ** 0",
+                "           IF ZERO >= S ** 0",
                 "              DISPLAY 'Y'",
                 "           END-IF.",
                 "           STOP RUN.") + "\n";
-        VerificationReport report = new Verifier(runtimeEntry(), Verifier.defaultCobc())
-                .verify(source, VerifyOptions.defaults().withRuns(3).withSeed(1L));
+        String java = "public final class Crasher { public static void main(String[] args) { } }";
+        CobcRunner cobc = new CobcRunner();
+        EquivalenceChecker checker = new EquivalenceChecker(
+                (text, ctx, timeout) -> cobc.prepare(text.replace("IF ZERO", "IF NOT ZERO"), ctx, timeout),
+                new JavaRunner(runtimeEntry())::prepare, new InputGenerator(), cobc.launcher());
+        VerificationReport report = checker.check(source, "Crasher", java,
+                VerifyOptions.defaults().withRuns(3).withSeed(1L), 1L);
         assertThat(report.verdict()).as(report.message()).isEqualTo(Verdict.INCONCLUSIVE);
         assertThat(report.message()).contains("crashed while compiling");
     }

@@ -81,12 +81,12 @@ class TranslateApiTest {
 
     @Test
     void unsupportedConstructGives422WithLineAndColumn() throws Exception {
-        String source = spliced("payroll", "EVALUATE TRUE WHEN OTHER CONTINUE END-EVALUATE");
+        String source = spliced("payroll", "INSPECT WS-A TALLYING WS-B FOR ALL 'X'");
         SeanceException expected = catchThrowableOfType(SeanceException.class, () -> Seance.translate(source));
         MvcResult result = translate(sourceBody(source));
         assertThat(result.getResponse().getStatus()).isEqualTo(422);
         JsonNode body = assertCoverageBody(result);
-        assertThat(body.get("error").textValue()).isEqualTo(expected.getMessage()).contains("EVALUATE");
+        assertThat(body.get("error").textValue()).isEqualTo(expected.getMessage()).contains("INSPECT");
         assertThat(body.get("line").intValue()).isEqualTo(expected.line()).isPositive();
         assertThat(body.get("column").intValue()).isEqualTo(expected.column()).isPositive();
     }

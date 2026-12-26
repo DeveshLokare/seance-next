@@ -101,8 +101,8 @@ public final class Lexer {
                         i++;
                     }
                 } else if (c == '>' || c == '<') {
-                    if (i + 1 < n && s.charAt(i + 1) == '=') {
-                        String op = c + "=";
+                    if (i + 1 < n && (s.charAt(i + 1) == '=' || c == '<' && s.charAt(i + 1) == '>')) {
+                        String op = s.substring(i, i + 2);
                         add(TokenType.OPERATOR, op, nl.lineOf(i), nl.columnOf(i), op);
                         i += 2;
                     } else {

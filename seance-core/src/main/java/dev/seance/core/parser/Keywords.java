@@ -10,11 +10,11 @@ final class Keywords {
 
     static final Set<String> SUPPORTED_VERBS = Set.of(
             "MOVE", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "IF", "PERFORM",
-            "DISPLAY", "ACCEPT", "STOP", "GOBACK", "CONTINUE", "SET");
+            "DISPLAY", "ACCEPT", "STOP", "GOBACK", "CONTINUE", "SET", "EVALUATE");
 
     /** Req 16.2: statements outside the subset that are rejected as unsupported. */
     static final Set<String> UNSUPPORTED_VERBS = Set.of(
-            "EVALUATE", "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN", "CLOSE",
+            "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN", "CLOSE",
             "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "INITIALIZE", "EXIT", "SORT", "MERGE",
             "RELEASE", "RETURN", "CANCEL", "GENERATE", "INITIATE", "TERMINATE");
 
@@ -52,7 +52,7 @@ final class Keywords {
             "NOT", "ELSE", "THEN", "END-IF", "END-PERFORM", "END-ADD", "END-SUBTRACT", "END-MULTIPLY",
             "END-DIVIDE", "END-COMPUTE", "END-EVALUATE", "END-STRING", "END-UNSTRING", "END-SEARCH",
             "END-CALL", "END-READ", "END-WRITE", "END-DISPLAY", "END-ACCEPT", "END-DELETE", "END-REWRITE",
-            "END-RETURN", "END-START", "WHEN", "AT", "INVALID",
+            "END-RETURN", "END-START", "WHEN", "ALSO", "OTHER", "AT", "INVALID",
             "UNTIL", "VARYING", "TIMES", "WITH", "TEST", "BEFORE", "AFTER", "THRU", "THROUGH",
             "NO", "ADVANCING", "UPON", "AND", "OR", "IS", "EQUAL", "GREATER", "LESS", "THAN",
             "POSITIVE", "NEGATIVE", "ZERO", "ZEROS", "ZEROES", "SPACE", "SPACES", "FUNCTION", "RUN",

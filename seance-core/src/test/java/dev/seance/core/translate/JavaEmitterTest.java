@@ -552,7 +552,7 @@ class JavaEmitterTest {
     @Nested
     class Splitting {
 
-        private final List<String> data = List.of("77 BIG PIC 9(5) VALUE 0.", "77 OTHER PIC 9(5) VALUE 0.");
+        private final List<String> data = List.of("77 BIG PIC 9(5) VALUE 0.", "77 SPARE PIC 9(5) VALUE 0.");
 
         private String[] manyAdds(int count, String indent) {
             List<String> lines = new ArrayList<>();
@@ -604,7 +604,7 @@ class JavaEmitterTest {
 
         @Test
         void anIfBranchTooLargeForOneMethodIsSplitToo() {
-            String[] body = concat(new String[] {"P1.", "  IF OTHER = 0"}, manyAdds(3000, "    "),
+            String[] body = concat(new String[] {"P1.", "  IF SPARE = 0"}, manyAdds(3000, "    "),
                     new String[] {"  END-IF", "  DISPLAY BIG."});
             String java = TranslatorTestSupport.unwrapped(Seance.translate(source(data, body)).javaSource());
             assertThat(java).contains("private void p1Part2() {");

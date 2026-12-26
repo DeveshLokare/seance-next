@@ -2,7 +2,6 @@ package dev.seance.core.translate;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -107,7 +106,6 @@ public final class JavaNames {
 
         private final Set<String> taken;
         private final List<String> active = new ArrayList<>();
-        private final Map<String, Integer> used = new HashMap<>();
 
         LocalScope(Set<String> taken) {
             this.taken = taken;
@@ -139,8 +137,7 @@ public final class JavaNames {
 
         /** A temporary name such as {@code sum}, {@code sum2}; released with {@link #release(String)}. */
         public String temporary(String base) {
-            int n = used.merge(base, 1, Integer::sum);
-            for (int k = n;; k++) {
+            for (int k = 1;; k++) {
                 String candidate = k == 1 ? base : base + k;
                 if (free(candidate)) {
                     active.add(candidate);
