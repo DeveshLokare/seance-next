@@ -104,7 +104,7 @@ class CoverageTest {
                 "    EXIT."));                                            // 50
         assertThat(r.stoppedAt()).isEmpty();
         assertThat(found(r)).containsExactly("4 INPUT-OUTPUT SECTION", "8 FILE SECTION", "12 USAGE COMP-3",
-                "16 Level 88", "18 OCCURS", "20 Edited PIC", "23 PROCEDURE DIVISION section", "25 OPEN",
+                "18 OCCURS", "20 Edited PIC", "23 PROCEDURE DIVISION section", "25 OPEN",
                 "26 PERFORM ... THRU", "28 READ", "35 Subscript or reference modification",
                 "38 PROCEDURE DIVISION section", "40 EVALUATE", "47 ON SIZE ERROR", "50 EXIT");
         assertThat(r.statements() - r.supported()).isEqualTo(7);
@@ -116,8 +116,7 @@ class CoverageTest {
                 "   03 FILLER PIC ZZ9 OCCURS 3 TIMES DEPENDING ON A COMP-3.", "   03 FILLER PIC X.", "01 A PIC 9."),
                 "    DISPLAY A."));
         assertThat(r.complete()).isTrue();
-        assertThat(found(r)).containsExactly("6 Level 02 to 04", "6 FILLER", "6 Edited PIC", "6 OCCURS",
-                "6 USAGE COMP-3", "7 Level 02 to 04", "7 FILLER");
+        assertThat(found(r)).containsExactly("6 Edited PIC", "6 OCCURS", "6 USAGE COMP-3");
     }
 
     @Test

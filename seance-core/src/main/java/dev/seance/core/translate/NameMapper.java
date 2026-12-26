@@ -12,6 +12,7 @@ import java.util.Set;
 
 import javax.lang.model.SourceVersion;
 
+import dev.seance.core.ast.ConditionName;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Paragraph;
 import dev.seance.core.ast.Program;
@@ -46,16 +47,30 @@ public final class NameMapper {
             collectElementary(item, elementary);
         }
         for (DataItem item : elementary) {
+            if (item.isFiller()) {
+                if (!item.conditionNames().isEmpty()) {
+                    fields.put(item.name(), firstFree("filler", taken)); // only its condition names can be used
+                }
+                continue;
+            }
             String java = member(item.name(), "f", "Data item", taken, warnings);
             fields.put(item.name(), java);
             nameMap.put(item.name(), java);
+        }
+        Map<String, String> conditions = new HashMap<>();
+        for (DataItem item : elementary) {
+            for (ConditionName c : item.conditionNames()) {
+                String java = firstFree("is" + camel(c.name(), true, ""), taken);
+                conditions.put(c.name(), java);
+                nameMap.put(c.name(), java);
+            }
         }
         for (Paragraph p : program.paragraphs()) {
             String java = member(p.name(), "p", "Paragraph", taken, warnings);
             methods.put(p.name(), java);
             nameMap.put(p.name(), java);
         }
-        return new JavaNames(className, fields, methods, nameMap, warnings, taken);
+        return new JavaNames(className, fields, conditions, methods, nameMap, warnings, taken);
     }
 
     private static void collectElementary(DataItem item, List<DataItem> out) {

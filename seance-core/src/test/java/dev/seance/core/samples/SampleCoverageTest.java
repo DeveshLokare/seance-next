@@ -160,6 +160,7 @@ class SampleCoverageTest {
             case StopRun x -> found.add("STOP RUN");
             case Goback x -> found.add("GOBACK");
             case Continue x -> found.add("CONTINUE");
+            case dev.seance.core.ast.SetTrue x -> found.add("SET TO TRUE");
         }
     }
 
@@ -177,6 +178,7 @@ class SampleCoverageTest {
                 walk(r.right());
             }
             case SignCondition s -> found.add("SIGN " + s.sign());
+            case dev.seance.core.ast.ConditionNameTest t -> found.add("CONDITION NAME");
             case Not n -> {
                 found.add("NOT");
                 walk(n.inner());

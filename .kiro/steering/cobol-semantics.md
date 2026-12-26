@@ -24,13 +24,13 @@ These files load by themselves when Kiro works on matching files; open them by h
 - `PROCEDURE`: paragraphs only (no SECTIONs). Statements before the first paragraph name are allowed.
 
 **Data items**
-- Levels 01, 05–49, and 77. Group items (no PIC) are containers only: using a group in MOVE, arithmetic, DISPLAY, ACCEPT, or a condition → unsupported.
+- Levels 01 to 49, 77 and 88; items in one group have the same level. FILLER and unnamed items. Group items (no PIC) are containers only: using a group in MOVE, arithmetic, DISPLAY, ACCEPT, or a condition → unsupported.
 - PIC symbols: `9`, `S` (leading, at most once), `V` (at most once), `X`, plus repetition `9(n)` / `X(n)`. At most 18 digits per numeric item.
 - USAGE DISPLAY only (the default).
-- VALUE: numeric literal, alphanumeric literal (`'..'` or `".."`), `ZERO/ZEROS/ZEROES`, `SPACE/SPACES`. A VALUE that is too long is accepted by cobc with a warning and truncated like a store (`PIC X(3) VALUE 'ABCDE'` → `ABC`, `PIC 99 VALUE 123` → `23`, `PIC 9V9 VALUE 1.25` → `1.2`; N14–N16): the translator does the same and adds a warning. A negative VALUE for an unsigned item (`PIC 9 VALUE -1`) is a cobc error ("data item not signed", N17) and a `ParseException`.
+- VALUE: numeric literal, alphanumeric literal (`'..'` or `".."`), figurative constant (`ZERO`, `SPACES`, `HIGH-VALUES`, `LOW-VALUES`, `QUOTES`, `ALL literal`; see `semantics-syntax.md` for numeric items). A VALUE that is too long is accepted by cobc with a warning and truncated like a store (`PIC X(3) VALUE 'ABCDE'` → `ABC`, `PIC 99 VALUE 123` → `23`, `PIC 9V9 VALUE 1.25` → `1.2`; N14–N16): the translator does the same and adds a warning. A negative VALUE for an unsigned item (`PIC 9 VALUE -1`) is a cobc error ("data item not signed", N17) and a `ParseException`.
 
 **Statements**
-- `MOVE src TO dst1 [dst2 ...]`
+- `MOVE src TO dst1 [dst2 ...]` · `SET condition-name ... TO TRUE`
 - `ADD a [b ...] TO c [ROUNDED]` · `ADD a b ... GIVING c [ROUNDED]`
 - `SUBTRACT a [b ...] FROM c [ROUNDED]` · `SUBTRACT a ... FROM b GIVING c [ROUNDED]`
 - `MULTIPLY a BY b [ROUNDED]` · `MULTIPLY a BY b GIVING c [ROUNDED]`
@@ -42,6 +42,6 @@ These files load by themselves when Kiro works on matching files; open them by h
 - `ACCEPT identifier`
 - `STOP RUN` · `GOBACK` (same as STOP RUN) · `CONTINUE`
 
-**Conditions**: `=`, `>`, `<`, `>=`, `<=`, `NOT =`, `EQUAL [TO]`, `GREATER [THAN]`, `LESS [THAN]` (each with optional `IS` / `NOT`); `AND`, `OR`, `NOT`, parentheses; sign conditions `IS [NOT] POSITIVE | NEGATIVE | ZERO`. Abbreviated combined conditions (`A = 1 OR 2`) → unsupported.
+**Conditions**: `=`, `>`, `<`, `>=`, `<=`, `NOT =`, `EQUAL [TO]`, `GREATER [THAN]`, `LESS [THAN]` (each with optional `IS` / `NOT`); `AND`, `OR`, `NOT`, parentheses; condition names (level 88); sign conditions `IS [NOT] POSITIVE | NEGATIVE | ZERO`. Abbreviated combined conditions (`A = 1 OR 2`) → unsupported.
 
-**Everything else → `UnsupportedFeatureException`** naming the construct and line, including: EVALUATE, GO TO, ALTER, 88-levels, OCCURS, REDEFINES, edited PICs (`Z $ , . CR DB B 0 /`), COMP/COMP-3/BINARY, STRING/UNSTRING/INSPECT, FUNCTION, file I/O, COPY, SECTIONs, `ON SIZE ERROR`, `PERFORM ... THRU`, `WITH TEST AFTER`, `DIVIDE ... REMAINDER`, recursive PERFORM, and a division inside a condition (IF, PERFORM UNTIL, PERFORM VARYING ... UNTIL) whose divisor is anything other than a single non-zero numeric literal (a variable, an expression, `ZERO`, `0`; checked syntactically, never folded). The error points at the divisor and suggests `COMPUTE WS-TEMP = A / B` first, then comparing the field. A division outside conditions is unaffected.
+**Everything else → `UnsupportedFeatureException`** naming the construct and line, including: EVALUATE, GO TO, ALTER, OCCURS, REDEFINES, edited PICs (`Z $ , . CR DB B 0 /`), COMP/COMP-3/BINARY, STRING/UNSTRING/INSPECT, FUNCTION, file I/O, COPY, SECTIONs, `ON SIZE ERROR`, `PERFORM ... THRU`, `WITH TEST AFTER`, `DIVIDE ... REMAINDER`, recursive PERFORM, and a division inside a condition (IF, PERFORM UNTIL, PERFORM VARYING ... UNTIL) whose divisor is anything other than a single non-zero numeric literal (a variable, an expression, `ZERO`, `0`; checked syntactically, never folded). The error points at the divisor and suggests `COMPUTE WS-TEMP = A / B` first, then comparing the field. A division outside conditions is unaffected.

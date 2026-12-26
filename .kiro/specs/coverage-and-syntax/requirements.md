@@ -84,12 +84,13 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 #### Acceptance Criteria
 
-1. THE Front_End SHALL accept level-88 entries with `VALUE`/`VALUES [IS|ARE]` followed by one or more literals, figurative constants or `THRU`/`THROUGH` ranges under any elementary item.
+1. THE Front_End SHALL accept level-88 entries with `VALUE`/`VALUES [IS|ARE]` followed by one or more literals, figurative constants or `THRU`/`THROUGH` ranges under any elementary item, including `FILLER`. A level 88 on a group item SHALL be reported as unsupported until `byte-storage`. A number given for a text item SHALL be taken as its digits (S13).
 2. IF a Condition_Name has no Conditional_Variable or a literal of the wrong kind, THEN THE Validator SHALL reject it at the entry. A reversed range and a value that does not fit the item SHALL be accepted and never match, with a warning (S4b, S4d).
-3. WHEN a Condition_Name is used as a condition, THE Java_Emitter SHALL call a method named after it that compares the Conditional_Variable with each value or range.
+3. WHEN a Condition_Name is used as a condition, THE Java_Emitter SHALL call a method named after it (`AT-EOF`: `isAtEof()`) that compares the Conditional_Variable with each value or range.
 4. WHEN `SET cond ... TO TRUE` runs, THE Generated_Program SHALL store the first value (the low end of a range) in each Conditional_Variable, in order.
 5. IF `SET cond TO FALSE` is used, THEN THE Front_End SHALL report it as unsupported.
 6. THE Input_Generator SHALL treat the values and range ends of a Condition_Name like literals compared with its Conditional_Variable.
+7. IF an item is compared by order with a negative literal that has more integer digits than the item, directly or through a Condition_Name range, THEN THE Validator SHALL report it as unsupported (S15).
 
 ### Requirement 6: EVALUATE
 
@@ -139,10 +140,10 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 1. WHEN `INITIALIZE` names an elementary item, THE Generated_Program SHALL set it to zero or spaces; WHEN it names a group, THE Generated_Program SHALL do so for each elementary item in it except `FILLER`.
 2. THE Front_End SHALL accept `INITIALIZE ... REPLACING NUMERIC|ALPHANUMERIC [DATA] BY value`.
 3. THE Front_End SHALL accept `FILLER`, and entries without a name, any number of times; they cannot be referenced.
-4. THE Front_End SHALL accept level numbers 02 to 49.
+4. THE Front_End SHALL accept level numbers 02 to 49; items in one group SHALL have the same level number, otherwise THE Front_End SHALL throw a ParseException (S13c).
 5. THE Front_End SHALL accept `EXIT` as the only statement of a paragraph and translate it to no code.
 6. THE Front_End SHALL accept `END PROGRAM name.` when the name matches `PROGRAM-ID`.
-7. THE Front_End SHALL accept the figurative constants `HIGH-VALUES`, `LOW-VALUES`, `QUOTES` and `ALL literal` in `MOVE`, `VALUE`, `DISPLAY` and alphanumeric conditions, with the behaviour in the Verified_Table, and `ALL` with a digit literal in `MOVE` to an integer item. IF `HIGH-VALUES`, `LOW-VALUES` or `QUOTES` is moved to a numeric item, THEN THE Validator SHALL report it as unsupported (S9b).
+7. THE Front_End SHALL accept the figurative constants `HIGH-VALUES`, `LOW-VALUES`, `QUOTES` and `ALL literal` in `MOVE`, `VALUE`, `DISPLAY` and alphanumeric conditions, with the behaviour in the Verified_Table, and `ALL` with a digit literal in `MOVE` to a numeric item and in `VALUE` of an unsigned integer item (S14). Comparing one of them with anything but a data item SHALL be reported as unsupported. IF `HIGH-VALUES`, `LOW-VALUES` or `QUOTES` is moved to a numeric item, THEN THE Validator SHALL report it as unsupported (S9b).
 
 ### Requirement 10: Verification still proves something
 

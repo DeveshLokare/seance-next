@@ -7,6 +7,7 @@ import dev.seance.core.ast.BinOp;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
@@ -139,6 +140,9 @@ final class SchemaBuilder {
                 scan(r.right());
             }
             case SignCondition s -> scan(s.operand());
+            // The values of a level-88 name decide branches just as literals in the condition do.
+            case ConditionNameTest t -> symbols.condition(t.name().name())
+                    .ifPresent(e -> scan(e.condition().test(e.item())));
             case Not n -> scan(n.inner());
             case And a -> {
                 scan(a.left());

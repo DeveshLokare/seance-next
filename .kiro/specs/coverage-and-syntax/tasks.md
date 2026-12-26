@@ -41,12 +41,12 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
   - [x] 3.3 Property 3
     - _Requirements: 4.1–4.5_
 
-- [ ] 4. Data entries
-  - [ ] 4.1 Levels 02 to 49, `FILLER` and unnamed entries
+- [x] 4. Data entries
+  - [x] 4.1 Levels 02 to 49, `FILLER` and unnamed entries
     - _Requirements: 9.3, 9.4_
-  - [ ] 4.2 88-levels: parsing, validation, printing, methods, `SET TO TRUE`
-    - _Requirements: 5.1–5.5_
-  - [ ] 4.3 New figurative constants
+  - [x] 4.2 88-levels: parsing, validation, printing, methods, `SET TO TRUE`
+    - _Requirements: 5.1–5.5, 5.7_
+  - [x] 4.3 New figurative constants
     - _Requirements: 9.7_
 
 - [ ] 5. Conditions and EVALUATE
@@ -71,9 +71,9 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
   - _Requirements: 9.1, 9.2, 9.5, 9.6_
 
 - [ ] 8. Verification
-  - [ ] 8.1 Constants from 88-levels and `WHEN`; new cap; check that the v1 samples get the same inputs
+  - [ ] 8.1 Constants from `WHEN` (those from 88-levels came with task 4); new cap; check that the v1 samples get the same inputs
     - _Requirements: 5.6, 6.7_
-  - [ ] 8.2 Extend `ProgramArbitraries` and `JavaMutator`; run Property 6 in the default and thorough tiers
+  - [ ] 8.2 Extend `ProgramArbitraries` (task 4 added its own constructs) and `JavaMutator`; run Property 6 in the default and thorough tiers
     - _Requirements: 10.1–10.3_
 
 - [ ] 9. Sample and wrap-up

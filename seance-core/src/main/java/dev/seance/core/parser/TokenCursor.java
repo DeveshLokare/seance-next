@@ -6,6 +6,7 @@ import java.util.Set;
 
 import dev.seance.core.ParseException;
 import dev.seance.core.UnsupportedFeatureException;
+import dev.seance.core.ast.DataItem;
 import dev.seance.core.coverage.CoverageCollector;
 import dev.seance.core.lexer.Token;
 import dev.seance.core.lexer.TokenType;
@@ -15,6 +16,8 @@ final class TokenCursor {
 
     private final List<Token> tokens;
     private int pos;
+    private final Set<String> conditionNames = new HashSet<>();
+    private int fillers;
     /** Null in a translation, where the first error ends parsing. */
     private final CoverageCollector coverage;
     private Token stoppedAt;
@@ -127,6 +130,19 @@ final class TokenCursor {
 
     static UnsupportedFeatureException unsupported(Token t, String construct, String what) {
         return new UnsupportedFeatureException(construct, what + " is not supported", t.line(), t.column());
+    }
+
+    /** Level-88 names, declared before the statements that use them. */
+    void addConditionName(String name) {
+        conditionNames.add(name);
+    }
+
+    boolean isConditionName(String word) {
+        return conditionNames.contains(word);
+    }
+
+    String nextFillerName() {
+        return DataItem.fillerName(++fillers);
     }
 
     // ------------------------------------------------------------------ coverage scan

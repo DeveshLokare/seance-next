@@ -8,9 +8,8 @@ import dev.seance.core.ast.And;
 import dev.seance.core.ast.BinOp;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.Expression;
-import dev.seance.core.ast.Figurative;
-import dev.seance.core.ast.FigurativeOperand;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.Not;
 import dev.seance.core.ast.NumberLiteral;
@@ -143,13 +142,8 @@ final class ExpressionParser {
                 if (t.isWord("FUNCTION")) {
                     throw TokenCursor.unsupported(t, "FUNCTION", "FUNCTION (intrinsic functions)");
                 }
-                if (Keywords.FIGURATIVE_ZERO.contains(t.text())) {
-                    c.advance();
-                    return new E(new FigurativeOperand(Figurative.ZERO, t.line(), t.column()), 1);
-                }
-                if (Keywords.FIGURATIVE_SPACE.contains(t.text())) {
-                    c.advance();
-                    return new E(new FigurativeOperand(Figurative.SPACE, t.line(), t.column()), 1);
+                if (StatementSupport.atFigurative(c)) {
+                    return new E(StatementSupport.figurative(c), 1);
                 }
                 if (Keywords.UNSUPPORTED_FIGURATIVES.contains(t.text())) {
                     throw TokenCursor.unsupported(t, t.text(), "The figurative constant " + t.text());
@@ -235,6 +229,10 @@ final class ExpressionParser {
             } finally {
                 closeParen();
             }
+        }
+        if (t.type() == TokenType.WORD && c.isConditionName(t.text())) {
+            lastSimpleHadNot = false;
+            return new C(new ConditionNameTest(StatementSupport.identifier(c)), 1);
         }
         Token start = c.peek();
         E left = addExpr();
@@ -378,6 +376,9 @@ final class ExpressionParser {
                         }
                     }
                     default -> {
+                        if (c.isConditionName(t.text())) {
+                            return true;
+                        }
                         if (Keywords.isVerb(t.text())) {
                             return false; // ran past the condition into a statement
                         }

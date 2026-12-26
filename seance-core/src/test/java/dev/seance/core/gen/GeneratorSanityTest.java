@@ -47,12 +47,19 @@ class GeneratorSanityTest {
                 "Perform inline PerformVarying",
                 "ADD", "SUB", "MUL", "DIV", "POW", "UnaryMinus",
                 "Relational", "SignCondition", "Not", "And", "Or",
+                "SetTrue", "ConditionNameTest", "FILLER", "level 88",
                 "group", "level 77", "NumericValue", "StringValue", "FigurativeValue");
     }
 
     private void data(DataItem d) {
         if (d.isGroup()) {
             forms.add("group");
+        }
+        if (d.isFiller()) {
+            forms.add("FILLER");
+        }
+        if (!d.conditionNames().isEmpty()) {
+            forms.add("level 88");
         }
         if (d.level() == 77) {
             forms.add("level 77");
@@ -87,6 +94,8 @@ class GeneratorSanityTest {
                 expression(r.right());
             }
             case SignCondition sc -> expression(sc.operand());
+            case dev.seance.core.ast.ConditionNameTest t -> {
+            }
             case Not n -> condition(n.inner());
             case And a -> List.of(a.left(), a.right()).forEach(this::condition);
             case Or o -> List.of(o.left(), o.right()).forEach(this::condition);

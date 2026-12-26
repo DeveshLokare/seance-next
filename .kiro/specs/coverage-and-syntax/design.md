@@ -18,6 +18,8 @@ The new syntax fits the v1 architecture: each construct becomes a new AST record
 | S8 | continuation of literals (short previous line, doubled quote at the break) and words; `*>`; format directives switched mid-file; tabs and long lines in free format |
 | S9 | `HIGH-VALUES`, `LOW-VALUES`, `QUOTES`, `ALL 'AB'` in MOVE, DISPLAY and comparisons |
 | S10 | `NEXT SENTENCE` versus `CONTINUE` inside nested IFs and an inline PERFORM |
+| S13 | `FILLER`, unnamed items, levels, level 88 with every kind of value; malformed forms |
+| S14 | `ALL literal` in VALUE, MOVE, DISPLAY and comparisons, text and numeric |
 | S12 | commas and semicolons as separators; a period that touches the next word |
 | S11 | levels 02 to 49, `FILLER`, unnamed items, an `EXIT` paragraph, `END PROGRAM` |
 
@@ -79,16 +81,20 @@ The implementation differs from the first draft of this section, which had a `Di
 | `NEXT SENTENCE` | `NextSentence()` |
 | abbreviated condition | expanded to `And`/`Or`/`Relational`; no node |
 
-`DataItem.name` becomes empty for `FILLER`; the symbol table skips such items.
+A `FILLER` gets the name `FILLER n`, which no program can write, so every map keyed by name keeps working. It has a Java field only when it has level-88 entries.
 
 ## Emission
 
 ```java
 // 88 MID-GRADE VALUES 11 THRU 20 30
 private boolean isMidGrade() {
-    return CobolMath.between(wsGrade, "11", "20") || CobolMath.equal(wsGrade, "30");
+    return wsGrade.value().compareTo(CobolMath.decimal("11")) >= 0
+            && wsGrade.value().compareTo(CobolMath.decimal("20")) <= 0
+            || wsGrade.value().compareTo(CobolMath.decimal("30")) == 0;
 }
 ```
+
+A Condition_Name expands to ordinary relations (`ConditionName.test`), so the emitter, the comparison rules and the `SchemaBuilder` need nothing of their own for it.
 
 - **EVALUATE** becomes `if / else if / else`. A subject that is an arithmetic expression is computed once into a local. A Java `switch` is not used: ranges, `ALSO` and padding rules do not fit it.
 - **Size errors** use a new runtime method and a flag:

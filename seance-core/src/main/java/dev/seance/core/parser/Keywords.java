@@ -10,12 +10,12 @@ final class Keywords {
 
     static final Set<String> SUPPORTED_VERBS = Set.of(
             "MOVE", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "IF", "PERFORM",
-            "DISPLAY", "ACCEPT", "STOP", "GOBACK", "CONTINUE");
+            "DISPLAY", "ACCEPT", "STOP", "GOBACK", "CONTINUE", "SET");
 
     /** Req 16.2: statements outside the subset that are rejected as unsupported. */
     static final Set<String> UNSUPPORTED_VERBS = Set.of(
             "EVALUATE", "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN", "CLOSE",
-            "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET", "INITIALIZE", "EXIT", "SORT", "MERGE",
+            "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "INITIALIZE", "EXIT", "SORT", "MERGE",
             "RELEASE", "RETURN", "CANCEL", "GENERATE", "INITIATE", "TERMINATE");
 
     static final Set<String> IGNORABLE_ID_PARAGRAPHS = Set.of(
@@ -26,7 +26,10 @@ final class Keywords {
 
     /** Figurative constants outside the subset. */
     static final Set<String> UNSUPPORTED_FIGURATIVES = Set.of(
-            "HIGH-VALUE", "HIGH-VALUES", "LOW-VALUE", "LOW-VALUES", "QUOTE", "QUOTES", "NULL", "NULLS", "ALL");
+            "NULL", "NULLS");
+    /** The remaining figurative constants; ALL is followed by a literal or another constant. */
+    static final Set<String> OTHER_FIGURATIVES = Set.of(
+            "HIGH-VALUE", "HIGH-VALUES", "LOW-VALUE", "LOW-VALUES", "QUOTE", "QUOTES", "ALL");
 
     /** USAGE values other than DISPLAY. */
     static final Set<String> UNSUPPORTED_USAGES = Set.of(
@@ -56,7 +59,7 @@ final class Keywords {
             "CORRESPONDING", "CORR", "ALL", "HIGH-VALUE", "HIGH-VALUES", "LOW-VALUE", "LOW-VALUES",
             "QUOTE", "QUOTES", "NULL", "NULLS", "OF", "IN", "DIVISION", "SECTION", "PIC", "PICTURE",
             "VALUE", "VALUES", "USAGE", "OCCURS", "REDEFINES", "FILLER", "IDENTIFICATION", "ENVIRONMENT",
-            "DATA", "PROCEDURE", "WORKING-STORAGE", "NEXT", "SENTENCE", "PROGRAM-ID", "USING", "RETURNING");
+            "DATA", "PROCEDURE", "WORKING-STORAGE", "NEXT", "SENTENCE", "TRUE", "FALSE", "PROGRAM-ID", "USING", "RETURNING");
 
     static boolean isReserved(String word) {
         return SUPPORTED_VERBS.contains(word) || UNSUPPORTED_VERBS.contains(word) || OTHER_RESERVED.contains(word)

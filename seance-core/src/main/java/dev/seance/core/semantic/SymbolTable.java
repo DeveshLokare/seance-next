@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import dev.seance.core.ParseException;
+import dev.seance.core.ast.ConditionName;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Paragraph;
 import dev.seance.core.ast.Program;
@@ -18,7 +19,12 @@ import dev.seance.core.coverage.CoverageCollector;
 public final class SymbolTable {
 
     private final Map<String, DataItem> dataItems = new HashMap<>();
+    private final Map<String, ConditionEntry> conditions = new HashMap<>();
     private final Map<String, Paragraph> paragraphs = new HashMap<>();
+
+    /** A level-88 name and the item that it tests. */
+    public record ConditionEntry(ConditionName condition, DataItem item) {
+    }
 
     private final CoverageCollector coverage;
 
@@ -31,6 +37,9 @@ public final class SymbolTable {
         this.coverage = coverage;
         for (DataItem item : program.workingStorage()) {
             addData(item);
+        }
+        for (DataItem item : program.workingStorage()) {
+            addConditions(item);
         }
         for (Paragraph p : program.paragraphs()) {
             String name = p.name();
@@ -45,6 +54,11 @@ public final class SymbolTable {
             if (dataItems.containsKey(name)) {
                 duplicate(new ParseException("Paragraph name " + name + " is already the name of a data item (line "
                         + dataItems.get(name).line() + ")", line(p.line()), column(p.column())));
+                continue;
+            }
+            if (conditions.containsKey(name)) {
+                duplicate(new ParseException("Paragraph name " + name + " is already a condition name (line "
+                        + conditions.get(name).condition().line() + ")", line(p.line()), column(p.column())));
                 continue;
             }
             paragraphs.put(name, p);
@@ -67,6 +81,24 @@ public final class SymbolTable {
         for (DataItem child : item.children()) {
             addData(child);
         }
+    }
+
+    private void addConditions(DataItem item) {
+        for (ConditionName c : item.conditionNames()) {
+            Integer previous = conditions.containsKey(c.name()) ? Integer.valueOf(conditions.get(c.name()).condition().line())
+                    : dataItems.containsKey(c.name()) ? Integer.valueOf(dataItems.get(c.name()).line()) : null;
+            if (previous != null) {
+                duplicate(new ParseException("Duplicate data name " + c.name() + " (first declared at line " + previous
+                        + ")", line(c.line()), column(c.column())));
+                continue;
+            }
+            conditions.put(c.name(), new ConditionEntry(c, item));
+        }
+        item.children().forEach(this::addConditions);
+    }
+
+    public Optional<ConditionEntry> condition(String name) {
+        return Optional.ofNullable(conditions.get(name));
     }
 
     public Optional<DataItem> dataItem(String name) {

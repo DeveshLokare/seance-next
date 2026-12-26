@@ -268,7 +268,7 @@ class ParserTest {
 
         @Test
         void siblingAfterDeeperLevelAttachesToTheRightParent() {
-            DataItem g = parse(data("01 G.", "  05 A.", "    10 B PIC 9.", "  07 C PIC 9.", "  05 E PIC 9."))
+            DataItem g = parse(data("01 G.", "  05 A.", "    10 B PIC 9.", "    10 C PIC 9.", "  05 E PIC 9."))
                     .workingStorage().get(0);
             assertThat(g.children()).extracting(DataItem::name).containsExactly("A", "E");
             assertThat(g.children().get(0).children()).extracting(DataItem::name).containsExactly("B", "C");
@@ -349,9 +349,9 @@ class ParserTest {
                 "01 T PIC 9 BINARY.         | 19 | BINARY",
                 "01 T PIC 9 USAGE COMP.     | 25 | COMP",
                 "01 T PIC 9 PACKED-DECIMAL. | 19 | PACKED-DECIMAL",
-                "01 FILLER PIC X.           | 11 | FILLER",
-                "01 T PIC X VALUE ALL '*'.  | 25 | ALL",
-                "01 T PIC 9 VALUE HIGH-VALUES. | 25 | HIGH-VALUES",
+                "01 T PIC X VALUE NULL.     | 25 | NULL",
+                "01 T PIC X. 88 C VALUE 1.5. | 31 | text item",
+                "01 T PIC X. 88 C VALUE 'A' WHEN SET TO FALSE 'B'. | 35 | FALSE",
         })
         void unsupportedDataConstructs(String entry, int column, String named) {
             UnsupportedFeatureException e = error(data(entry), UnsupportedFeatureException.class, D, column);
@@ -391,8 +391,23 @@ class ParserTest {
         }
 
         @Test
+        void conditionNamesBelongToTheItemAboveThem() {
+            List<DataItem> ws = parse(data("01 G.", "  02 A PIC 9.", "    88 LOW VALUES ARE 1 THRU 3, 7.",
+                    "    88 HIGH-A VALUE 9.", "  02 PIC X.", "    88 BLANK-X VALUE SPACE.", "  02 FILLER PIC X."))
+                    .workingStorage();
+            List<DataItem> items = ws.get(0).children();
+            assertThat(items).extracting(DataItem::name).containsExactly("A", "FILLER 1", "FILLER 2");
+            assertThat(items.get(0).conditionNames()).extracting(c -> c.name()).containsExactly("LOW", "HIGH-A");
+            assertThat(items.get(0).conditionNames().get(0).values()).hasSize(2);
+            assertThat(items.get(1).conditionNames()).extracting(c -> c.name()).containsExactly("BLANK-X");
+            error(data("88 C VALUE 1."), ParseException.class, D, 8);
+            error(data("01 A PIC 9.", "88 C 1."), ParseException.class, D + 1, 13);
+        }
+
+        @Test
         void levelsOutsideTheSubset() {
-            error(data("01 G.", "  03 A PIC 9."), UnsupportedFeatureException.class, D + 1, 10);
+            assertThat(parse(data("01 G.", "  02 A PIC 9.")).workingStorage()).hasSize(1);
+            error(data("01 G.", "  10 A PIC 9.", "  05 B PIC 9."), ParseException.class, D + 2, 10);
             error(data("50 A PIC 9."), ParseException.class, D, 8);
             error(data("05 A PIC 9."), ParseException.class, D, 8);
         }

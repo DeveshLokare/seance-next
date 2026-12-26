@@ -2,12 +2,13 @@ package dev.seance.core.translate;
 
 import java.math.BigDecimal;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import dev.seance.core.ast.AlphanumericPic;
 import dev.seance.core.ast.And;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
@@ -30,15 +31,15 @@ final class ExpressionEmitter {
 
     private final Map<String, DataItem> items;
     private final JavaNames names;
-    private final Function<String, String> stringLiteral;
+    private final UnaryOperator<String> convert;
 
     /**
-     * @param stringLiteral turns COBOL literal text into a Java string literal (quotes included)
+     * @param convert turns COBOL literal text into one character per byte
      */
-    ExpressionEmitter(Map<String, DataItem> items, JavaNames names, Function<String, String> stringLiteral) {
+    ExpressionEmitter(Map<String, DataItem> items, JavaNames names, UnaryOperator<String> convert) {
         this.items = items;
         this.names = names;
-        this.stringLiteral = stringLiteral;
+        this.convert = convert;
     }
 
     // ------------------------------------------------------------------ numeric expressions
@@ -55,7 +56,7 @@ final class ExpressionEmitter {
             case NumberLiteral n -> decimal(n.value());
             case Identifier id -> field(id) + ".value()";
             case FigurativeOperand f when f.kind() == Figurative.ZERO -> "CobolMath.ZERO";
-            case FigurativeOperand f -> throw new IllegalStateException("SPACES in an arithmetic expression");
+            case FigurativeOperand f -> throw new IllegalStateException(f.kind() + " in an arithmetic expression");
             case StringLiteral s -> throw new IllegalStateException("alphanumeric literal in an arithmetic expression");
             case UnaryMinus u -> number(u.operand()) + ".negate()";
             case BinaryOp b -> binary(b);
@@ -159,6 +160,8 @@ final class ExpressionEmitter {
         return switch (c) {
             case Relational r -> relational(r);
             case SignCondition s -> sign(s);
+            case ConditionNameTest t -> names.condition(t.name().name()) + "()";
+            case Not n when n.inner() instanceof ConditionNameTest -> "!" + condition(n.inner());
             case Not n -> "!(" + condition(n.inner()) + ")";
             case And a -> operandOfAnd(a.left()) + " && " + operandOfAnd(a.right());
             case Or o -> condition(o.left()) + " || " + condition(o.right());
@@ -199,7 +202,7 @@ final class ExpressionEmitter {
     private boolean isAlphanumeric(Expression e) {
         return switch (e) {
             case StringLiteral s -> true;
-            case FigurativeOperand f -> f.kind() == Figurative.SPACE;
+            case FigurativeOperand f -> f.kind() != Figurative.ZERO;
             case Identifier id -> items.get(id.name()).pic().orElseThrow() instanceof AlphanumericPic;
             default -> false;
         };
@@ -212,9 +215,9 @@ final class ExpressionEmitter {
     private String text(Expression e, Expression other) {
         return switch (e) {
             case Identifier id -> field(id) + ".value()";
-            case StringLiteral s -> stringLiteral.apply(s.value());
+            case StringLiteral s -> SourceWriter.javaString(convert.apply(s.value()));
             case FigurativeOperand f when f.kind() == Figurative.SPACE -> "\" \"";
-            case FigurativeOperand f -> zeros(length(other));
+            case FigurativeOperand f -> repeated(pattern(f), length(other));
             default -> throw new IllegalStateException("not an alphanumeric operand: " + e);
         };
     }
@@ -227,8 +230,19 @@ final class ExpressionEmitter {
         };
     }
 
-    private static String zeros(int n) {
-        return n <= 40 ? "\"" + "0".repeat(n) + "\"" : "\"0\".repeat(" + n + ")";
+    /** The bytes that a figurative constant repeats. */
+    String pattern(FigurativeOperand f) {
+        return f.kind() == Figurative.ALL ? convert.apply(f.pattern()) : f.pattern();
+    }
+
+    /** Java text for {@code pattern} repeated and cut to {@code n} characters. */
+    static String repeated(String pattern, int n) {
+        int times = (n + pattern.length() - 1) / pattern.length();
+        if (n <= 40) {
+            return SourceWriter.javaString(pattern.repeat(times).substring(0, n));
+        }
+        return SourceWriter.javaString(pattern) + ".repeat(" + times + ")"
+                + (n % pattern.length() == 0 ? "" : ".substring(0, " + n + ")");
     }
 
     private String field(Identifier id) {

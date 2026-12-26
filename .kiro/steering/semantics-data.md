@@ -16,7 +16,7 @@ Part of the rules in `cobol-semantics.md`, which is always loaded. GnuCOBOL wins
   3. Unsigned field: store the absolute value.
   4. Negative zero becomes zero.
 - **DISPLAY form** (verified): `i` integer digits zero-padded, then, when `d > 0`, a `.` and `d` decimal digits (`PIC 9(3)V99` = 12.5 → `012.50`; `PIC V99` = 0.5 → `.50`). Signed items get a leading `-` or `+`, including zero (`PIC S9(3)` = -5 → `-005`, +5 → `+005`, 0 → `+000`; `PIC S9(3)V99` = -1.25 → `-001.25`).
-- Numeric comparisons compare by value.
+- Numeric comparisons compare by value. Exception, **unsupported** (S15): an order comparison (`<`, `>`, `<=`, `>=`, also inside an 88-level range) of an item with a negative literal that has more integer digits than the item. GnuCOBOL 3.2.0 ignores the sign there (`X < -84` is true for `S9` = 0). Equality is right, and so is a minus sign written apart (`- 84`).
 
 ### CobolAlphanumeric: `PIC X(n)`
 - Fixed length `n`. Storing: left-justify, pad with spaces on the right, truncate on the right.

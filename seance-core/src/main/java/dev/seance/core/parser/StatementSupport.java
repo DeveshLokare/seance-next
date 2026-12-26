@@ -1,5 +1,7 @@
 package dev.seance.core.parser;
 
+import dev.seance.core.ast.Figurative;
+import dev.seance.core.ast.FigurativeOperand;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.lexer.Token;
 import dev.seance.core.lexer.TokenType;
@@ -14,6 +16,37 @@ final class StatementSupport {
     static boolean atIdentifier(TokenCursor c) {
         Token t = c.peek();
         return t.type() == TokenType.WORD && !Keywords.isReserved(t.text()) && !atExec(c);
+    }
+
+    static boolean atFigurative(TokenCursor c) {
+        Token t = c.peek();
+        return t.type() == TokenType.WORD && (Keywords.FIGURATIVE_ZERO.contains(t.text())
+                || Keywords.FIGURATIVE_SPACE.contains(t.text()) || Keywords.OTHER_FIGURATIVES.contains(t.text()));
+    }
+
+    /** Consumes a figurative constant, including {@code ALL literal}; {@link #atFigurative} must hold. */
+    static FigurativeOperand figurative(TokenCursor c) {
+        Token t = c.advance();
+        if (t.isWord("ALL")) {
+            Token literal = c.peek();
+            if (atFigurative(c) && !literal.isWord("ALL")) {
+                return figurative(c); // ALL adds nothing to ZEROS, SPACES, ...
+            }
+            if (literal.type() != TokenType.ALPHANUMERIC_LITERAL) {
+                throw c.expected("an alphanumeric literal after ALL");
+            }
+            c.advance();
+            // GnuCOBOL takes an empty literal as one space.
+            return new FigurativeOperand(Figurative.ALL, literal.text().isEmpty() ? " " : literal.text(),
+                    t.line(), t.column());
+        }
+        Figurative kind = switch (t.text()) {
+            case "HIGH-VALUE", "HIGH-VALUES" -> Figurative.HIGH_VALUE;
+            case "LOW-VALUE", "LOW-VALUES" -> Figurative.LOW_VALUE;
+            case "QUOTE", "QUOTES" -> Figurative.QUOTE;
+            default -> Keywords.FIGURATIVE_ZERO.contains(t.text()) ? Figurative.ZERO : Figurative.SPACE;
+        };
+        return new FigurativeOperand(kind, t.line(), t.column());
     }
 
     /** {@code EXEC SQL} and the like. EXEC alone is not reserved in GnuCOBOL, so it can be a name. */

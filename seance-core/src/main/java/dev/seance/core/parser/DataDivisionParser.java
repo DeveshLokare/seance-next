@@ -10,13 +10,16 @@ import java.util.Set;
 
 import dev.seance.core.ParseException;
 import dev.seance.core.UnsupportedFeatureException;
+import dev.seance.core.ast.AlphanumericPic;
+import dev.seance.core.ast.ConditionName;
 import dev.seance.core.ast.DataItem;
-import dev.seance.core.ast.Figurative;
+import dev.seance.core.ast.FigurativeOperand;
 import dev.seance.core.ast.FigurativeValue;
 import dev.seance.core.ast.NumericValue;
 import dev.seance.core.ast.StringValue;
 import dev.seance.core.ast.TypedPic;
 import dev.seance.core.ast.Value;
+import dev.seance.core.ast.ValueRange;
 import dev.seance.core.lexer.Token;
 import dev.seance.core.lexer.TokenType;
 
@@ -45,6 +48,7 @@ final class DataDivisionParser {
         final List<Entry> children = new ArrayList<>();
         /** Coverage scan only: a clause of the entry was skipped, so its checks say nothing. */
         boolean incomplete;
+        final List<ConditionName> conditionNames = new ArrayList<>();
 
         Entry(int level, Token levelToken, Token nameToken, Optional<TypedPic> pic, Optional<Value> value,
               Token valueToken) {
@@ -63,7 +67,7 @@ final class DataDivisionParser {
 
         DataItem build() {
             return new DataItem(level, nameToken.text(), pic, value,
-                    children.stream().filter(Entry::isUsable).map(Entry::build).toList(),
+                    children.stream().filter(Entry::isUsable).map(Entry::build).toList(), conditionNames,
                     nameToken.line(), nameToken.column(),
                     valueToken == null ? 0 : valueToken.line(), valueToken == null ? 0 : valueToken.column());
         }
@@ -86,12 +90,13 @@ final class DataDivisionParser {
                 level = level(levelToken);
             } catch (UnsupportedFeatureException e) {
                 report(e);
-                level = Integer.parseInt(levelToken.text());
-                if (level == 66 || level == 88) {
-                    c.coverage().uncertain(c.peek().text());
-                    skipEntry();
-                    continue;
-                }
+                c.coverage().uncertain(c.peek().text());
+                skipEntry();
+                continue;
+            }
+            if (level == 88) {
+                conditionName(open.peek(), levelToken);
+                continue;
             }
             if (level == 1 || level == 77) {
                 closeAll(open);
@@ -118,7 +123,7 @@ final class DataDivisionParser {
             }
             if (parent.level == 77) {
                 report(new UnsupportedFeatureException("Level 77 as a group",
-                        "Level 77 item " + parent.nameToken.text()
+                        "Level 77 item " + describe(parent)
                         + " cannot have subordinate items (level 77 as a group is not supported)",
                         levelToken.line(), levelToken.column()));
                 closeAll(open);
@@ -129,13 +134,18 @@ final class DataDivisionParser {
                 continue;
             }
             if (parent.pic.isPresent() && !parent.incomplete && !lenient()) {
-                throw new ParseException("Data item " + parent.nameToken.text()
+                throw new ParseException("Data item " + describe(parent)
                         + " has a PIC clause, so it cannot have subordinate items", levelToken.line(),
                         levelToken.column());
             }
             if (parent.valueToken != null && parent.children.isEmpty() && !parent.incomplete) {
-                report(new UnsupportedFeatureException("VALUE on a group item", "VALUE on a group item (" + parent.nameToken.text()
+                report(new UnsupportedFeatureException("VALUE on a group item", "VALUE on a group item (" + describe(parent)
                         + ") is not supported", parent.valueToken.line(), parent.valueToken.column()));
+            }
+            if (!parent.children.isEmpty() && parent.children.get(0).level != level && !lenient()) {
+                throw new ParseException("Level " + levelToken.text() + " does not match the level "
+                        + String.format("%02d", parent.children.get(0).level) + " of the other items in "
+                        + describe(parent), levelToken.line(), levelToken.column());
             }
             Entry e = entryBody(level, levelToken);
             parent.children.add(e);
@@ -213,22 +223,95 @@ final class DataDivisionParser {
         }
         if (e.pic.isEmpty() && e.children.isEmpty()) {
             String what = e.level == 77 ? "Level 77 item " : "Elementary item ";
-            throw new ParseException(what + e.nameToken.text() + " has no PIC clause",
+            throw new ParseException(what + describe(e) + " has no PIC clause",
                     e.levelToken.line(), e.levelToken.column());
         }
+    }
+
+    /** A level-88 entry, which belongs to the item above it. */
+    private void conditionName(Entry parent, Token levelToken) {
+        Token name = c.peek();
+        if (name.type() != TokenType.WORD || Keywords.isReserved(name.text())) {
+            throw c.expected("a condition name after level 88");
+        }
+        if (parent == null && !lenient()) {
+            throw new ParseException("Level 88 item " + name.text() + " has no data item above it",
+                    levelToken.line(), levelToken.column());
+        }
+        c.advance();
+        try {
+            if (parent != null && parent.pic.isEmpty() && !parent.incomplete) {
+                throw TokenCursor.unsupported(levelToken, "Level 88 on a group item",
+                        "Level 88 on a group item (" + describe(parent) + ")");
+            }
+            if (!c.atWord("VALUE") && !c.atWord("VALUES")) {
+                throw c.expected("VALUE in the level 88 entry for " + name.text());
+            }
+            c.advance();
+            if (c.atWord("IS") || c.atWord("ARE")) {
+                c.advance();
+            }
+            boolean text = parent != null && parent.pic.orElse(null) instanceof AlphanumericPic;
+            List<ValueRange> values = new ArrayList<>();
+            do {
+                Value low = conditionValue(text);
+                Optional<Value> high = Optional.empty();
+                if (c.atWord("THRU") || c.atWord("THROUGH")) {
+                    c.advance();
+                    high = Optional.of(conditionValue(text));
+                }
+                values.add(new ValueRange(low, high));
+            } while (!c.atPeriod() && !c.atEof() && !c.atWord("WHEN"));
+            if (c.atWord("WHEN")) {
+                throw TokenCursor.unsupported(c.peek(), "SET ... TO FALSE", "WHEN SET TO FALSE");
+            }
+            c.expectPeriod("to end the level 88 entry for " + name.text());
+            if (parent == null || parent.incomplete) {
+                c.coverage().uncertain(name.text());
+            } else {
+                parent.conditionNames.add(new ConditionName(name.text(), values, name.line(), name.column()));
+                c.addConditionName(name.text());
+            }
+        } catch (UnsupportedFeatureException e) {
+            report(e);
+            c.coverage().uncertain(name.text());
+            skipEntry();
+        }
+    }
+
+    /** For a text item GnuCOBOL takes a number as its digits: {@code VALUE 005} is {@code '005'}. */
+    private Value conditionValue(boolean text) {
+        Token t = c.peek();
+        if (text && t.type() == TokenType.NUMERIC_LITERAL) {
+            if (!t.text().chars().allMatch(ch -> ch >= '0' && ch <= '9')) {
+                throw TokenCursor.unsupported(t, "Signed or decimal VALUE for a text item");
+            }
+            c.advance();
+            return new StringValue(t.text());
+        }
+        return valueLiteral();
+    }
+
+    private static String describe(Entry e) {
+        return shown(e.nameToken);
+    }
+
+    private static String shown(Token name) {
+        return name.text().startsWith("FILLER ") ? "FILLER" : name.text();
     }
 
     private Entry entryBody(int level, Token levelToken) {
         Token nameToken = c.peek();
         if (nameToken.isWord("FILLER")) {
-            report(TokenCursor.unsupported(nameToken, "FILLER"));
-            // A name that no source can contain, so that several FILLERs do not count as duplicates.
-            nameToken = new Token(TokenType.WORD, "FILLER " + nameToken.line() + ":" + nameToken.column(),
-                    nameToken.line(), nameToken.column());
+            c.advance();
+            nameToken = new Token(TokenType.WORD, c.nextFillerName(), nameToken.line(), nameToken.column());
+        } else if (c.atPeriod() || atClause()) {
+            nameToken = new Token(TokenType.WORD, c.nextFillerName(), levelToken.line(), levelToken.column());
         } else if (nameToken.type() != TokenType.WORD || Keywords.isReserved(nameToken.text())) {
             throw c.expected("a data name after level " + levelToken.text());
+        } else {
+            c.advance();
         }
-        c.advance();
 
         Optional<TypedPic> pic = Optional.empty();
         Optional<Value> value = Optional.empty();
@@ -240,12 +323,12 @@ final class DataDivisionParser {
             Token t = c.peek();
             try {
                 if (t.type() != TokenType.WORD) {
-                    throw c.expected("'.' to end the data description entry for " + nameToken.text());
+                    throw c.expected("'.' to end the data description entry for " + shown(nameToken));
                 }
                 switch (t.text()) {
                     case "PIC", "PICTURE" -> {
                         if (pic.isPresent()) {
-                            throw new ParseException("Duplicate PIC clause for " + nameToken.text(), t.line(), t.column());
+                            throw new ParseException("Duplicate PIC clause for " + shown(nameToken), t.line(), t.column());
                         }
                         c.advance();
                         c.acceptWord("IS");
@@ -258,7 +341,7 @@ final class DataDivisionParser {
                     }
                     case "VALUE" -> {
                         if (valueToken != null) {
-                            throw new ParseException("Duplicate VALUE clause for " + nameToken.text(), t.line(), t.column());
+                            throw new ParseException("Duplicate VALUE clause for " + shown(nameToken), t.line(), t.column());
                         }
                         valueToken = c.advance();
                         c.acceptWord("IS");
@@ -286,7 +369,7 @@ final class DataDivisionParser {
                         if (t.text().equals("VALUES")) {
                             throw TokenCursor.unsupported(t, "VALUES", "VALUES (multiple values)");
                         }
-                        throw c.expected("'.' to end the data description entry for " + nameToken.text());
+                        throw c.expected("'.' to end the data description entry for " + shown(nameToken));
                     }
                 }
             } catch (UnsupportedFeatureException e) {
@@ -306,7 +389,7 @@ final class DataDivisionParser {
         Token t = c.peek();
         if (t.isWord("DISPLAY")) {
             if (usageSeen) {
-                throw new ParseException("Duplicate USAGE clause for " + nameToken.text(), t.line(), t.column());
+                throw new ParseException("Duplicate USAGE clause for " + shown(nameToken), t.line(), t.column());
             }
             c.advance();
             return;
@@ -329,20 +412,16 @@ final class DataDivisionParser {
                 return new StringValue(t.text());
             }
             case WORD -> {
-                if (Keywords.FIGURATIVE_ZERO.contains(t.text())) {
-                    c.advance();
-                    return new FigurativeValue(Figurative.ZERO);
-                }
-                if (Keywords.FIGURATIVE_SPACE.contains(t.text())) {
-                    c.advance();
-                    return new FigurativeValue(Figurative.SPACE);
+                if (StatementSupport.atFigurative(c)) {
+                    FigurativeOperand f = StatementSupport.figurative(c);
+                    return new FigurativeValue(f.kind(), f.all());
                 }
                 if (Keywords.UNSUPPORTED_FIGURATIVES.contains(t.text())) {
                     throw TokenCursor.unsupported(t, t.text(), "The figurative constant " + t.text());
                 }
-                throw c.expected("a literal, ZERO or SPACES after VALUE");
+                throw c.expected("a literal or a figurative constant after VALUE");
             }
-            default -> throw c.expected("a literal, ZERO or SPACES after VALUE");
+            default -> throw c.expected("a literal or a figurative constant after VALUE");
         }
     }
 
@@ -352,17 +431,11 @@ final class DataDivisionParser {
             throw new ParseException("Invalid level number " + s, t.line(), t.column());
         }
         int level = Integer.parseInt(s);
-        if (level == 1 || level == 77 || level >= 5 && level <= 49) {
+        if (level >= 1 && level <= 49 || level == 77 || level == 88) {
             return level;
         }
         if (level == 66) {
             throw TokenCursor.unsupported(t, "RENAMES", "Level 66 (RENAMES)");
-        }
-        if (level == 88) {
-            throw TokenCursor.unsupported(t, "Level 88", "Level 88 (condition names)");
-        }
-        if (level >= 2 && level <= 4) {
-            throw TokenCursor.unsupported(t, "Level 02 to 04", "Level number " + s + " (use 01, 05-49 or 77)");
         }
         throw new ParseException("Invalid level number " + s, t.line(), t.column());
     }

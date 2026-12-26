@@ -4,7 +4,7 @@ Small COBOL programs that show what GnuCOBOL really does. Their recorded output 
 for `seance-runtime` and the translator (`.kiro/steering/semantics-verified.md`).
 
 - **GnuCOBOL version:** 3.2.0 (Docker dev image `seance-cobc-dev`, built from `Dockerfile.dev`:
-  `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04; probes S1 to S12b on 2026-12-26.
+  `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04; probes S1 to S15 on 2026-12-26.
 - Each probe prints every value between `[` `]` so trailing spaces are visible.
 - `<probe>.in` is the stdin file (absent means empty stdin). `<probe>.expected` is the exact stdout
   from the Docker image, or the single line `COMPILE ERROR` when `cobc` rejected the program.
@@ -97,4 +97,7 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S12-separators`, `S12b-comma-in-parentheses` | commas, semicolons and periods as separators | S12, S12b |
 | `S9-figurative`, `S9b-high-to-numeric` | HIGH-VALUES, LOW-VALUES, QUOTES, ALL | S9, S9b |
 | `S10-next-sentence` | NEXT SENTENCE and CONTINUE | S10 |
+| `S13-data-entries` ... `S13e-set-data-item` | FILLER, unnamed items, levels, 88-level values and misuse | S13–S13e |
+| `S14-all-literal` | ALL literal in VALUE, MOVE, DISPLAY and comparisons | S14 |
+| `S15-negative-literal` | order comparison with a negative literal longer than the item | S15 |
 | `S11-structure` | levels, FILLER, EXIT paragraph, END PROGRAM | S11 |

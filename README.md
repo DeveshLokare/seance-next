@@ -114,8 +114,8 @@ GnuCOBOL 3.x (`cobc -x`, default dialect) is the reference. Supported:
   line; inline comments (`*>`); commas and semicolons as separators.
 - Divisions: IDENTIFICATION (`PROGRAM-ID`), ENVIRONMENT (configuration ignored), DATA with
   WORKING-STORAGE only, PROCEDURE with paragraphs (statements before the first paragraph allowed).
-- Data: levels 01, 05–49, 77; `PIC 9`, `S`, `V`, `X` with repetition, up to 18 digits; USAGE DISPLAY;
-  `VALUE` literals, `ZERO`, `SPACES`. Group items are containers only.
+- Data: levels 01 to 49, 77, and 88 (condition names, with `SET ... TO TRUE`); `FILLER`; `PIC 9`, `S`, `V`, `X` with repetition, up to 18 digits; USAGE DISPLAY;
+  `VALUE` literals and figurative constants. Group items are containers only.
 - Statements: `MOVE`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` (with `GIVING`, `ROUNDED`), `COMPUTE`
   (`+ - * / **`), `IF/ELSE/END-IF`, `PERFORM` (paragraph, `TIMES`, `UNTIL`, `VARYING`, inline forms),
   `DISPLAY` (with `NO ADVANCING`), `ACCEPT`, `STOP RUN`, `GOBACK`, `CONTINUE`.
@@ -123,7 +123,7 @@ GnuCOBOL 3.x (`cobc -x`, default dialect) is the reference. Supported:
   conditions.
 
 Not supported (each gives a clear error naming the construct and its line): file I/O, `EVALUATE`,
-`GO TO`, `CALL`, `STRING`/`UNSTRING`/`INSPECT`, 88-levels, `OCCURS`, `REDEFINES`, edited PICs,
+`GO TO`, `CALL`, `STRING`/`UNSTRING`/`INSPECT`, `OCCURS`, `REDEFINES`, edited PICs,
 `COMP`/`COMP-3`, `COPY`, SECTIONs, `ON SIZE ERROR`, `PERFORM ... THRU`, and a division inside a
 condition unless the divisor is a non-zero literal. The full rules, with every behaviour checked against
 GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-semantics.md) and the `semantics-*.md` files

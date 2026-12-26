@@ -9,7 +9,7 @@ Part of the rules in `cobol-semantics.md`, which is always loaded. GnuCOBOL wins
 
 ## Verified against GnuCOBOL
 Checked with **GnuCOBOL 3.2.0** in the Docker dev image (`Dockerfile.dev`: `eclipse-temurin:21-jdk`, apt package `gnucobol3`; `cobc -x`, default dialect, fixed format) on 2026-12-04, with the probes in `verification/` (`scripts/run-probes`). The spec assumed Ubuntu would give 3.1.2; the image actually gives 3.2.0. The local MSYS2 build is also 3.2.0 and differs only where noted. **The Docker result is the one the runtime follows.** Row ids are the probe names in `verification/`.
-Rows S1 to S12b were recorded on 2026-12-26 in the same image, for `coverage-and-syntax`.
+Rows S1 to S15 were recorded on 2026-12-26 in the same image, for `coverage-and-syntax`.
 
 | Row | Behaviour | Probe output (Docker, GnuCOBOL 3.2.0) | Status |
 |---|---|---|---|
@@ -85,4 +85,11 @@ Rows S1 to S12b were recorded on 2026-12-26 in the same image, for `coverage-and
 | S10 | NEXT SENTENCE and CONTINUE | NEXT SENTENCE also leaves an inline PERFORM (`LOOP 1`, then `S6 2`) | VERIFIED |
 | S12 | commas and semicolons | spaces, also without a space next to them and after a PIC string; `DISPLAY 1,5`: `15`; `A., DISPLAY B.DISPLAY X.` is three sentences | VERIFIED |
 | S12b | `(1 +, 2)` | "unexpected comma delimiter" | VERIFIED: COMPILE ERROR |
+| S13 | FILLER with level 88, unnamed items, every kind of 88 value | see the probe | VERIFIED |
+| S13b | numeric item, 88 `VALUE SPACES` | "literal type does not match numeric data type" | VERIFIED: COMPILE ERROR |
+| S13c | level 10, then 05, under 01 | "no previous data item of level 05" | VERIFIED: COMPILE ERROR, **corrected**: v1 accepted it |
+| S13d | `IF cond-name = 'A'` | "invalid expression" | VERIFIED: COMPILE ERROR |
+| S13e | `SET data-item TO TRUE` | "invalid SET statement" | VERIFIED: COMPILE ERROR |
+| S14 | `ALL literal` | MOVE `ALL '123'` to `S9(4)`: `+2312`; `ALL '123456'` to `S9(4)`, `9(2)V9`, `V99`: `+5612`, `12.0`, `.00`; VALUE `ALL '123'` in `9(4)`: `1231`; `ALL ''` is a space | VERIFIED |
+| S15 | `S9` item 0 against negative literals | `< -9` false, `< -10` **true**, `< - 10` false, `= -10` false; 88 range `-84 THRU 5` does not match | VERIFIED: GnuCOBOL bug -> rejected |
 | S11 | levels 02 and 03, FILLER, unnamed item, EXIT paragraph, END PROGRAM | `[A][D]` | VERIFIED |

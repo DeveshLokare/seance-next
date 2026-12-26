@@ -6,6 +6,13 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (data entries)
+- Level-88 condition names (lists, `THRU` ranges, every constant) and `SET name ... TO TRUE`. Each becomes a Java method such as `isAtEof()`, and its values steer the generated inputs.
+- `FILLER` and unnamed items, and levels 02 to 04.
+- `HIGH-VALUES`, `LOW-VALUES`, `QUOTES` and `ALL literal` in `VALUE`, `MOVE`, `DISPLAY` and comparisons with text items.
+### Fixed
+- Items of one group with different level numbers are rejected, as GnuCOBOL does. They were accepted before.
+- An order comparison of an item with a negative literal that has more integer digits (`PIC S9` against `-84`) is reported as unsupported. GnuCOBOL 3.2.0 ignores the sign in that case, so verification failed.
 ### Added (source formats)
 - Continuation lines (`-` in column 7) for literals, words and numbers; inline comments (`*>`); free format after `>>SOURCE FORMAT IS FREE`, and back with `FIXED`.
 - Commas and semicolons as separators outside parentheses, and a period directly followed by the next statement.

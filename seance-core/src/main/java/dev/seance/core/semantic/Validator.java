@@ -23,6 +23,8 @@ import dev.seance.core.ast.BinOp;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionName;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.Continue;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Display;
@@ -54,8 +56,10 @@ import dev.seance.core.ast.PerformTimes;
 import dev.seance.core.ast.PerformUntil;
 import dev.seance.core.ast.PerformVarying;
 import dev.seance.core.ast.Program;
+import dev.seance.core.ast.RelOp;
 import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
@@ -64,6 +68,8 @@ import dev.seance.core.ast.StringValue;
 import dev.seance.core.ast.SubtractFrom;
 import dev.seance.core.ast.SubtractGiving;
 import dev.seance.core.ast.UnaryMinus;
+import dev.seance.core.ast.Value;
+import dev.seance.core.ast.ValueRange;
 import dev.seance.core.coverage.CoverageCollector;
 
 /**
@@ -214,6 +220,12 @@ public final class Validator {
         }
 
         private void checkOwnValue(DataItem item) {
+            for (ConditionName c : item.conditionNames()) {
+                for (ValueRange range : c.values()) {
+                    conditionValue(item, c, range.low());
+                    range.high().ifPresent(high -> conditionValue(item, c, high));
+                }
+            }
             if (item.value().isPresent() && item.pic().isPresent()) {
                 boolean numeric = item.pic().get() instanceof NumericPic;
                 if (item.pic().get() instanceof NumericPic pic && !pic.signed()
@@ -222,6 +234,16 @@ public final class Validator {
                     throw new ParseException("Data item " + item.name() + " is not signed, so it cannot have the"
                             + " negative VALUE " + nv.value().toPlainString(),
                             pos(item.valueLine()), pos(item.valueColumn()));
+                }
+                if (numeric && item.value().get() instanceof FigurativeValue f) {
+                    nonNumericConstant(f.kind(), f.pattern(), "a numeric VALUE", pos(item.valueLine()),
+                            pos(item.valueColumn()));
+                    if (f.kind() == Figurative.ALL && item.pic().get() instanceof NumericPic p
+                            && (p.signed() || p.decDigits() > 0)) {
+                        throw new UnsupportedFeatureException("VALUE ALL on a signed or decimal item",
+                                "VALUE ALL is only supported for text items and unsigned integers",
+                                pos(item.valueLine()), pos(item.valueColumn()));
+                    }
                 }
                 boolean mismatch = switch (item.value().get()) {
                     case NumericValue v -> !numeric;
@@ -233,6 +255,32 @@ public final class Validator {
                     throw new ParseException("Data item " + item.name() + " has " + what + " that does not match its PIC",
                             pos(item.valueLine()), pos(item.valueColumn()));
                 }
+            }
+        }
+
+        /** cobc: "literal type does not match numeric data type" (probes S4c, S13b). */
+        private static void conditionValue(DataItem item, ConditionName c, Value v) {
+            boolean numericItem = item.pic().orElse(null) instanceof NumericPic;
+            boolean fits = switch (v) {
+                case NumericValue n -> numericItem;
+                case StringValue s -> !numericItem;
+                case FigurativeValue f -> !numericItem || f.kind() == Figurative.ZERO;
+            };
+            if (!fits) {
+                throw new ParseException("A value of condition name " + c.name() + " does not match the PIC of its item",
+                        pos(c.line()), pos(c.column()));
+            }
+        }
+
+        /**
+         * HIGH-VALUES, LOW-VALUES, QUOTES and {@code ALL 'AB'} leave non-numeric data in a numeric item (probe S9b),
+         * and an ALL literal has no defined place for decimals.
+         */
+        private static void nonNumericConstant(Figurative kind, String pattern, String where, int line, int column) {
+            boolean digits = pattern.chars().allMatch(ch -> ch >= '0' && ch <= '9');
+            if (kind != Figurative.SPACE && !digits) {
+                throw new UnsupportedFeatureException("Non-numeric constant in a numeric item",
+                        kind.cobol() + " in " + where + " is not supported", line, column);
             }
         }
 
@@ -300,7 +348,20 @@ public final class Validator {
                 }
                 case Continue x -> {
                 }
+                case SetTrue x -> x.names().forEach(this::conditionName);
             }
+        }
+
+        private SymbolTable.ConditionEntry conditionName(Identifier id) {
+            SymbolTable.ConditionEntry entry = symbols.condition(id.name()).orElse(null);
+            if (entry == null) {
+                if (coverage != null && coverage.isUncertain(id.name(), symbols.dataItem(id.name()).isPresent())) {
+                    throw UncertainName.INSTANCE;
+                }
+                throw new ParseException(id.name() + " is not a condition name (level 88)", pos(id.line()),
+                        pos(id.column()));
+            }
+            return entry;
         }
 
         private void move(Move m) {
@@ -313,6 +374,12 @@ public final class Validator {
             for (Identifier target : m.targets()) {
                 DataItem t = elementary(target, "MOVE");
                 boolean targetNumeric = t.pic().get() instanceof NumericPic;
+                if (targetNumeric && m.source() instanceof FigurativeOperand f && f.kind() != Figurative.ZERO) {
+                    nonNumericConstant(f.kind(), f.pattern(), "MOVE to a numeric item", pos(f.line()), pos(f.column()));
+                    if (f.kind() == Figurative.ALL) {
+                        continue;
+                    }
+                }
                 if (targetNumeric && source == Kind.ALPHANUMERIC) {
                     throw new UnsupportedFeatureException("Alphanumeric to numeric MOVE",
                             "Alphanumeric-to-numeric MOVE into " + t.name()
@@ -401,8 +468,8 @@ public final class Validator {
                 case StringLiteral s -> throw new ParseException("Alphanumeric literal '" + s.value()
                         + "' cannot be used in arithmetic", pos(s.line()), pos(s.column()));
                 case FigurativeOperand f -> {
-                    if (f.kind() == Figurative.SPACE) {
-                        throw new ParseException("SPACES cannot be used in arithmetic", pos(f.line()), pos(f.column()));
+                    if (f.kind() != Figurative.ZERO) {
+                        throw new ParseException(f.kind().cobol() + " cannot be used in arithmetic", pos(f.line()), pos(f.column()));
                     }
                 }
             }
@@ -421,6 +488,10 @@ public final class Validator {
                 case Relational r -> {
                     rejectDivision(r.left());
                     rejectDivision(r.right());
+                    constantComparison(r.left(), r.right());
+                    constantComparison(r.right(), r.left());
+                    oversizedNegative(r.left(), r.op(), r.right(), 0, 0);
+                    oversizedNegative(r.right(), r.op(), r.left(), 0, 0);
                     Kind left = comparand(r.left());
                     Kind right = comparand(r.right());
                     if (left == Kind.NUMERIC && right == Kind.ALPHANUMERIC
@@ -440,6 +511,10 @@ public final class Validator {
                                 pos(at.line()), pos(at.column()));
                     }
                 }
+                case ConditionNameTest t -> {
+                    SymbolTable.ConditionEntry entry = conditionName(t.name());
+                    oversizedNegative(entry.condition().test(entry.item()), t.name());
+                }
                 case Not n -> condition(n.inner());
                 case And a -> {
                     condition(a.left());
@@ -449,6 +524,53 @@ public final class Validator {
                     condition(o.left());
                     condition(o.right());
                 }
+            }
+        }
+
+        /** The ranges of a level-88 name, reported where the name is used. */
+        private void oversizedNegative(Condition test, Identifier at) {
+            switch (test) {
+                case Relational r -> oversizedNegative(r.left(), r.op(), r.right(), at.line(), at.column());
+                case And a -> {
+                    oversizedNegative(a.left(), at);
+                    oversizedNegative(a.right(), at);
+                }
+                case Or o -> {
+                    oversizedNegative(o.left(), at);
+                    oversizedNegative(o.right(), at);
+                }
+                default -> {
+                }
+            }
+        }
+
+        /**
+         * GnuCOBOL 3.2.0 ignores the sign of a literal with more integer digits than the item: {@code X < -84} is
+         * true for an {@code S9} item that holds 0 (probe S15). Only the order is wrong, not equality.
+         */
+        private void oversizedNegative(Expression item, RelOp op, Expression literal, int line, int column) {
+            if (op == RelOp.EQ || op == RelOp.NE || !(item instanceof Identifier id)
+                    || !(literal instanceof NumberLiteral n) || n.value().signum() >= 0) {
+                return;
+            }
+            boolean oversized = symbols.dataItem(id.name()).flatMap(DataItem::pic).orElse(null) instanceof NumericPic pic
+                    && n.value().abs().compareTo(BigDecimal.TEN.pow(pic.intDigits())) >= 0;
+            if (oversized) {
+                throw new UnsupportedFeatureException("Negative literal longer than the item",
+                        "Comparing " + (line == 0 ? id.name() : "an item") + " with " + n.value().toPlainString()
+                        + " is not supported: the literal has more integer digits than the item, and GnuCOBOL then"
+                        + " ignores its sign. Give the item more digits, or write the minus sign with a space"
+                        + " after it.", pos(line == 0 ? n.line() : line), pos(line == 0 ? n.column() : column));
+            }
+        }
+
+        /** GnuCOBOL compares such a constant with a literal in ways that no rule describes (probe S14). */
+        private void constantComparison(Expression e, Expression other) {
+            if (e instanceof FigurativeOperand f && f.kind() != Figurative.ZERO && f.kind() != Figurative.SPACE
+                    && !(other instanceof Identifier)) {
+                throw new UnsupportedFeatureException("Constant compared with a constant",
+                        "Comparing " + f.kind().cobol() + " with anything but a data item is not supported",
+                        pos(f.line()), pos(f.column()));
             }
         }
 
@@ -547,6 +669,10 @@ public final class Validator {
         private DataItem elementary(Identifier id, String context) {
             if (coverage != null && coverage.isUncertain(id.name(), symbols.dataItem(id.name()).isPresent())) {
                 throw UncertainName.INSTANCE;
+            }
+            if (symbols.condition(id.name()).isPresent()) {
+                throw new ParseException("Condition name " + id.name() + " cannot be used in " + context
+                        + "; use the item it belongs to", pos(id.line()), pos(id.column()));
             }
             DataItem item = symbols.dataItem(id.name()).orElseThrow(() -> new ParseException(
                     "Unknown identifier " + id.name() + " (not declared in WORKING-STORAGE)",

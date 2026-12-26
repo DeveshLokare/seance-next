@@ -37,6 +37,7 @@ import dev.seance.core.ast.PerformVarying;
 import dev.seance.core.ast.RelOp;
 import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
 import dev.seance.core.ast.StringLiteral;
@@ -333,6 +334,7 @@ final class ProcedureParser {
                 c.advance();
                 yield new Continue(t.line(), t.column(), text(start));
             }
+            case "SET" -> parseSet(start);
             case "GO" -> throw TokenCursor.unsupported(t, "GO TO");
             case "NEXT" -> {
                 if (c.peek(1).isWord("SENTENCE")) {
@@ -533,13 +535,8 @@ final class ProcedureParser {
                 return new StringLiteral(t.text(), t.line(), t.column());
             }
             case WORD -> {
-                if (Keywords.FIGURATIVE_ZERO.contains(t.text())) {
-                    c.advance();
-                    return new FigurativeOperand(Figurative.ZERO, t.line(), t.column());
-                }
-                if (Keywords.FIGURATIVE_SPACE.contains(t.text())) {
-                    c.advance();
-                    return new FigurativeOperand(Figurative.SPACE, t.line(), t.column());
+                if (StatementSupport.atFigurative(c)) {
+                    return StatementSupport.figurative(c);
                 }
                 if (StatementSupport.atIdentifier(c)) {
                     return StatementSupport.identifier(c);
@@ -564,7 +561,7 @@ final class ProcedureParser {
         Token t = c.peek();
         return switch (t.type()) {
             case NUMERIC_LITERAL, ALPHANUMERIC_LITERAL -> true;
-            case WORD -> Keywords.FIGURATIVE_ZERO.contains(t.text()) || Keywords.FIGURATIVE_SPACE.contains(t.text())
+            case WORD -> StatementSupport.atFigurative(c)
                     || Keywords.UNSUPPORTED_FIGURATIVES.contains(t.text()) || t.isWord("FUNCTION")
                     || StatementSupport.atIdentifier(c);
             default -> false;
@@ -821,6 +818,28 @@ final class ProcedureParser {
             throw TokenCursor.unsupported(c.peek(), "ACCEPT FROM");
         }
         return new Accept(target, verb.line(), verb.column(), text(start));
+    }
+
+    /** Only {@code SET condition-name ... TO TRUE}. */
+    private Statement parseSet(int start) {
+        Token verb = c.peek();
+        int to = 1;
+        while (c.peek(to).type() == TokenType.WORD && !Keywords.isReserved(c.peek(to).text())) {
+            to++;
+        }
+        if (!c.peek(to).isWord("TO") || !c.peek(to + 1).isWord("TRUE")) {
+            boolean toFalse = c.peek(to).isWord("TO") && c.peek(to + 1).isWord("FALSE");
+            throw TokenCursor.unsupported(verb, toFalse ? "SET ... TO FALSE" : "SET",
+                    toFalse ? "SET ... TO FALSE" : "The SET statement (except SET condition-name TO TRUE)");
+        }
+        c.advance();
+        List<Identifier> conditions = new ArrayList<>();
+        do {
+            conditions.add(StatementSupport.identifier(c));
+        } while (StatementSupport.atIdentifier(c));
+        c.expectWord("TO", "TO in SET");
+        c.expectWord("TRUE", "TRUE in SET");
+        return new SetTrue(conditions, verb.line(), verb.column(), text(start));
     }
 
     // ------------------------------------------------------------------ nesting guard

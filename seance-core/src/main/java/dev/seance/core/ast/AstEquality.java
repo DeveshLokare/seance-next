@@ -31,14 +31,20 @@ public final class AstEquality {
                 && a.name().equals(b.name())
                 && a.pic().equals(b.pic())
                 && optional(a.value(), b.value(), AstEquality::equal)
+                && list(a.conditionNames(), b.conditionNames(), AstEquality::equal)
                 && list(a.children(), b.children(), AstEquality::equal);
+    }
+
+    private static boolean equal(ConditionName a, ConditionName b) {
+        return a.name().equals(b.name()) && list(a.values(), b.values(), (ValueRange x, ValueRange y) ->
+                equal(x.low(), y.low()) && optional(x.high(), y.high(), AstEquality::equal));
     }
 
     public static boolean equal(Value a, Value b) {
         return switch (a) {
             case NumericValue x -> b instanceof NumericValue y && num(x.value(), y.value());
             case StringValue x -> b instanceof StringValue y && x.value().equals(y.value());
-            case FigurativeValue x -> b instanceof FigurativeValue y && x.kind() == y.kind();
+            case FigurativeValue x -> b instanceof FigurativeValue y && x.equals(y);
         };
     }
 
@@ -97,6 +103,7 @@ public final class AstEquality {
             case StopRun x -> b instanceof StopRun;
             case Goback x -> b instanceof Goback;
             case Continue x -> b instanceof Continue;
+            case SetTrue x -> b instanceof SetTrue y && list(x.names(), y.names(), AstEquality::equal);
         };
     }
 
@@ -127,7 +134,8 @@ public final class AstEquality {
                     && equal(x.left(), y.left())
                     && equal(x.right(), y.right());
             case StringLiteral x -> b instanceof StringLiteral y && x.value().equals(y.value());
-            case FigurativeOperand x -> b instanceof FigurativeOperand y && x.kind() == y.kind();
+            case FigurativeOperand x -> b instanceof FigurativeOperand y
+                    && x.kind() == y.kind() && x.all().equals(y.all());
         };
     }
 
@@ -140,7 +148,8 @@ public final class AstEquality {
             case Identifier x -> b instanceof Identifier y && x.name().equals(y.name());
             case NumberLiteral x -> b instanceof NumberLiteral y && num(x.value(), y.value());
             case StringLiteral x -> b instanceof StringLiteral y && x.value().equals(y.value());
-            case FigurativeOperand x -> b instanceof FigurativeOperand y && x.kind() == y.kind();
+            case FigurativeOperand x -> b instanceof FigurativeOperand y
+                    && x.kind() == y.kind() && x.all().equals(y.all());
         };
     }
 
@@ -154,6 +163,7 @@ public final class AstEquality {
                     && x.sign() == y.sign()
                     && x.negated() == y.negated()
                     && equal(x.operand(), y.operand());
+            case ConditionNameTest x -> b instanceof ConditionNameTest y && equal(x.name(), y.name());
             case Not x -> b instanceof Not y && equal(x.inner(), y.inner());
             case And x -> b instanceof And y && equal(x.left(), y.left()) && equal(x.right(), y.right());
             case Or x -> b instanceof Or y && equal(x.left(), y.left()) && equal(x.right(), y.right());

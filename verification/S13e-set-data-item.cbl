@@ -1,0 +1,10 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S13E.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 A PIC X VALUE 'A'.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           SET A TO TRUE
+           DISPLAY A
+           STOP RUN.

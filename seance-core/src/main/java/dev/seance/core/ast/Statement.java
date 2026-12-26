@@ -8,7 +8,7 @@ public sealed interface Statement
         permits Move, AddTo, AddGiving, SubtractFrom, SubtractGiving,
                 MultiplyBy, MultiplyGiving, DivideInto, DivideIntoGiving,
                 DivideByGiving, Compute, If, Perform, Display, Accept,
-                StopRun, Goback, Continue {
+                StopRun, Goback, Continue, SetTrue {
 
     /** Original_Line_Number of the first token of the statement. */
     int line();

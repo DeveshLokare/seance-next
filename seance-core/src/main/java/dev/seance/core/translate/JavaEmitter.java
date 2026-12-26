@@ -6,14 +6,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import dev.seance.core.TranslationException;
 import dev.seance.core.ast.Accept;
 import dev.seance.core.ast.AddGiving;
 import dev.seance.core.ast.AddTo;
 import dev.seance.core.ast.AlphanumericPic;
+import dev.seance.core.ast.And;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionName;
 import dev.seance.core.ast.Continue;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Display;
@@ -34,6 +37,7 @@ import dev.seance.core.ast.NumberLiteral;
 import dev.seance.core.ast.NumericPic;
 import dev.seance.core.ast.NumericValue;
 import dev.seance.core.ast.Operand;
+import dev.seance.core.ast.Or;
 import dev.seance.core.ast.Paragraph;
 import dev.seance.core.ast.Perform;
 import dev.seance.core.ast.PerformOnce;
@@ -42,6 +46,7 @@ import dev.seance.core.ast.PerformUntil;
 import dev.seance.core.ast.PerformVarying;
 import dev.seance.core.ast.Program;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
 import dev.seance.core.ast.StringLiteral;
@@ -50,6 +55,7 @@ import dev.seance.core.ast.SubtractFrom;
 import dev.seance.core.ast.SubtractGiving;
 import dev.seance.core.ast.TypedPic;
 import dev.seance.core.ast.Value;
+import dev.seance.core.semantic.SymbolTable;
 
 /**
  * Turns a validated {@link Program} into one readable Java 21 class that behaves like the GnuCOBOL
@@ -67,6 +73,7 @@ public final class JavaEmitter {
 
     private JavaNames names;
     private Map<String, DataItem> items;
+    private SymbolTable symbols;
     private SourceWriter w;
     private ExpressionEmitter expr;
     private List<String> warnings;
@@ -89,6 +96,7 @@ public final class JavaEmitter {
     public Result emit(Program program, JavaNames javaNames) {
         this.names = javaNames;
         this.items = new HashMap<>();
+        this.symbols = new SymbolTable(program);
         this.w = new SourceWriter();
         this.warnings = new ArrayList<>();
         this.currentLine = 1;
@@ -101,7 +109,7 @@ public final class JavaEmitter {
         for (DataItem item : program.workingStorage()) {
             index(item);
         }
-        this.expr = new ExpressionEmitter(items, names, this::literal);
+        this.expr = new ExpressionEmitter(items, names, text -> convert(text, currentLine));
 
         w.line("import dev.seance.runtime.*;");
         w.blank();
@@ -136,6 +144,7 @@ public final class JavaEmitter {
             w.close();
             flushHelpers();
         }
+        program.workingStorage().forEach(this::conditionMethods);
         w.close();
         return new Result(w.toString(), List.copyOf(warnings));
     }
@@ -169,6 +178,55 @@ public final class JavaEmitter {
         w.close();
     }
 
+    /** One method per level-88 name. */
+    private void conditionMethods(DataItem item) {
+        for (ConditionName c : item.conditionNames()) {
+            currentLine = Math.max(1, c.line());
+            currentColumn = Math.max(1, c.column());
+            w.blank();
+            w.line("// L" + c.line() + ": 88 " + SourceWriter.comment(c.name() + " VALUE " + valuesText(c)));
+            w.open("private boolean " + names.condition(c.name()) + "()");
+            conditionBody(c.test(item));
+            w.close();
+        }
+        item.children().forEach(this::conditionMethods);
+    }
+
+    /** One line per value or end of a range; {@code &&} binds tighter than {@code ||}, as intended here. */
+    private void conditionBody(Condition test) {
+        List<String> lines = new ArrayList<>();
+        conditionLines(test, "return ", lines);
+        for (int k = 0; k < lines.size(); k++) {
+            w.line(lines.get(k) + (k == lines.size() - 1 ? ";" : ""));
+            if (k == 0) {
+                w.indent();
+                w.indent();
+            }
+        }
+        w.dedent();
+        w.dedent();
+    }
+
+    private void conditionLines(Condition c, String prefix, List<String> lines) {
+        switch (c) {
+            case Or o -> {
+                conditionLines(o.left(), prefix, lines);
+                conditionLines(o.right(), "|| ", lines);
+            }
+            case And a -> {
+                conditionLines(a.left(), prefix, lines);
+                conditionLines(a.right(), "&& ", lines);
+            }
+            default -> lines.add(prefix + expr.condition(c));
+        }
+    }
+
+    private static String valuesText(ConditionName c) {
+        return c.values().stream()
+                .map(r -> valueText(r.low()) + r.high().map(high -> " THRU " + valueText(high)).orElse(""))
+                .collect(Collectors.joining(" "));
+    }
+
     // ------------------------------------------------------------------ data division
 
     private void field(DataItem item) {
@@ -176,17 +234,24 @@ public final class JavaEmitter {
         currentColumn = Math.max(1, item.column());
         if (item.isGroup()) {
             w.line("// L" + item.line() + ": " + String.format("%02d", item.level()) + " "
-                    + SourceWriter.comment(item.name()) + " (group)");
+                    + SourceWriter.comment(shown(item)) + " (group)");
             item.children().forEach(this::field);
             return;
         }
         TypedPic pic = item.pic().orElseThrow();
         String comment = "// L" + item.line() + ": " + String.format("%02d", item.level()) + " "
-                + SourceWriter.comment(item.name()) + " PIC " + picText(pic)
+                + SourceWriter.comment(shown(item)) + " PIC " + picText(pic)
                 + item.value().map(v -> " VALUE " + SourceWriter.comment(valueText(v))).orElse("");
         w.line(comment);
+        if (item.isFiller() && item.conditionNames().isEmpty()) {
+            return; // nothing can refer to it
+        }
         String type = pic instanceof NumericPic ? "CobolNumeric" : "CobolAlphanumeric";
         w.line("private final " + type + " " + names.field(item.name()) + " = " + initializer(item, pic) + ";");
+    }
+
+    private static String shown(DataItem item) {
+        return item.isFiller() ? "FILLER" : item.name();
     }
 
     private String initializer(DataItem item, TypedPic pic) {
@@ -198,6 +263,11 @@ public final class JavaEmitter {
 
     private String numericInitializer(DataItem item, NumericPic n) {
         String base = n.intDigits() + ", " + n.decDigits() + ", " + n.signed();
+        if (item.value().isPresent() && item.value().get() instanceof FigurativeValue f && f.kind() == Figurative.ALL) {
+            // VALUE fills the item from the left, unlike MOVE (probe S14); the Validator allows only unsigned integers.
+            String digits = f.all().repeat(n.intDigits() / f.all().length() + 1).substring(0, n.intDigits());
+            return "new CobolNumeric(" + base + ", \"" + digits + "\")";
+        }
         if (item.value().isEmpty() || item.value().get() instanceof FigurativeValue) {
             return "new CobolNumeric(" + base + ")";
         }
@@ -207,7 +277,7 @@ public final class JavaEmitter {
             kept = kept.abs();
         }
         if (kept.compareTo(v) != 0) {
-            warnings.add("Line " + item.line() + ": VALUE " + v.toPlainString() + " of " + item.name()
+            warnings.add("Line " + item.line() + ": VALUE " + v.toPlainString() + " of " + shown(item)
                     + " does not fit PIC " + picText(n) + "; GnuCOBOL keeps " + kept.toPlainString());
         }
         return "new CobolNumeric(" + base + ", \"" + v.toPlainString() + "\")";
@@ -220,12 +290,12 @@ public final class JavaEmitter {
         }
         return switch (item.value().get()) {
             case FigurativeValue f when f.kind() == Figurative.SPACE -> "new CobolAlphanumeric(" + length + ")";
-            case FigurativeValue f -> "new CobolAlphanumeric(" + length + ", "
-                    + (a.length() <= 40 ? "\"" + "0".repeat(a.length()) + "\"" : "\"0\".repeat(" + length + ")") + ")";
+            case FigurativeValue f -> "new CobolAlphanumeric(" + length + ", " + ExpressionEmitter.repeated(
+                    f.kind() == Figurative.ALL ? convert(f.all(), item.line()) : f.pattern(), a.length()) + ")";
             case StringValue s -> {
                 String text = convert(s.value(), item.line());
                 if (text.length() > a.length()) {
-                    warnings.add("Line " + item.line() + ": VALUE '" + s.value() + "' of " + item.name()
+                    warnings.add("Line " + item.line() + ": VALUE '" + s.value() + "' of " + shown(item)
                             + " does not fit PIC " + picText(a) + "; GnuCOBOL keeps '" + text.substring(0, a.length()) + "'");
                 }
                 yield "new CobolAlphanumeric(" + length + ", " + SourceWriter.javaString(text) + ")";
@@ -245,7 +315,8 @@ public final class JavaEmitter {
         return switch (v) {
             case NumericValue n -> n.value().toPlainString();
             case StringValue s -> "'" + s.value().replace("'", "''") + "'";
-            case FigurativeValue f -> f.kind() == Figurative.ZERO ? "ZERO" : "SPACES";
+            case FigurativeValue f -> f.kind() == Figurative.ALL ? "ALL '" + f.all().replace("'", "''") + "'"
+                    : f.kind().cobol();
         };
     }
 
@@ -399,6 +470,12 @@ public final class JavaEmitter {
             case Perform p -> perform(p);
             case StopRun stop -> w.line("StopRun.raise();");
             case Goback g -> w.line("StopRun.raise();");
+            case SetTrue set -> {
+                for (Identifier id : set.names()) {
+                    SymbolTable.ConditionEntry entry = symbols.condition(id.name()).orElseThrow();
+                    moveTo(entry.item().name(), entry.condition().settingValue());
+                }
+            }
             case Continue c -> {
                 // CONTINUE does nothing: only the comment above is written.
             }
@@ -444,27 +521,40 @@ public final class JavaEmitter {
 
     private void move(Move m) {
         for (Identifier target : m.targets()) {
-            String t = names.field(target.name());
-            boolean numericTarget = items.get(target.name()).pic().orElseThrow() instanceof NumericPic;
-            if (numericTarget) {
-                w.line(t + ".store(" + moveToNumeric(m.source()) + ");");
-            } else {
-                w.line(moveToAlphanumeric(t, m.source()));
-            }
+            moveTo(target.name(), m.source());
         }
     }
 
-    private String moveToNumeric(DisplayOperand source) {
+    private void moveTo(String target, DisplayOperand source) {
+        String t = names.field(target);
+        switch (items.get(target).pic().orElseThrow()) {
+            case NumericPic n -> w.line(t + ".store(" + moveToNumeric(source, n) + ");");
+            case AlphanumericPic a -> w.line(moveToAlphanumeric(t, a, source));
+        }
+    }
+
+    /**
+     * The digits that {@code ALL literal} puts into a numeric item: GnuCOBOL repeats the literal to 38 digits and
+     * stores that whole number, so decimals become zero (probe S14).
+     */
+    private static String allDigits(String all, NumericPic n) {
+        String digits = all.repeat(38 / all.length() + 1).substring(0, 38);
+        return n.intDigits() == 0 ? "0" : digits.substring(38 - n.intDigits());
+    }
+
+    private String moveToNumeric(DisplayOperand source, NumericPic target) {
         return switch (source) {
             case Identifier id -> names.field(id.name()) + ".value()";
             case NumberLiteral n -> expr.decimal(n.value());
             case FigurativeOperand f when f.kind() == Figurative.ZERO -> "CobolMath.ZERO";
-            case FigurativeOperand f -> throw new IllegalStateException("MOVE SPACES to a numeric item");
+            case FigurativeOperand f when f.kind() == Figurative.ALL ->
+                    "CobolMath.decimal(\"" + allDigits(f.all(), target) + "\")";
+            case FigurativeOperand f -> throw new IllegalStateException("MOVE " + f.kind() + " to a numeric item");
             case StringLiteral s -> throw new IllegalStateException("MOVE of an alphanumeric literal to a numeric item");
         };
     }
 
-    private String moveToAlphanumeric(String target, DisplayOperand source) {
+    private String moveToAlphanumeric(String target, AlphanumericPic pic, DisplayOperand source) {
         return switch (source) {
             case Identifier id -> {
                 boolean numeric = items.get(id.name()).pic().orElseThrow() instanceof NumericPic;
@@ -472,7 +562,10 @@ public final class JavaEmitter {
             }
             case NumberLiteral n -> target + ".store(" + SourceWriter.javaString(n.text().replaceAll("[^0-9]", "")) + ");";
             case StringLiteral s -> target + ".store(" + literal(s.value()) + ");";
-            case FigurativeOperand f -> target + (f.kind() == Figurative.ZERO ? ".fill('0');" : ".fill(' ');");
+            case FigurativeOperand f when f.kind() == Figurative.ZERO -> target + ".fill('0');";
+            case FigurativeOperand f when f.kind() == Figurative.SPACE -> target + ".fill(' ');";
+            case FigurativeOperand f ->
+                    target + ".store(" + ExpressionEmitter.repeated(expr.pattern(f), pic.length()) + ");";
         };
     }
 
@@ -484,7 +577,7 @@ public final class JavaEmitter {
                 case NumberLiteral n -> SourceWriter.javaString(n.text());
                 // GnuCOBOL turns a zero-length literal into a single space (probe N26).
                 case StringLiteral s -> literal(s.value().isEmpty() ? " " : s.value());
-                case FigurativeOperand f -> f.kind() == Figurative.ZERO ? "\"0\"" : "\" \"";
+                case FigurativeOperand f -> SourceWriter.javaString(expr.pattern(f));
             });
         }
         w.line("CobolIO." + (d.noAdvancing() ? "displayNoAdvancing" : "display") + "(" + String.join(", ", operands) + ");");

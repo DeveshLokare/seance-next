@@ -10,6 +10,7 @@ import dev.seance.core.ast.BinOp;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
@@ -127,6 +128,7 @@ class InputGeneratorProperties {
                 inExpression(r.right(), divisors);
             }
             case SignCondition s -> inExpression(s.operand(), divisors);
+            case ConditionNameTest t -> { } // level-88 values contain no division
             case Not n -> inCondition(n.inner(), divisors);
             case And a -> {
                 inCondition(a.left(), divisors);
@@ -164,7 +166,9 @@ class InputGeneratorProperties {
 
     private static void pics(List<DataItem> items, Map<String, TypedPic> into) {
         for (DataItem item : items) {
-            item.pic().ifPresent(p -> into.put(item.name(), p));
+            if (!item.isFiller()) { // no statement can name a FILLER
+                item.pic().ifPresent(p -> into.put(item.name(), p));
+            }
             pics(item.children(), into);
         }
     }
@@ -343,8 +347,17 @@ class InputGeneratorProperties {
         }
     }
 
+    /** Level-88 names and the comparisons that they stand for. */
+    private static void conditionNames(List<DataItem> items, Map<String, Condition> into) {
+        for (DataItem item : items) {
+            item.conditionNames().forEach(c -> into.put(c.name(), c.test(item)));
+            conditionNames(item.children(), into);
+        }
+    }
+
     /** item name to the alphanumeric literals compared with it anywhere in {@code c} (both operand orders). */
-    private static void literalPairs(Condition c, Set<String> alnumItems, Map<String, Set<String>> out) {
+    private static void literalPairs(Condition c, Set<String> alnumItems, Map<String, Condition> conditionNames,
+                                     Map<String, Set<String>> out) {
         switch (c) {
             case Relational r -> {
                 for (Expression[] pair : new Expression[][] {{r.left(), r.right()}, {r.right(), r.left()}}) {
@@ -355,14 +368,15 @@ class InputGeneratorProperties {
                 }
             }
             case SignCondition s -> { }
-            case Not n -> literalPairs(n.inner(), alnumItems, out);
+            case ConditionNameTest t -> literalPairs(conditionNames.get(t.name().name()), alnumItems, conditionNames, out);
+            case Not n -> literalPairs(n.inner(), alnumItems, conditionNames, out);
             case And a -> {
-                literalPairs(a.left(), alnumItems, out);
-                literalPairs(a.right(), alnumItems, out);
+                literalPairs(a.left(), alnumItems, conditionNames, out);
+                literalPairs(a.right(), alnumItems, conditionNames, out);
             }
             case Or o -> {
-                literalPairs(o.left(), alnumItems, out);
-                literalPairs(o.right(), alnumItems, out);
+                literalPairs(o.left(), alnumItems, conditionNames, out);
+                literalPairs(o.right(), alnumItems, conditionNames, out);
             }
         }
     }
@@ -417,7 +431,9 @@ class InputGeneratorProperties {
         conditions(program.leadingStatements(), all);
         program.paragraphs().forEach(p -> conditions(p.statements(), all));
         Map<String, Set<String>> pairs = new HashMap<>();
-        all.forEach(c -> literalPairs(c, alnumItems, pairs));
+        Map<String, Condition> conditionNames = new HashMap<>();
+        conditionNames(program.workingStorage(), conditionNames);
+        all.forEach(c -> literalPairs(c, alnumItems, conditionNames, pairs));
 
         InputGenerator generator = new InputGenerator(loopBudget);
         InputSchema schema = generator.schema(program);

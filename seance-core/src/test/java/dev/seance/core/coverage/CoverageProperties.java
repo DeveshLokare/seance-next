@@ -141,14 +141,14 @@ class CoverageProperties {
             "IF ZZ-A = 1 OR 2|DISPLAY 'A' ELSE|DISPLAY 'B'|END-IF",
             "MOVE FUNCTION MAX(1 2) TO ZZ-A",
             "MOVE ZZ-T(3) TO ZZ-A",
-            "SET ZZ-A TO TRUE",
+            "SET ZZ-A TO 1",
             "SORT ZZ-S ON ASCENDING KEY ZZ-K|INPUT PROCEDURE IS ZZ-P OUTPUT PROCEDURE IS ZZ-Q",
             "EXIT PERFORM",
             "NEXT SENTENCE",
             "WRITE ZZ-R FROM ZZ-A AFTER ADVANCING 2 LINES|INVALID KEY DISPLAY 'K' END-WRITE");
 
     private static final List<String> DATA = List.of(
-            "01 ZD# PIC ZZ9.",
+            "01 ZD# PIC ZZ9.|   88 ZC# VALUE 5.",
             "01 ZD# PIC S9(5) COMP-3 VALUE ZERO.",
             "01 ZD# OCCURS 5 TIMES INDEXED BY ZI#.|   05 ZE# PIC 9.|   05 ZF# PIC X.",
             "01 ZD# REDEFINES ZX.|   05 ZE# PIC 9.");

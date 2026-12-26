@@ -24,16 +24,19 @@ public final class JavaNames {
 
     private final String className;
     private final Map<String, String> fields;
+    private final Map<String, String> conditions;
     private final Map<String, String> methods;
     private final SequencedMap<String, String> nameMap;
     private final List<String> warnings;
     private final Set<String> taken;
     private final LocalScope locals;
 
-    JavaNames(String className, Map<String, String> fields, Map<String, String> methods,
+    JavaNames(String className, Map<String, String> fields, Map<String, String> conditions,
+            Map<String, String> methods,
             SequencedMap<String, String> nameMap, List<String> warnings, Set<String> taken) {
         this.className = className;
         this.fields = Map.copyOf(fields);
+        this.conditions = Map.copyOf(conditions);
         this.methods = Map.copyOf(methods);
         this.nameMap = nameMap;
         this.warnings = List.copyOf(warnings);
@@ -54,6 +57,15 @@ public final class JavaNames {
         return name;
     }
 
+    /** The method that tests a level-88 condition name. */
+    public String condition(String conditionName) {
+        String name = conditions.get(conditionName);
+        if (name == null) {
+            throw new IllegalArgumentException("no method for condition name " + conditionName);
+        }
+        return name;
+    }
+
     public String method(String paragraphName) {
         String name = methods.get(paragraphName);
         if (name == null) {
@@ -66,7 +78,7 @@ public final class JavaNames {
         return "procedureStart";
     }
 
-    /** COBOL name to Java name: elementary items in declaration order, then paragraphs. */
+    /** COBOL name to Java name: elementary items in declaration order, their condition names, then paragraphs. */
     public SequencedMap<String, String> nameMap() {
         return Collections.unmodifiableSequencedMap(new LinkedHashMap<>(nameMap));
     }

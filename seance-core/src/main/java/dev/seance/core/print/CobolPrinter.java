@@ -12,6 +12,8 @@ import dev.seance.core.ast.And;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionName;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.Continue;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Display;
@@ -46,6 +48,7 @@ import dev.seance.core.ast.Program;
 import dev.seance.core.ast.RelOp;
 import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
@@ -56,6 +59,7 @@ import dev.seance.core.ast.SubtractGiving;
 import dev.seance.core.ast.TypedPic;
 import dev.seance.core.ast.UnaryMinus;
 import dev.seance.core.ast.Value;
+import dev.seance.core.ast.ValueRange;
 
 /**
  * Prints an AST as normalized fixed-format COBOL (Req 18).
@@ -104,7 +108,7 @@ public final class CobolPrinter {
     private static void dataItem(Out out, DataItem item, int depth) {
         List<String> tokens = new ArrayList<>();
         tokens.add(String.format("%02d", item.level()));
-        tokens.add(item.name());
+        tokens.add(item.isFiller() ? "FILLER" : item.name());
         item.pic().ifPresent(pic -> {
             tokens.add("PIC");
             tokens.add(pic(pic));
@@ -115,6 +119,18 @@ public final class CobolPrinter {
         });
         endWithPeriod(tokens);
         out.line(Math.min(depth * 4, MAX_INDENT), tokens);
+        for (ConditionName c : item.conditionNames()) {
+            List<String> t = new ArrayList<>(List.of("88", c.name(), "VALUE"));
+            for (ValueRange range : c.values()) {
+                t.add(value(range.low()));
+                range.high().ifPresent(high -> {
+                    t.add("THRU");
+                    t.add(value(high));
+                });
+            }
+            endWithPeriod(t);
+            out.line(Math.min((depth + 1) * 4, MAX_INDENT), t);
+        }
         for (DataItem child : item.children()) {
             dataItem(out, child, depth + 1);
         }
@@ -143,7 +159,7 @@ public final class CobolPrinter {
         return switch (v) {
             case NumericValue n -> number(n.value());
             case StringValue s -> quote(s.value());
-            case FigurativeValue f -> figurative(f.kind());
+            case FigurativeValue f -> figurative(f.kind(), f.all());
         };
     }
 
@@ -295,6 +311,12 @@ public final class CobolPrinter {
             }
             case Goback x -> t.add("GOBACK");
             case Continue x -> t.add("CONTINUE");
+            case SetTrue x -> {
+                t.add("SET");
+                x.names().forEach(id -> t.add(id.name()));
+                t.add("TO");
+                t.add("TRUE");
+            }
             case If x -> throw new IllegalStateException("IF is printed as a block");
         }
         return t;
@@ -344,7 +366,7 @@ public final class CobolPrinter {
             case Identifier id -> id.name();
             case NumberLiteral n -> n.text();
             case StringLiteral s -> quote(s.value());
-            case FigurativeOperand f -> figurative(f.kind());
+            case FigurativeOperand f -> figurative(f.kind(), f.all());
         };
     }
 
@@ -399,7 +421,7 @@ public final class CobolPrinter {
             case NumberLiteral n -> t.add(n.text());
             case Identifier id -> t.add(id.name());
             case StringLiteral s -> t.add(quote(s.value()));
-            case FigurativeOperand f -> t.add(figurative(f.kind()));
+            case FigurativeOperand f -> t.add(figurative(f.kind(), f.all()));
         }
         if (parens) {
             t.add(")");
@@ -463,6 +485,7 @@ public final class CobolPrinter {
                 }
                 expression(r.right(), t, ExprLevel.ADD);
             }
+            case ConditionNameTest n -> t.add(n.name().name());
             case SignCondition s -> {
                 expression(s.operand(), t, ExprLevel.ADD);
                 t.add("IS");
@@ -487,8 +510,8 @@ public final class CobolPrinter {
         return "'" + s.replace("'", "''") + "'";
     }
 
-    private static String figurative(Figurative f) {
-        return f == Figurative.ZERO ? "ZERO" : "SPACES";
+    private static String figurative(Figurative f, String all) {
+        return f == Figurative.ALL ? "ALL " + quote(all) : f.cobol();
     }
 
     private static void endWithPeriod(List<String> tokens) {
