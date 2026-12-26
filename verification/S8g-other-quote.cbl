@@ -1,0 +1,10 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S8G.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 X PIC X(9).
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           DISPLAY 'ABC
+      -    "TAIL".
+           STOP RUN.

@@ -69,11 +69,14 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 1. WHEN column 7 holds `-` and the previous code line ends inside an alphanumeric literal, THE Front_End SHALL continue the literal from the character after the opening quote of the continuation line, with the previous line padded with spaces to column 72.
 2. WHEN column 7 holds `-` and the previous line does not end inside a literal, THE Front_End SHALL join the first non-space character of the line directly to the last non-space character of the previous line.
-3. IF a continuation line has no line to continue, or continues a literal without an opening quote, THEN THE Front_End SHALL throw a ParseException at that line.
+3. IF a continuation line continues an open literal without the same quote, THEN THE Front_End SHALL throw a ParseException at that line. A continuation line after a closed literal SHALL start a new literal; one with nothing before it SHALL be an ordinary line (S8e, S8f).
 4. WHEN the source contains `>>SOURCE [FORMAT] [IS] FREE` or `FIXED`, THE Front_End SHALL read the following lines in that format.
 5. WHEN `*>` occurs outside a literal in either format, THE Front_End SHALL ignore the rest of the line.
 6. IF fixed-format source has an invalid character in column 7, THEN THE error message SHALL mention the free-format directive.
-7. THE Front_End SHALL keep the original line and column of every token, including the parts of a continued literal or word.
+7. THE Front_End SHALL keep the original line and column of every token; a continued literal or word has the position of its first part.
+8. WHEN a comma or semicolon stands outside a literal, a PIC string and parentheses, THE Front_End SHALL treat it as a space; inside parentheses it SHALL be a ParseException (S12, S12b).
+9. WHEN a period is followed by a letter, a comma or a semicolon, THE Front_End SHALL end the sentence there.
+10. IF another compiler directive or a free-format line over 512 characters is used, THEN THE Front_End SHALL report it as unsupported; `>>D` lines in free format SHALL be ignored.
 
 ### Requirement 5: 88-level condition names
 

@@ -4,7 +4,7 @@ inclusion: always
 
 # COBOL semantics and translation rules
 
-**GnuCOBOL (`cobc -x`, default dialect, fixed format) is the source of truth.** Where this document and GnuCOBOL disagree, GnuCOBOL wins: write a failing test that reproduces GnuCOBOL's behaviour, fix the code, and update the "Verified against GnuCOBOL" table in `semantics-verified.md`. Items marked **VERIFY** are expected behaviour that has not yet been confirmed with real `cobc`.
+**GnuCOBOL (`cobc -x`, default dialect, fixed format unless the source switches) is the source of truth.** Where this document and GnuCOBOL disagree, GnuCOBOL wins: write a failing test that reproduces GnuCOBOL's behaviour, fix the code, and update the "Verified against GnuCOBOL" table in `semantics-verified.md`. Items marked **VERIFY** are expected behaviour that has not yet been confirmed with real `cobc`.
 
 ## Where the other rules are
 These files load by themselves when Kiro works on matching files; open them by hand otherwise.

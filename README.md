@@ -108,8 +108,10 @@ flowchart LR
 
 ## Supported COBOL subset
 
-GnuCOBOL 3.x (`cobc -x`, default dialect, fixed format) is the reference. Supported (v1):
+GnuCOBOL 3.x (`cobc -x`, default dialect) is the reference. Supported:
 
+- Source: fixed format with continuation lines, and free format after `>>SOURCE FORMAT IS FREE` on the first
+  line; inline comments (`*>`); commas and semicolons as separators.
 - Divisions: IDENTIFICATION (`PROGRAM-ID`), ENVIRONMENT (configuration ignored), DATA with
   WORKING-STORAGE only, PROCEDURE with paragraphs (statements before the first paragraph allowed).
 - Data: levels 01, 05–49, 77; `PIC 9`, `S`, `V`, `X` with repetition, up to 18 digits; USAGE DISPLAY;

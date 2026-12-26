@@ -38,7 +38,7 @@ class ProbeTranslationTest {
     static final Set<String> NOT_SUPPORTED_YET = Set.of(
             "S1-size-error", "S2-not-size-error", "S3-remainder", "S4-condition-names", "S4b-reversed-range",
             "S4d-value-too-long", "S5-evaluate", "S5b-partial-condition", "S5e-empty-when", "S6-abbreviated",
-            "S7-initialize", "S8-continuation", "S8b-continued-quote", "S8d-free-format", "S9-figurative",
+            "S7-initialize", "S9-figurative",
             "S9b-high-to-numeric", "S10-next-sentence", "S11-structure");
 
     static List<Path> probes() {

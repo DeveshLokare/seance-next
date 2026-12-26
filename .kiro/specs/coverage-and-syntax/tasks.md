@@ -33,12 +33,12 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
     - **Stop and review the milestone order with the user** using these numbers
     - _Requirements: 2.9_
 
-- [ ] 3. Source format
-  - [ ] 3.1 Inline comments, format directives and free format
-    - _Requirements: 4.4–4.7_
-  - [ ] 3.2 Continuation of literals and words
+- [x] 3. Source format
+  - [x] 3.1 Inline comments, format directives, free format and separators
+    - _Requirements: 4.4–4.10_
+  - [x] 3.2 Continuation of literals and words
     - _Requirements: 4.1–4.3, 4.7_
-  - [ ] 3.3 Property 3
+  - [x] 3.3 Property 3
     - _Requirements: 4.1–4.5_
 
 - [ ] 4. Data entries

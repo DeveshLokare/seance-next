@@ -61,8 +61,8 @@ class FrontEndTest {
         SeanceException e = frontEndError(source);
         assertThat(e.getMessage()).contains("FROBNICATE");
 
-        SeanceException onlyNormalizer = frontEndError(proc("DISPLAY 'A'.") + "      -continuation\n");
-        assertThat(onlyNormalizer).isExactlyInstanceOf(UnsupportedFeatureException.class);
+        SeanceException onlyNormalizer = frontEndError(proc("DISPLAY 'A'.") + "      X bad indicator\n");
+        assertThat(onlyNormalizer).isExactlyInstanceOf(ParseException.class);
         assertThat(onlyNormalizer.line()).isEqualTo(PROC_FIRST_LINE + 1);
         assertThat(onlyNormalizer.column()).isEqualTo(7);
     }

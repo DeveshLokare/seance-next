@@ -6,12 +6,16 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (source formats)
+- Continuation lines (`-` in column 7) for literals, words and numbers; inline comments (`*>`); free format after `>>SOURCE FORMAT IS FREE`, and back with `FIXED`.
+- Commas and semicolons as separators outside parentheses, and a period directly followed by the next statement.
+- The error for an invalid character in column 7 now mentions the free-format directive.
 ### Added (coverage report)
 - When a program uses something unsupported, Summon now lists every such place instead of only the first: counts per construct, how many statements can be translated, and a clickable list. `POST /api/translate` adds `coverage` to that 422 body; `error`, `line` and `column` are unchanged.
 - `scripts/coverage.sh` and `.ps1` `<folder>`: the same for every COBOL file in a folder, with the constructs that block the most files first. They run nothing and need no GnuCOBOL.
 - `seance-core`: `Seance.coverage(String)`, package `coverage`, and `UnsupportedFeatureException.construct()`.
 ### Changed (front end)
-- `SORT`, `MERGE`, `RELEASE`, `RETURN`, `CANCEL`, `GENERATE`, `INITIATE`, `TERMINATE` and `EXEC SQL|CICS|DLI` are reported as unsupported instead of as unknown statements, and separator commas and semicolons as unsupported instead of as unexpected characters.
+- `SORT`, `MERGE`, `RELEASE`, `RETURN`, `CANCEL`, `GENERATE`, `INITIATE`, `TERMINATE` and `EXEC SQL|CICS|DLI` are reported as unsupported instead of as unknown statements.
 - Words that GnuCOBOL reserves (the verbs above, `NEXT`, `SENTENCE`, `WHEN`, `AT`, `INVALID`, some `END-` words) are no longer accepted as names. `MOVE 1 TO A NEXT SENTENCE` was read as a second target called `NEXT`.
 - The lexer reads the whole source even after an error, so an unreadable character no longer causes a misleading parser error in front of it.
 ### Added (coverage-and-syntax, ground truth)

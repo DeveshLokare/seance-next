@@ -74,7 +74,7 @@ class UnsupportedConstructsTest {
     static Stream<Arguments> cases() {
         List<Case> cases = new ArrayList<>(List.of(
                 // source format and lexical
-                new Case("continuation line", join(HEADER) + "      -    'MORE'\n", TEST_LINE, 7, "Continuation"),
+                new Case("compiler directive", join(HEADER) + "       >>IF A DEFINED\n", TEST_LINE, 8, "Compiler directives"),
                 data("numeric literal over 18 digits", "01 B PIC 9 VALUE 1234567890123456789.", "1234", "18 digits"),
                 // PIC
                 data("edited PIC", "01 B PIC ZZ9.", "ZZ9", "'Z'"),

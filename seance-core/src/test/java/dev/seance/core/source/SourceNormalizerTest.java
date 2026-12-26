@@ -89,15 +89,53 @@ class SourceNormalizerTest {
     }
 
     @Test
-    void continuationLineIsUnsupportedAtColumn7() {
-        String src = code("A") + "\n" + code("B") + "\n" + "      -    'MORE'";
-        assertThatThrownBy(() -> normalizer.normalize(src))
-                .isInstanceOf(UnsupportedFeatureException.class)
-                .hasMessageContaining("Continuation")
-                .satisfies(e -> {
-                    assertThat(((SeanceException) e).line()).isEqualTo(3);
-                    assertThat(((SeanceException) e).column()).isEqualTo(7);
-                });
+    void continuedCodeKeepsItsPositions() {
+        List<NormalizedLine> lines = normalizer.normalize(code("MOVE A TO LONG-") + "\n\n      -      NAME B");
+        assertThat(lines).hasSize(1);
+        NormalizedLine line = lines.get(0);
+        assertThat(line.code()).isEqualTo("MOVE A TO LONG-NAME B");
+        assertThat(line.lineOf(14)).isEqualTo(1);
+        assertThat(line.columnOf(14)).isEqualTo(22);
+        assertThat(line.lineOf(15)).isEqualTo(3);
+        assertThat(line.columnOf(15)).isEqualTo(14);
+        assertThat(line.columnOf(20)).isEqualTo(19);
+    }
+
+    @Test
+    void anOpenLiteralIsPaddedToColumn72() {
+        assertThat(normalizer.normalize(code("'AB") + "\n      -  'CD'").get(0).code())
+                .isEqualTo("'AB" + " ".repeat(62) + "CD'");
+        assertThatThrownBy(() -> normalizer.normalize(code("'AB") + "\n      -  \"CD\""))
+                .isInstanceOf(ParseException.class).hasMessageContaining("must start again with '")
+                .satisfies(e -> assertThat(((SeanceException) e).column()).isEqualTo(10));
+    }
+
+    @Test
+    void aContinuationWithNothingBeforeItIsAnOrdinaryLine() {
+        assertThat(normalizer.normalize("      -    A").get(0).code()).isEqualTo("    A");
+    }
+
+    @Test
+    void formatDirectivesSwitch() {
+        String src = ">>source free\nA\n* not a comment\n>>D DISPLAY\n  >>SOURCE FORMAT IS FIXED *> back\n"
+                + "123456 B" + " ".repeat(64) + "cut\n000100 >>SOURCE FORMAT FREE\nC";
+        assertThat(normalizer.normalize(src)).extracting(l -> l.originalLineNumber() + ":" + l.code().strip())
+                .containsExactly("2:A", "3:* not a comment", "6:B", "8:C");
+        assertThat(normalizer.normalize(src).get(0).columnOf(0)).isEqualTo(1);
+    }
+
+    @Test
+    void freeFormatLinesHaveALimit() {
+        String free = ">>SOURCE FREE\n";
+        assertThat(normalizer.normalize(free + "A".repeat(512))).hasSize(1);
+        assertThatThrownBy(() -> normalizer.normalize(free + "A".repeat(513)))
+                .isInstanceOf(UnsupportedFeatureException.class).hasMessageContaining("512");
+    }
+
+    @Test
+    void anInvalidIndicatorPointsToFreeFormat() {
+        assertThatThrownBy(() -> normalizer.normalize("identification division."))
+                .hasMessageContaining(">>SOURCE FORMAT IS FREE");
     }
 
     @Test

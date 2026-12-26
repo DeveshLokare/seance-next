@@ -18,6 +18,7 @@ The new syntax fits the v1 architecture: each construct becomes a new AST record
 | S8 | continuation of literals (short previous line, doubled quote at the break) and words; `*>`; format directives switched mid-file; tabs and long lines in free format |
 | S9 | `HIGH-VALUES`, `LOW-VALUES`, `QUOTES`, `ALL 'AB'` in MOVE, DISPLAY and comparisons |
 | S10 | `NEXT SENTENCE` versus `CONTINUE` inside nested IFs and an inline PERFORM |
+| S12 | commas and semicolons as separators; a period that touches the next word |
 | S11 | levels 02 to 49, `FILLER`, unnamed items, an `EXIT` paragraph, `END PROGRAM` |
 
 Recorded on 2026-12-26 in the Dev_Image. The results are in `semantics-verified.md` and the rules in `semantics-syntax.md`. They corrected three expectations: the quotient used for `REMAINDER`, reversed 88-level ranges (accepted) and an empty last `WHEN` (accepted).
@@ -59,8 +60,8 @@ The implementation differs from the first draft of this section, which had a `Di
 
 `SourceNormalizer` keeps returning lines, with two changes:
 
-- `NormalizedLine` gains a column offset (7 for fixed, 0 for free) and a `continuation` flag.
-- The `Lexer` handles continuation, because only it knows whether it is inside a literal. It keeps an open-literal state across lines and records the position of each part.
+- A new `LineAssembler` drops inline comments and joins continuation lines before the `Lexer` runs. It follows literals across lines, because both depend on whether one is open. The lexer still sees only complete lines.
+- `NormalizedLine` maps each part of its text to the original line and column.
 
 `>>SOURCE` lines are consumed by the normalizer. No format is guessed: free-format text without a directive fails with a message that names the directive, and `cobc` receives the user's text unchanged, so both sides read the same format.
 

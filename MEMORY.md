@@ -29,7 +29,7 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
     a `.ps1` file and run that.
 - Next version: batch COBOL-85 in six milestones (`docs/ROADMAP.md`). Spec `coverage-and-syntax` (milestone 1):
   task 1 done (probes S1 to S11, steering split into `semantics-*.md`); task 2 done except 2.6, the baseline on real
-  programs, which needs programs from the user. Separator commas are reported but not in any spec yet.
+  programs, which needs programs from the user. Task 3 (source formats, separators) done; next is task 4 (data entries).
   A coverage scan is the normal parser and Validator with a `CoverageCollector`; every new construct must keep
   `CoverageProperties` passing (raise its tries to 20,000 or more after changing the parser: rare cases need it).
   `ProbeTranslationTest.NOT_SUPPORTED_YET` lists the probes whose syntax is not implemented yet; remove a name

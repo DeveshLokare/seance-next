@@ -19,7 +19,7 @@ seance/
 │       ├── BatchHarness.java, HarnessProtocol.java  # child JVM main + frame codec (java.* only); RunClassLoader, CappedOutputStream are package-private helpers
 ├── seance-core/                   # pure Java, no Spring
 │   └── src/main/java/dev/seance/core/
-│       ├── source/                # SourceNormalizer: fixed-format columns, comment lines
+│       ├── source/                # SourceNormalizer (fixed and free format, directives), LineAssembler (inline comments, continuation lines)
 │       ├── lexer/                 # Token, TokenType, Lexer
 │       ├── ast/                   # sealed interfaces + records: Program, DataItem, Paragraph, Statement, Expression, Condition
 │       ├── parser/                # Parser (recursive descent)

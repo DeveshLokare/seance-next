@@ -152,11 +152,18 @@ class LexerTest {
     }
 
     @Test
-    void periodNotFollowedBySpaceIsRejected() {
-        assertThatThrownBy(() -> lex("A.B"))
-                .isExactlyInstanceOf(ParseException.class)
-                .hasMessageContaining("'.'")
-                .satisfies(e -> assertThat(((SeanceException) e).column()).isEqualTo(9));
+    void aPeriodInFrontOfADigitIsRejected() {
+        assertThatThrownBy(() -> lexer.tokenize(List.of(new NormalizedLine("A .5", 1))))
+                .isInstanceOf(ParseException.class).hasMessageContaining("Unexpected character '.'");
+    }
+
+    @Test
+    void aPeriodMayTouchTheNextStatementAndSeparatorsAreDropped() {
+        assertThat(lexer.tokenize(List.of(new NormalizedLine("STOP RUN.DISPLAY A,B;1,5.,", 1))))
+                .extracting(Token::text)
+                .containsExactly("STOP", "RUN", ".", "DISPLAY", "A", "B", "1", "5", ".", "");
+        assertThat(lexer.tokenize(List.of(new NormalizedLine("PIC, 9(3), VALUE; 5", 1))))
+                .extracting(Token::text).containsExactly("PIC", "9(3)", "VALUE", "5", "");
     }
 
     @Test

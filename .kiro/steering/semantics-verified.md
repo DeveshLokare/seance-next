@@ -9,7 +9,7 @@ Part of the rules in `cobol-semantics.md`, which is always loaded. GnuCOBOL wins
 
 ## Verified against GnuCOBOL
 Checked with **GnuCOBOL 3.2.0** in the Docker dev image (`Dockerfile.dev`: `eclipse-temurin:21-jdk`, apt package `gnucobol3`; `cobc -x`, default dialect, fixed format) on 2026-12-04, with the probes in `verification/` (`scripts/run-probes`). The spec assumed Ubuntu would give 3.1.2; the image actually gives 3.2.0. The local MSYS2 build is also 3.2.0 and differs only where noted. **The Docker result is the one the runtime follows.** Row ids are the probe names in `verification/`.
-Rows S1 to S11 were recorded on 2026-12-26 in the same image, for `coverage-and-syntax`.
+Rows S1 to S12b were recorded on 2026-12-26 in the same image, for `coverage-and-syntax`.
 
 | Row | Behaviour | Probe output (Docker, GnuCOBOL 3.2.0) | Status |
 |---|---|---|---|
@@ -77,7 +77,12 @@ Rows S1 to S11 were recorded on 2026-12-26 in the same image, for `coverage-and-
 | S8b | quote in column 72, then two quotes | one quote character | VERIFIED |
 | S8c | literal continued without a quote | "invalid line continuation" | VERIFIED: COMPILE ERROR |
 | S8d | free format, switching, `*>`, tab, long line | all lines displayed; column 73 ignored in the fixed part | VERIFIED |
+| S8e | continuation: lines in between, open and closed literals, inline comment, operator and period | see the probe; `A *> COMMENT` continued by `B` is the word `AB`; leading spaces after the continuing quote are kept | VERIFIED |
+| S8f | closed literal, then a continued literal, in MOVE | two literals: "unexpected Literal, expecting TO" | VERIFIED: COMPILE ERROR |
+| S8g | `'` literal continued with `"` | "invalid line continuation" | VERIFIED: COMPILE ERROR |
 | S9 | HIGH-VALUES, LOW-VALUES, QUOTES, ALL | bytes FF, 00, `"`; `ALL 'AB'` in `X(3)`: `ABA`; DISPLAY of a constant shows it once | VERIFIED |
 | S9b | `MOVE HIGH-VALUES` to `9(4)` | accepted by cobc, content not numeric | VERIFIED: rejected by Séance |
 | S10 | NEXT SENTENCE and CONTINUE | NEXT SENTENCE also leaves an inline PERFORM (`LOOP 1`, then `S6 2`) | VERIFIED |
+| S12 | commas and semicolons | spaces, also without a space next to them and after a PIC string; `DISPLAY 1,5`: `15`; `A., DISPLAY B.DISPLAY X.` is three sentences | VERIFIED |
+| S12b | `(1 +, 2)` | "unexpected comma delimiter" | VERIFIED: COMPILE ERROR |
 | S11 | levels 02 and 03, FILLER, unnamed item, EXIT paragraph, END PROGRAM | `[A][D]` | VERIFIED |

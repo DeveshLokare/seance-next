@@ -1,0 +1,10 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S12B.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 A PIC 9(3) VALUE 5.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           COMPUTE A = (1 +, 2).
+           DISPLAY A.
+           STOP RUN.

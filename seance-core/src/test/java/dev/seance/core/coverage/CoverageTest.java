@@ -163,10 +163,10 @@ class CoverageTest {
     }
 
     @Test
-    void separatorsAreCountedAndTheRestIsRead() {
-        CoverageReport r = Seance.coverage(program(A, "    DISPLAY A, X; A."));
-        assertThat(found(r)).containsExactly("9 Separator comma or semicolon", "9 Separator comma or semicolon");
-        assertThat(r.complete()).isTrue();
+    void separatorsAreSpacesOutsideParentheses() {
+        assertThat(Seance.coverage(program(A, "    DISPLAY A, X; A.")).translatable()).isTrue();
+        assertThat(Seance.coverage(program(A, "    COMPUTE A = (1 +, 2).")).stoppedAt().orElseThrow().message())
+                .isEqualTo("Unexpected character ','");
     }
 
     @Test
