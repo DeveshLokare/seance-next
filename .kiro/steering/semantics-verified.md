@@ -1,0 +1,83 @@
+---
+inclusion: fileMatch
+fileMatchPattern: ["verification/**", "**/seance-runtime/**", "**/probe/**"]
+---
+
+# COBOL semantics: verified against GnuCOBOL
+
+Part of the rules in `cobol-semantics.md`, which is always loaded. GnuCOBOL wins over this file.
+
+## Verified against GnuCOBOL
+Checked with **GnuCOBOL 3.2.0** in the Docker dev image (`Dockerfile.dev`: `eclipse-temurin:21-jdk`, apt package `gnucobol3`; `cobc -x`, default dialect, fixed format) on 2026-12-04, with the probes in `verification/` (`scripts/run-probes`). The spec assumed Ubuntu would give 3.1.2; the image actually gives 3.2.0. The local MSYS2 build is also 3.2.0 and differs only where noted. **The Docker result is the one the runtime follows.** Row ids are the probe names in `verification/`.
+Rows S1 to S11 were recorded on 2026-12-26 in the same image, for `coverage-and-syntax`.
+
+| Row | Behaviour | Probe output (Docker, GnuCOBOL 3.2.0) | Status |
+|---|---|---|---|
+| T1 | DISPLAY unsigned: `9(3)V99` = 12.5, `V99` = 0.5, `9(3)` = 7 | `012.50`, `.50`, `007` | VERIFIED |
+| T2 | DISPLAY signed: `S9(3)` = -5, 5, 0; `S9(3)V99` = -1.25; `SV99` = -0.5 | `-005`, `+005`, `+000`, `-001.25`, `-.50` | VERIFIED |
+| T3 | Overflow without SIZE ERROR | ADD 95+10 `PIC 99` → `05`; SUBTRACT 150 FROM 10 `S99` → `-40`; MULTIPLY 20 BY 50 → `00`; DIVIDE 2 INTO 500 GIVING `PIC 99` → `50`; COMPUTE 60 * 2 → `20` | VERIFIED |
+| T4 | Intermediate precision | `1 / 3 * 3` into `9V99` → `0.99`, ROUNDED `1.00`; `10 / 3 * 3` into `S9V9` → `+9.9`; `2 / 3` ROUNDED into `9V9` → `0.7` | VERIFIED |
+| T5 | Division by zero (DIVIDE INTO, INTO GIVING, BY GIVING, COMPUTE) | all receiving fields stay `42`; the next statement runs; exit status 0 | VERIFIED |
+| T6 | ACCEPT invalid text, empty line, EOF | `abc` → `000`; `4.5x` into `9(3)` → `004` (the line is cut to the field length first, see I/O); empty → `000`; EOF numeric → `000`; EOF alphanumeric → spaces | VERIFIED, **corrected**: `4.5x` is not zero in a 3-digit field |
+| T7 | DISPLAY literals | `12.50`, `-3`, `007`, `+4.0`, `0.5`, `ZERO` → `0`, `SPACES` → one space | VERIFIED |
+| T8 | ROUNDED and negatives, `PIC S9` | -2.5 ROUNDED → `-3`, truncated → `-2`; 2.5 ROUNDED → `+3`, truncated → `+2` | VERIFIED |
+| T9 | ACCEPT CRLF | `AB\r` kept in `X(10)` (`AB<CR>` + 7 spaces); `12.345` into `9(3)V99` → `012.34`; `1234\r` → `234.00`; `-5\r` into unsigned `9(3)` → `005` | VERIFIED, **corrected**: Linux keeps the CR (3.2.0 on Windows strips it) |
+| N1 | MOVE truncation | 12345 → `999`: `345`; 1.239 → `9V99`: `1.23`; -1.239 → `S9V99`: `-1.23`; -5 → `9`: `5`; -0.001 → `S9V99`: `+0.00` | VERIFIED |
+| N2 | MOVE alnum | `'ABCDEFG'` → `X(3)`: `ABC`; `'AB'` → `X(5)`: `AB   `; `X(5)` to `X(3)`: `HEL`; `X(3)` to `X(8)`: `HEL     ` | VERIFIED |
+| N3 | MOVE to alnum | `9(5)` = 42 → `X(8)`: `00042   `; → `X(3)`: `000`; literal `007` → `X(5)`: `007  `; `42` → `42   `; ZERO → `0000`; SPACES → spaces; ZERO → numeric `000` | VERIFIED |
+| N4 | ROUNDED half | 2.5 → `S9`: `+3`; -2.5: `-3`; 0.125 → `V99`: `.13`; -0.125 → `SV99`: `-.13`; 9.995 → `9V99`: `0.00` (rounded, then high-order digit dropped); `ADD 1.5 TO E ROUNDED F` (both `9`): E `2`, F `1` | VERIFIED |
+| N5 | Negative result into unsigned | ADD → `03`; SUBTRACT → `05`; MULTIPLY → `15`; DIVIDE → `02`; COMPUTE `2 - 9` → `07`; ROUNDED -2.5 → `3`; truncated → `2` (absolute value) | VERIFIED |
+| N6 | ADD roles | `ADD A B TO C1` (A 3, B 5, C1 10) → `18`; `ADD A B TO D1 D2` (20, 30) → `28`, `38`; `ADD A B GIVING E` → `08`; `ADD P TO P Q` (P 3, Q 5) → P `06`, Q `11` | VERIFIED, **corrected**: the design expected Q = 8 |
+| N6b | ADD sums addends first | `ADD A B TO C`, C = 5 unsigned, A = -10, B = 10 → `05` | VERIFIED |
+| N7 | SUBTRACT roles | `SUBTRACT A B FROM C` (3, 5, 20) → `+12`; `... FROM C2 GIVING D` → D `+12`, C2 stays `+20`; `SUBTRACT A FROM B GIVING E` → `+02` | VERIFIED |
+| N8 | MULTIPLY roles | `MULTIPLY A BY B` (3, 5) → B `15`, A `03`; `MULTIPLY A BY D GIVING C` (D 2.5) → C `007`; `MULTIPLY D BY E` → E `10.0` | VERIFIED |
+| N9 | DIVIDE roles | A 8, B 20: `A INTO B` → `02.5`; `A INTO B2 GIVING C` → C `02.5`, B2 `20.0`; `B2 BY A GIVING D` → `02.5`; `A BY B2 GIVING E` → `00.4`; `7 BY 8` GIVING `9V9` ROUNDED `0.9`, truncated `0.8` | VERIFIED |
+| N10 | DISPLAY several operands | `DISPLAY 'LIT' A N 12.5 ZERO SPACES '|'` → `LITAB   00712.50 |`; NO ADVANCING then DISPLAY joins the lines (`NANEXTAB   |`) | VERIFIED |
+| N11 | Alnum comparison | `'AB' = 'AB  '` true; `A = 'AB'` (`X(4)`) true; `'a' > 'B'` true; `'000' = ZERO` true; spaces `= SPACES` true; `'ABC' > 'AB  '` true; `'AB  ' = 'ABC'` false; spaces `= ZERO` false | VERIFIED |
+| N11b | ZERO vs SPACES | `ZERO = SPACES` false | VERIFIED |
+| N12 | PERFORM TIMES count | count item changed in the body: 3 passes; `S9` = -3: 0 passes; 0: 0 passes | VERIFIED |
+| N12b, N12c | TIMES with a decimal count | `PIC 9V9` item and literal `2.7` are cobc errors ("is not an integer") | VERIFIED: COMPILE ERROR |
+| N13 | VARYING | `PIC 9`, FROM 1 BY 4 UNTIL I = 3: `1`, `5`, `9`, then 13 stored as `3` ends the loop; FROM 2.7 into `PIC 9`: `2`, `3`, `4`; BY item changed in the body is read at each step | VERIFIED |
+| N14 | `PIC X(3) VALUE 'ABCDE'` | accepted with a warning; holds `ABC` | VERIFIED |
+| N15 | `PIC 99 VALUE 123` | accepted with a warning; holds `23` | VERIFIED |
+| N16 | `PIC 9V9 VALUE 1.25` | accepted with a warning; holds `1.2` | VERIFIED |
+| N17 | `PIC 9 VALUE -1` | error "data item not signed" | VERIFIED: COMPILE ERROR |
+| N18 | Powers | `2 ** 10` → `01024`; `1.5 ** 2` → `2.25`; `- 2 ** 2` into `S9` → `+4`; `2 ** 100` into `9(18)` → 0; `10 ** 40` into `9(5)` → `78464` (see N18d) | VERIFIED |
+| N18b | `0 ** 0` | `1` | VERIFIED |
+| N18c | Unary minus with `**`, X = 2 | `- X ** 2` → `+04`; `-X ** 2` → `+04`; `- (X ** 2)` → `-04`; `(- X) ** 2` → `+04` | VERIFIED |
+| N18d | Large powers of literals into `9(18)` | the result of an integer literal to an integer literal power is the signed 64-bit wrap-around value: `2**62` `611686018427387904`; `2**64` 0; `3**40` `289078614652622815` (wrapped value is negative; magnitude shown); `3**41` `420491770248316829`; `10**19` `446744073709551616`; `10**20` `766279631452241920`; `7**22` `909821048582988049`; `7**23` `922003266371364727`; decimal base `1.5 ** 40` and `1.5 ** 100` are exact | VERIFIED |
+| N18e | Powers through items | `B3 ** 40` → exact `+157665459056928801`; `B3 ** 41` exact; `T ** 19` exact; `T2 ** 64` exact `+446744073709551616`; `(1 + 1) ** 64` → 0 (folded, wraps); `2.0 ** 64` exact; `3 ** 40` into `S9(18)` → `-289078614652622815` | VERIFIED |
+| N19 | ACCEPT numeric text, `S9(5)V99` | `+5` → `+00005.00`; ` 42 ` → 42; `.5`; `5.` → 5; `007` → 7; `1,5` → 15; `--5` → 0; `1e3` → 0; 20 digits → `+34567.00` (line cut to 7 characters first); `-0` → `+00000.00` | VERIFIED |
+| N19b | ACCEPT numeric text, `S9(9)V99` | spaces, commas and CR are dropped; see I/O section for the grammar | VERIFIED |
+| N19c | ACCEPT cut to field length | `X(3)` ← `ABCDEF` → `ABC`; `9(3)` ← `123456` → `123`; `9(5)` ← `42\r` → `00042`; `S9(3)` ← `-12345` → `-012` | VERIFIED |
+| N20 | `IF 1 / Z > 0`, `= 0`, `NOT > 0` with Z = 0 | `GT TRUE`, `EQ FALSE`, `NOT-GT FALSE` | VERIFIED: inconsistent -> rejected |
+| N20b | `PERFORM UNTIL 1 / Z = 0 OR C >= 3` | stops only through `C >= 3` (`C [03]`) | VERIFIED: inconsistent -> rejected |
+| N20c | more cases with Z = 0 | `COMPUTE Y = 5 / Z + 1` leaves Y at 42; `-1 / Z < 0` TRUE; `0 / Z = 0` TRUE; `5 / Z = 5` FALSE; `5 / Z > 100000` TRUE; `1 / Z IS POSITIVE` TRUE; `IS ZERO` FALSE; `1 / Z < 0` FALSE | VERIFIED: inconsistent -> rejected |
+| N20d | arithmetic on a zero-divisor quotient | `1 / Z > -5` TRUE; `3 / Z > 1 / Z` TRUE; `1 / Z - 1 / Z = 0` FALSE; `1 / Z * 0 = 0` TRUE; `1 / Z * -1 < 0` FALSE; `X = 1 / Z` FALSE; `X < 1 / Z` TRUE | VERIFIED: inconsistent -> rejected |
+| N21 | Sign conditions | A = 0: ZERO, NOT POSITIVE, NOT NEGATIVE; B = -1: NEGATIVE, NOT POSITIVE, NOT ZERO; C = 1: POSITIVE, NOT NEGATIVE, NOT ZERO; `C - 1 IS ZERO`, `A - 1 IS NEGATIVE`, `A = ZERO` true | VERIFIED |
+| N22 | Control flow | fall-through in source order; PERFORM returns; GOBACK in a PERFORMed paragraph ends the program | VERIFIED |
+| N23 | IF without statements | `IF c END-IF`, `IF c stmt ELSE END-IF`, `IF c ELSE END-IF` and `IF c.` are compile errors; `IF c ELSE stmt END-IF` compiles (warning with -Wdialect). The parser rejects the erroneous forms | VERIFIED (3.2.0, both builds) |
+| N24 | cobc crash | `IF NOT ZERO >= S ** 0` makes cobc segfault (`unknown (signal)`, `Please report this!`); `IF ZERO >= S ** 0` and `COMPUTE R = S ** 0` compile. The verifier reports INCONCLUSIVE | VERIFIED (3.2.0, both builds) |
+| N25 | NOT before a negated condition | `NOT A NOT = B`, `NOT A NOT > B`, `NOT A IS NOT NEGATIVE` are compile errors (invalid expression); `NOT (A NOT = B)`, `NOT A <= B` and `NOT NOT A = B` compile. The parser rejects the first group | VERIFIED (3.2.0, both builds) |
+| N26 | Zero-length literal | `DISPLAY 'A' '' 'B'` shows `A B`; `DISPLAY '[' '' ']'` shows `[ ]`; `MOVE '' TO X` fills with spaces; `X = ''` compares with spaces. cobc warns and assumes one space | VERIFIED (3.2.0, Docker) |
+| S1 | size error, `ADD 10 TO A B`, A `99` = 95, B `999` = 95 | `ADD SE`, A `95`, B `105`; same with the receivers swapped. `9.96` ROUNDED into `9V9`: size error, unchanged; `9.99` truncated: `9.9`, no size error; 5 - 9 into unsigned: `04`, no size error; zero divisor: size error | VERIFIED |
+| S2 | only `NOT ON SIZE ERROR` | overflow and zero divisor: receiver unchanged, no branch runs; `ADD 90 TO F END-ADD` (43) without a phrase: `33` | VERIFIED |
+| S3 | REMAINDER | 17 / 5: `+03`, `+02`; -17 / 5: `-03`, `-02`; 17 / -5: `-03`, `+02`; 17 / 7 into `9V9`: `2.4`, `+0.200`; 8 / 3 ROUNDED into `9`: `3`, `+02`; 1000 / 3 into `S99`: `+33`, `+01`, with ON SIZE ERROR: unchanged, `+01`; remainder 29 into `S9`: size error, unchanged, quotient stored; receiver Q also the divisor: `+03`, `+02` | VERIFIED, **corrected**: the spec expected the quotient cut to its full PIC |
+| S4 | 88-level lists, ranges, `SET` | see the probe; `SET` of a range stores its low end | VERIFIED |
+| S4b | `VALUE 20 THRU 10` | compiles; never true | VERIFIED, **corrected**: the spec expected an error |
+| S4c | `VALUE 'AB'` under `PIC 99` | "literal type does not match numeric data type" | VERIFIED: COMPILE ERROR |
+| S4d | values that do not fit the item | never true; `SET` stores `ABC` in `XX` as `AB`, 15 in `9` as `5` | VERIFIED |
+| S5 | EVALUATE forms | see the probe | VERIFIED |
+| S5b | `WHEN > 10` | accepted | VERIFIED |
+| S5c, S5d | wrong number of objects; `WHEN OTHER` not last | "wrong number of WHEN parameters"; syntax error | VERIFIED: COMPILE ERROR |
+| S5e | last WHEN without statements | accepted with a warning; does nothing | VERIFIED |
+| S6 | 19 abbreviated conditions for A = 0 to 4 | see the probe | VERIFIED |
+| S7 | INITIALIZE, REPLACING | see the probe; FILLER is not shown there | VERIFIED |
+| S8 | continuation of literals, words and numbers | literal padded to column 72; `12` / `34` gives `1234` | VERIFIED |
+| S8b | quote in column 72, then two quotes | one quote character | VERIFIED |
+| S8c | literal continued without a quote | "invalid line continuation" | VERIFIED: COMPILE ERROR |
+| S8d | free format, switching, `*>`, tab, long line | all lines displayed; column 73 ignored in the fixed part | VERIFIED |
+| S9 | HIGH-VALUES, LOW-VALUES, QUOTES, ALL | bytes FF, 00, `"`; `ALL 'AB'` in `X(3)`: `ABA`; DISPLAY of a constant shows it once | VERIFIED |
+| S9b | `MOVE HIGH-VALUES` to `9(4)` | accepted by cobc, content not numeric | VERIFIED: rejected by Séance |
+| S10 | NEXT SENTENCE and CONTINUE | NEXT SENTENCE also leaves an inline PERFORM (`LOOP 1`, then `S6 2`) | VERIFIED |
+| S11 | levels 02 and 03, FILLER, unnamed item, EXIT paragraph, END PROGRAM | `[A][D]` | VERIFIED |

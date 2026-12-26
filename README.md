@@ -122,7 +122,8 @@ Not supported (each gives a clear error naming the construct and its line): file
 `GO TO`, `CALL`, `STRING`/`UNSTRING`/`INSPECT`, 88-levels, `OCCURS`, `REDEFINES`, edited PICs,
 `COMP`/`COMP-3`, `COPY`, SECTIONs, `ON SIZE ERROR`, `PERFORM ... THRU`, and a division inside a
 condition unless the divisor is a non-zero literal. The full rules, with every behaviour checked against
-GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-semantics.md).
+GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-semantics.md) and the `semantics-*.md` files
+next to it.
 
 ## Testing
 
@@ -138,7 +139,7 @@ GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-sema
   the field length, in half of its lines, and input `k` gives it literal `k` first, so every literal is
   tried once the run count reaches the number of literals. Without this a menu loop like the fixture
   `seance-core/src/test/resources/fixtures/simple-interest-menu.cbl` ran out of input and timed out.
-  The rules are in `.kiro/steering/cobol-semantics.md` ("Input generation notes").
+  The rules are in `.kiro/steering/semantics-io-inputs.md` ("Input generation notes").
 
 ## Configuration
 

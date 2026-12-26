@@ -44,6 +44,8 @@ Running log of how Kiro was used to build Séance, for the Kiroween submission w
 - web-app spec, task 1.1: `tech.md` Commands gained the `mvn -pl seance-web -am …` note; `structure.md` test helpers gained the Core_Test_Jar.
 - web-app spec, tasks 1.4, 2.1 and 10.1: `structure.md` HTTP API section now has the full translate, verify, explain and health shapes (supersets of the old ones), the Error_Body rule, and the `api/`, `service/`, `config/`, `guard/` packages.
 - web-app spec, task 9.1: `tech.md` says "Explanation unavailable" (was "Explanations unavailable"), that stored sample explanations and the cache are checked before the NoOp service, and that only `:free` models are allowed; `structure.md` lists `ExplanationRequest` and `ExplanationResult`.
+- coverage-and-syntax spec, task 1: 22 probes changed three expectations before any code existed: `REMAINDER` uses the quotient without cutting its integer digits, a reversed 88-level range compiles and never matches, and an empty last `WHEN` compiles. `cobol-semantics.md` (24 KB, loaded on every request) is now a short core plus four file-matched topic files. The split also repaired a NUL byte that stood where `'0'` was meant in the rule for comparing ZERO with alphanumeric items.
+
 ## Hooks
 
 ## Property-based testing: bugs caught

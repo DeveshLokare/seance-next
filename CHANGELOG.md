@@ -6,6 +6,10 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (coverage-and-syntax, ground truth)
+- `docs/ROADMAP.md` and six specs for batch COBOL-85. `verification/`: probes S1 to S11 for the syntax of milestone 1, recorded with GnuCOBOL 3.2.0 in Docker. No change to translation or verification yet.
+- `.kiro/steering/cobol-semantics.md` is split: a short core that is always loaded, and four `semantics-*.md` files that load by topic.
+- Tests: the golden files keep LF line endings on every checkout (`.gitattributes`), and `SampleCatalogTest` no longer depends on them, so the suites also pass from a Windows checkout with `core.autocrlf=true`.
 ### Changed (input generation)
 - Verify: an alphanumeric ACCEPT target that a condition compares with literals (IF, PERFORM UNTIL, PERFORM VARYING ... UNTIL, any operand order, inside AND / OR / NOT) now gets one of those literals, cut to the field length, in half of its generated lines, and input `k` starts with literal `k`, so every literal is tried once the run count reaches the number of literals (at most 16 per item). A menu loop such as `PERFORM ... UNTIL WS-AGAIN = 'N' OR WS-AGAIN = 'n'` no longer runs out of input and ends INCONCLUSIVE. Targets without literals get exactly the same inputs as before for the same seed; the inputs of the six bundled samples are unchanged. Translation, comparison and verdicts are unchanged.
 - `seance-core`: `InputSchema.literals()` and `literalsFor(name)`; the two existing `InputSchema` constructors still work.

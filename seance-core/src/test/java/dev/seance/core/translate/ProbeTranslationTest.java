@@ -31,6 +31,16 @@ class ProbeTranslationTest {
     static final Set<String> DIVISION_IN_CONDITION = Set.of(
             "N20-divide-in-condition", "N20b-divide-in-until", "N20c-divide-zero-more", "N20d-divide-zero-arith");
 
+    /**
+     * Probes of syntax that the coverage-and-syntax spec adds. Each must be rejected until its task is done;
+     * remove the name then. S9b stays: cobc accepts it but leaves non-numeric data in a numeric item.
+     */
+    static final Set<String> NOT_SUPPORTED_YET = Set.of(
+            "S1-size-error", "S2-not-size-error", "S3-remainder", "S4-condition-names", "S4b-reversed-range",
+            "S4d-value-too-long", "S5-evaluate", "S5b-partial-condition", "S5e-empty-when", "S6-abbreviated",
+            "S7-initialize", "S8-continuation", "S8b-continued-quote", "S8d-free-format", "S9-figurative",
+            "S9b-high-to-numeric", "S10-next-sentence", "S11-structure");
+
     static List<Path> probes() {
         return ProbeFiles.cblFiles();
     }
@@ -50,6 +60,12 @@ class ProbeTranslationTest {
             Throwable t = catchThrowable(() -> Seance.translate(cobol));
             assertThat(t).as("%s divides inside a condition", name).isInstanceOf(UnsupportedFeatureException.class)
                     .hasMessageContaining("inside a condition is not supported");
+            return;
+        }
+        if (NOT_SUPPORTED_YET.contains(name)) {
+            Throwable t = catchThrowable(() -> Seance.translate(cobol));
+            assertThat(t).as("%s translates now: remove it from NOT_SUPPORTED_YET", name)
+                    .isInstanceOf(SeanceException.class);
             return;
         }
         String actual = RunHarness.run(Seance.translate(cobol), ProbeFiles.input(probe));

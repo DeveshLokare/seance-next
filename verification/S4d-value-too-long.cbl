@@ -1,0 +1,19 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S4D-VALUE-TOO-LONG.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 G PIC 9 VALUE 5.
+          88 G-BIG VALUE 15.
+          88 G-NEG VALUE -5.
+       01 X PIC XX VALUE 'AB'.
+          88 X-LONG VALUE 'ABC'.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           IF G-BIG DISPLAY 'BIG' ELSE DISPLAY 'NOT BIG' END-IF
+           IF G-NEG DISPLAY 'NEG' ELSE DISPLAY 'NOT NEG' END-IF
+           IF X-LONG DISPLAY 'LONG' ELSE DISPLAY 'NOT LONG' END-IF
+           SET X-LONG TO TRUE
+           DISPLAY '[' X ']'
+           SET G-BIG TO TRUE
+           DISPLAY '[' G ']'
+           STOP RUN.

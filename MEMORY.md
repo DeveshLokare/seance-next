@@ -27,7 +27,11 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   - Web tests that start the app with `@SpringBootTest` set `seance.rate-limit-per-minute=10000`.
   - Multi-line commands do not run reliably through the agent's PowerShell tool; put longer scripts in
     a `.ps1` file and run that.
-- The "Verified against GnuCOBOL" table in `.kiro/steering/cobol-semantics.md` is filled in (GnuCOBOL
+- Next version: batch COBOL-85 in six milestones (`docs/ROADMAP.md`). Spec `coverage-and-syntax` (milestone 1):
+  task 1 done (probes S1 to S11, steering split into `semantics-*.md`); next is task 2, the coverage report.
+  `ProbeTranslationTest.NOT_SUPPORTED_YET` lists the probes whose syntax is not implemented yet; remove a name
+  when its task is done.
+- The "Verified against GnuCOBOL" table in `.kiro/steering/semantics-verified.md` is filled in (GnuCOBOL
   3.2.0, 2026-12-03). Findings that the translator and runtime specs must follow:
   - DISPLAY of a numeric item **shows the decimal point** (`PIC 9(3)V99` = 12.5 → `012.50`); signed
     items always get `+` or `-`, zero included (`+000`). The old expectation `01250` was wrong.

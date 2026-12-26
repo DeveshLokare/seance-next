@@ -1,0 +1,13 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S5E-EMPTY-WHEN.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 G PIC 99 VALUE 11.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           EVALUATE G
+               WHEN 10 DISPLAY 'TEN'
+               WHEN 11
+           END-EVALUATE
+           DISPLAY 'END'
+           STOP RUN.

@@ -1,0 +1,17 @@
+G15 MID
+G15 NOT LOW
+G10 LOW
+G21 NONE
+G40 MID
+[11]
+[00]
+X SET
+CZZZ RANGE
+DA NONE
+[AB  ]
+[B   ]
+[    ]
+X BLANK
+V NEG
+[+0.5][1][01]
+[-9.9]

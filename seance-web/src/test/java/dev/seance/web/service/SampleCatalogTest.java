@@ -42,7 +42,7 @@ class SampleCatalogTest {
             assertThat(s.title()).isEqualTo("One");
             assertThat(s.description()).isEqualTo("The first.");
         });
-        assertThat(catalog.explanationFor(Hashes.normalizedSha256(SOURCE.replace("\n", "\r\n"))))
+        assertThat(catalog.explanationFor(Hashes.normalizedSha256(SOURCE.replace("\r\n", "\n").replace("\n", "\r\n"))))
                 .hasValueSatisfying(e -> assertThat(e.summary()).isEqualTo("Good."));
     }
 

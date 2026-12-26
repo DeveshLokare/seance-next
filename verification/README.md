@@ -1,11 +1,10 @@
 # GnuCOBOL probes
 
 Small COBOL programs that show what GnuCOBOL really does. Their recorded output is the ground truth
-for `seance-runtime` and the translator (`.kiro/steering/cobol-semantics.md`, "Verified against
-GnuCOBOL").
+for `seance-runtime` and the translator (`.kiro/steering/semantics-verified.md`).
 
 - **GnuCOBOL version:** 3.2.0 (Docker dev image `seance-cobc-dev`, built from `Dockerfile.dev`:
-  `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04.
+  `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04; probes S1 to S11 on 2026-12-26.
 - Each probe prints every value between `[` `]` so trailing spaces are visible.
 - `<probe>.in` is the stdin file (absent means empty stdin). `<probe>.expected` is the exact stdout
   from the Docker image, or the single line `COMPILE ERROR` when `cobc` rejected the program.
@@ -88,3 +87,13 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `N21-sign-conditions` | POSITIVE / NEGATIVE / ZERO and NOT forms | N21 |
 | `N26-empty-literal` | Zero-length literal in DISPLAY, MOVE and a comparison | N26 |
 | `N22-control-flow` | fall-through, PERFORM return, GOBACK | N22 |
+| `S1-size-error`, `S2-not-size-error` | ON SIZE ERROR and NOT ON SIZE ERROR for every verb | S1, S2 |
+| `S3-remainder` | DIVIDE ... REMAINDER, signs, decimals, size errors | S3 |
+| `S4-condition-names` ... `S4d-value-too-long` | 88-levels, SET TO TRUE, reversed range, wrong kind, values that do not fit | S4–S4d |
+| `S5-evaluate` ... `S5e-empty-when` | EVALUATE forms, partial condition, malformed WHEN | S5–S5e |
+| `S6-abbreviated` | abbreviated conditions with NOT in each position | S6 |
+| `S7-initialize` | INITIALIZE and REPLACING | S7 |
+| `S8-continuation` ... `S8d-free-format` | continuation lines, inline comments, free format | S8–S8d |
+| `S9-figurative`, `S9b-high-to-numeric` | HIGH-VALUES, LOW-VALUES, QUOTES, ALL | S9, S9b |
+| `S10-next-sentence` | NEXT SENTENCE and CONTINUE | S10 |
+| `S11-structure` | levels, FILLER, EXIT paragraph, END PROGRAM | S11 |
