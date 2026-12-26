@@ -1,0 +1,64 @@
+# Implementation Plan: byte-storage
+
+## Overview
+
+Two preparations with no visible change (the Checked_Build and identity-based names), then the runtime, the planner, and the constructs on top. The task rules are those of `coverage-and-syntax/tasks.md`.
+
+## Tasks
+
+- [ ] 1. Ground truth
+  - [ ] 1.1 Run every existing probe and sample with and without `-debug` in the Dev_Image
+    - **Stop and ask the user** if any output differs
+    - _Requirements: 1.3_
+  - [ ] 1.2 Write and record probes B1 to B11; correct this spec where they disagree
+    - _Requirements: 1.1_
+  - [ ] 1.3 Compile the reference with `-debug`; check the per-run timings against the performance test
+    - _Requirements: 1.2_
+
+- [ ] 2. Names by identity
+  - [ ] 2.1 Resolve references to `DataItem` identity in the Validator, emitter and schema, with no new syntax and unchanged golden files
+    - _Requirements: 7.2_
+  - [ ] 2.2 Qualified references, duplicate names, Java names and API name map
+    - _Requirements: 7.2–7.4_
+
+- [ ] 3. Runtime
+  - [ ] 3.1 `NumericItem` and `TextItem`; the two v1 classes implement them
+    - _Requirements: 2.3_
+  - [ ] 3.2 `CobolRecord`, `ZonedField`, `TextField`, with Property 2
+    - _Requirements: 3.1_
+  - [ ] 3.3 `PackedField` and `BinaryField`, with Property 2
+    - _Requirements: 3.2–3.4_
+  - [ ] 3.4 `DataAbort`, and the exit status through `main` and `BatchHarness`
+    - _Requirements: 1.4_
+  - [ ] 3.5 `EditMask` and `EditedField`, with Property 4
+    - _Requirements: 6.1, 6.2, 6.4_
+
+- [ ] 4. Front end
+  - [ ] 4.1 `USAGE`, `SIGN`, `SYNC` and `JUSTIFIED` clauses, on items and groups
+    - _Requirements: 3.2–3.6_
+  - [ ] 4.2 `REDEFINES`
+    - _Requirements: 5.1, 5.3_
+  - [ ] 4.3 Edited PICs
+    - _Requirements: 6.1, 6.5_
+  - [ ] 4.4 Groups as operands, the MOVE matrix, mixed comparisons and class conditions
+    - _Requirements: 4.1, 4.4, 7.1, 7.5, 7.6_
+
+- [ ] 5. Storage and emission
+  - [ ] 5.1 `StoragePlanner` and offsets, with Property 3
+    - _Requirements: 2.1, 2.2, 3.3, 3.5_
+  - [ ] 5.2 Emit Byte_Records and their initial bytes
+    - _Requirements: 3.7, 5.2_
+  - [ ] 5.3 Emit group operations, moves, edited receivers and class conditions
+    - _Requirements: 4.2, 4.3, 6.3, 7.1, 7.5_
+  - [ ] 5.4 Test switch that forces bytes everywhere; Properties 1 and 5
+    - _Requirements: 2.4, 5.2_
+
+- [ ] 6. Verification
+  - [ ] 6.1 Input rules for the new ACCEPT targets
+    - _Requirements: 8.1_
+  - [ ] 6.2 Data_Abort count and note in the report, API and UI; the verdict rule for all-aborted
+    - _Requirements: 1.5, 1.6_
+  - [ ] 6.3 Program generator, mutants and Property 6
+    - _Requirements: 8.2, 8.3_
+
+- [ ] 7. Sample `invoice-line` (packed amounts, edited output, a redefined date) and the definition of done from `docs/ROADMAP.md`

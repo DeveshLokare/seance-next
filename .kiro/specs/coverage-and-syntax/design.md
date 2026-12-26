@@ -1,0 +1,129 @@
+# Design Document
+
+## Overview
+
+The new syntax fits the v1 architecture: each construct becomes a new AST record (or is expanded to existing ones while parsing), and the emitter maps it to plain Java. The coverage report reuses the real parser in a recovering mode, so it can never disagree with what `translate` accepts.
+
+## Probe table
+
+| Probe | Checks |
+|---|---|
+| S1 | size error per verb; several receivers; ROUNDED; signed and unsigned; negative into unsigned with a Size_Error_Phrase |
+| S2 | only `NOT ON SIZE ERROR` present, on overflow and on zero divisor |
+| S3 | `REMAINDER` with truncated, rounded and decimal quotients; negative operands; size error of the quotient only and of the remainder only |
+| S4 | 88-level lookup: lists, ranges, alphanumeric padding, figurative values; reversed range; `SET` with several names |
+| S5 | `EVALUATE`: `ALSO`, `ANY`, `NOT`, `THRU`, `TRUE`/`FALSE`, stacked `WHEN`, partial conditions; a branch that changes the subject |
+| S6 | abbreviated conditions, with `NOT` in each position |
+| S7 | `INITIALIZE` elementary, group, `REPLACING`, items with VALUE |
+| S8 | continuation of literals (short previous line, doubled quote at the break) and words; `*>`; format directives switched mid-file; tabs and long lines in free format |
+| S9 | `HIGH-VALUES`, `LOW-VALUES`, `QUOTES`, `ALL 'AB'` in MOVE, DISPLAY and comparisons |
+| S10 | `NEXT SENTENCE` versus `CONTINUE` inside nested IFs and an inline PERFORM |
+| S11 | levels 02 to 49, `FILLER`, unnamed items, an `EXIT` paragraph, `END PROGRAM` |
+
+Recorded on 2026-12-26 in the Dev_Image. The results are in `semantics-verified.md` and the rules in `semantics-syntax.md`. They corrected three expectations: the quotient used for `REMAINDER`, reversed 88-level ranges (accepted) and an empty last `WHEN` (accepted).
+
+## Steering split
+
+`cobol-semantics.md` stays `inclusion: always` but shrinks to: source of truth, supported subset, and links. The rest moves unchanged into files with `inclusion: fileMatch`:
+
+| File | Matches |
+|---|---|
+| `semantics-data.md` (with control flow and code style) | `**/seance-runtime/**`, `**/translate/**`, `**/semantic/**` |
+| `semantics-syntax.md` | `**/source/**`, `**/lexer/**`, `**/parser/**`, `**/ast/**`, `**/print/**`, `**/semantic/**` |
+| `semantics-io-inputs.md` | `**/verify/**`, `**/CobolIO*` |
+| `semantics-verified.md` (the table) | `verification/**`, `**/seance-runtime/**`, `**/probe/**` |
+
+Later milestones add their own topic file. References to `cobol-semantics.md` in code comments, README and specs keep working because the file still exists.
+
+## Coverage report
+
+```java
+public record Finding(String construct, String message, int line, int column) { }
+public record CoverageReport(List<Finding> findings, Map<String, Integer> counts,
+        int statements, int supported, Optional<Finding> parseError) {
+    public boolean complete() { return parseError.isEmpty(); }
+}
+```
+
+- `UnsupportedFeatureException` gains `construct()`, a short stable name (`EVALUATE`, `OCCURS`, `COMP-3`). Existing constructors derive it from the call sites; the messages do not change.
+- The parser classes take a `Diagnostics` object. `FailFast` throws at once and is what `translate` uses. `Collecting` records the Finding, moves the `TokenCursor` to the Recovery_Point, and returns an `Unparsed` placeholder node.
+- `Unparsed` exists only in collecting mode. The emitter never sees it: `translate` cannot create one.
+- A skipped statement that opens a block (`READ ... AT END`, for example) is skipped to its scope terminator when it has one, so its inner statements are still scanned and `END-READ` causes no false error.
+- Names declared in skipped data entries go into a set of "unknown because skipped" names. In collecting mode the Validator does not report uses of them.
+- The Validator also runs with `Diagnostics`, so its unsupported cases (division in a condition, for example) are listed too. Findings of all stages are merged by position.
+- `CoverageMain` in `seance-core` backs the two scripts. It reads files as ISO-8859-1 and never runs `cobc`.
+
+## Source format
+
+`SourceNormalizer` keeps returning lines, with two changes:
+
+- `NormalizedLine` gains a column offset (7 for fixed, 0 for free) and a `continuation` flag.
+- The `Lexer` handles continuation, because only it knows whether it is inside a literal. It keeps an open-literal state across lines and records the position of each part.
+
+`>>SOURCE` lines are consumed by the normalizer. No format is guessed: free-format text without a directive fails with a message that names the directive, and `cobc` receives the user's text unchanged, so both sides read the same format.
+
+## AST
+
+| Construct | AST |
+|---|---|
+| 88-level | `ConditionName(name, List<ValueRange>)` in `DataItem.conditionNames()` |
+| condition-name use | `ConditionNameTest(Identifier)`, a `Condition` |
+| `SET ... TO TRUE` | `SetTrue(List<Identifier>)` |
+| `EVALUATE` | `Evaluate(subjects, List<WhenBranch>, Optional<List<Statement>> other)` |
+| Size_Error_Phrase | `Optional<SizeErrorPhrase>` on the ten arithmetic records |
+| `REMAINDER` | `Optional<Identifier> remainder` on the two `DIVIDE ... GIVING` records |
+| `INITIALIZE` | `Initialize(targets, replacing)` |
+| `NEXT SENTENCE` | `NextSentence()` |
+| abbreviated condition | expanded to `And`/`Or`/`Relational`; no node |
+
+`DataItem.name` becomes empty for `FILLER`; the symbol table skips such items.
+
+## Emission
+
+```java
+// 88 MID-GRADE VALUES 11 THRU 20 30
+private boolean isMidGrade() {
+    return CobolMath.between(wsGrade, "11", "20") || CobolMath.equal(wsGrade, "30");
+}
+```
+
+- **EVALUATE** becomes `if / else if / else`. A subject that is an arithmetic expression is computed once into a local. A Java `switch` is not used: ranges, `ALSO` and padding rules do not fit it.
+- **Size errors** use a new runtime method and a flag:
+
+```java
+boolean sizeError = !wsA.tryStore(wsA.value().add(CobolMath.decimal("10")));
+sizeError |= !wsB.tryStore(wsB.value().add(CobolMath.decimal("10")));
+if (sizeError) { ... } else { ... }
+```
+
+  `tryStore` and `tryStoreRounded` return false and leave the field unchanged when the rounded value needs more than `i` integer digits. A zero divisor still raises `SizeError`; the statement catches it and sets the flag. Statements without the phrase keep using `store`.
+- **NEXT SENTENCE** needs sentence boundaries, which the AST does not keep. The parser records the sentence end, and the emitter wraps the sentence in a labelled block and emits `break sentence;`.
+- **Figurative constants** other than zero and spaces are filled to the length of the other operand.
+
+## Input generation
+
+`SchemaBuilder` collects constants from three more places: Condition_Name values, `WHEN` values and range ends. For ranges it also adds the values just outside. The caps of 16 per program (numeric) and per item (alphanumeric) rise to 64, because one `EVALUATE` can use up 16.
+
+**Consequence:** inputs for a given seed change for programs with more than 16 constants. The six v1 samples have fewer, so their inputs stay the same.
+
+## Correctness properties
+
+1. **Coverage agrees with translate.** For any source, `coverage` has no Findings and is complete if and only if the Front_End and Validator accept it; otherwise its first entry equals the thrown error. *Requirements 2.1, 2.2, 2.4*
+2. **Coverage finds every insertion.** Inserting k unsupported statements at random statement positions of a generated program yields exactly k Findings at those lines. *2.3, 2.5, 2.7*
+3. **Formats are equivalent.** A program printed in fixed format, with random continuation breaks, and in free format parses to equal ASTs. *4.1 to 4.5*
+4. **Abbreviations expand correctly.** An abbreviated condition and its written-out form evaluate alike in `cobc` and in Java. *8.1, 8.2*
+5. **Size errors match an oracle.** For random operands and PICs, `tryStore` refuses exactly the values whose rounded integer part exceeds the PIC. *7.2, 7.4*
+6. **Differential.** Random programs with the new constructs match `cobc`. *10.2*
+
+## Error handling
+
+| Case | Result |
+|---|---|
+| unsupported construct | as before, plus `coverage` in the 422 body |
+| malformed new syntax | ParseException at the offending token |
+| internal error during a scan | incomplete report; `translate`'s own error is still returned |
+
+## Risks
+
+- **Recovery can cascade.** Property 2 guards against it. When recovery cannot be made reliable for a construct, stopping there with an incomplete report is better than false Findings.
+- **The diagnostics change touches every parser class.** It is done first, with no new syntax, while the existing 1,000+ tests still describe the behaviour exactly.

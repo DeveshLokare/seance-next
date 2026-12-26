@@ -1,0 +1,153 @@
+# Requirements Document
+
+## Introduction
+
+Milestone 1 of `docs/ROADMAP.md`. It does two things:
+
+1. **Coverage report.** Today Séance stops at the first unsupported construct. It will list all of them, so a user knows how far a program is from translating and the project can measure itself on real code.
+2. **Everyday syntax.** Constructs that most programs use and that need neither a new memory model nor new control flow: `EVALUATE`, 88-levels, `ON SIZE ERROR`, `REMAINDER`, abbreviated conditions, `INITIALIZE`, scope terminators, continuation lines and free format.
+
+The rules in `docs/ROADMAP.md` ("Rules for every milestone") and all steering documents are binding.
+
+Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `REDEFINES`, other usages, edited PICs, `PERFORM THRU`, `GO TO`, `COPY`, files, `CALL`.
+
+## Glossary
+
+- **Verified_Table**, **Probe**, **Dev_Image**, **Front_End**, **Validator**, **Java_Emitter**, **Runtime**, **Input_Generator**: as in the existing specs.
+- **Finding**: One unsupported construct in a program: its construct name, message, line and column.
+- **Coverage_Report**: All Findings of a program, a count per construct name, the number of statements seen and the number supported, and whether the scan reached the end of the source.
+- **Recovery_Point**: The place where parsing resumes after a Finding.
+- **Condition_Name**: A level-88 entry.
+- **Conditional_Variable**: The item that a Condition_Name belongs to.
+- **Size_Error_Phrase**: `[ON] SIZE ERROR statements` and/or `NOT [ON] SIZE ERROR statements`.
+
+## Requirements
+
+### Requirement 1: Probes and steering
+
+**User Story:** As a developer, I want the new rules confirmed by GnuCOBOL and loaded only when relevant, so that the code follows facts and Kiro's context stays small.
+
+#### Acceptance Criteria
+
+1. THE `verification/` folder SHALL contain Probes for every behaviour in the design's probe table, recorded in the Dev_Image before dependent code is written.
+2. THE Verified_Table SHALL gain one row per new Probe; IF a result contradicts this spec, THEN THE developer SHALL correct the spec before writing the code.
+3. THE developer SHALL split `cobol-semantics.md` into a short always-included core and topic files that Kiro includes by file match, without losing or changing any rule.
+4. WHEN a Probe uses a construct that a later milestone adds, THE `ProbeTranslationTest` SHALL expect a SeanceException until then.
+
+### Requirement 2: Coverage report
+
+**User Story:** As a developer with a large COBOL program, I want to see everything Séance cannot translate in one go, so that I can judge the program without fixing errors one at a time.
+
+#### Acceptance Criteria
+
+1. THE core SHALL provide `Seance.coverage(String)`, which returns a Coverage_Report and never throws a SeanceException.
+2. WHEN a program is fully supported, THE Coverage_Report SHALL have no Findings and SHALL be marked complete.
+3. WHEN a program has several unsupported constructs, THE Coverage_Report SHALL contain one Finding per occurrence, in source order, at most 500; the count per construct name SHALL include those over 500.
+4. THE first Finding SHALL have the same message, line and column as the UnsupportedFeatureException that `Seance.translate` throws for the same source.
+5. AFTER a Finding in the DATA DIVISION, THE scan SHALL resume after the period that ends the entry; AFTER a Finding in a statement, at the next verb, scope terminator, ELSE or period of the enclosing block.
+6. IF a ParseException occurs, THEN THE Coverage_Report SHALL be marked incomplete, with the error's message and position, and SHALL keep the Findings before it.
+7. THE scan SHALL NOT report a construct as unsupported only because an earlier unsupported entry was skipped; an unknown name declared in a skipped entry SHALL NOT be a Finding.
+8. THE Coverage_Report SHALL be a pure function of the source, and `Seance.translate` and `Seance.verify` SHALL behave exactly as before.
+9. THE repository SHALL provide `scripts/coverage.sh` and `scripts/coverage.ps1`, which take a folder and print, for every COBOL file in it, whether it translates, and a total per construct name sorted by the number of files it blocks.
+
+### Requirement 3: Coverage in the API and the UI
+
+**User Story:** As a user of the web app, I want the full list of unsupported constructs next to my code, so that I can click through them.
+
+#### Acceptance Criteria
+
+1. WHEN `/api/translate` answers 422 for an UnsupportedFeatureException, THE body SHALL keep `error`, `line` and `column` and SHALL add `coverage{ complete, statements, supported, counts{}, findings[{ construct, message, line, column }] }`.
+2. THE `coverage` field SHALL be absent from every other error body.
+3. WHEN `coverage` is present, THE UI SHALL show the counts per construct and the list of Findings; clicking a Finding SHALL select its line in the COBOL editor.
+4. THE UI SHALL write all Finding text with `textContent`.
+
+### Requirement 4: Source format
+
+**User Story:** As a developer, I want continuation lines and free-format source accepted, so that I do not have to reformat real programs.
+
+#### Acceptance Criteria
+
+1. WHEN column 7 holds `-` and the previous code line ends inside an alphanumeric literal, THE Front_End SHALL continue the literal from the character after the opening quote of the continuation line, with the previous line padded with spaces to column 72.
+2. WHEN column 7 holds `-` and the previous line does not end inside a literal, THE Front_End SHALL join the first non-space character of the line directly to the last non-space character of the previous line.
+3. IF a continuation line has no line to continue, or continues a literal without an opening quote, THEN THE Front_End SHALL throw a ParseException at that line.
+4. WHEN the source contains `>>SOURCE [FORMAT] [IS] FREE` or `FIXED`, THE Front_End SHALL read the following lines in that format.
+5. WHEN `*>` occurs outside a literal in either format, THE Front_End SHALL ignore the rest of the line.
+6. IF fixed-format source has an invalid character in column 7, THEN THE error message SHALL mention the free-format directive.
+7. THE Front_End SHALL keep the original line and column of every token, including the parts of a continued literal or word.
+
+### Requirement 5: 88-level condition names
+
+**User Story:** As a developer, I want condition names translated into named Java checks, so that the Java keeps the intent of the COBOL.
+
+#### Acceptance Criteria
+
+1. THE Front_End SHALL accept level-88 entries with `VALUE`/`VALUES [IS|ARE]` followed by one or more literals, figurative constants or `THRU`/`THROUGH` ranges under any elementary item.
+2. IF a Condition_Name has no Conditional_Variable or a literal of the wrong kind, THEN THE Validator SHALL reject it at the entry. A reversed range and a value that does not fit the item SHALL be accepted and never match, with a warning (S4b, S4d).
+3. WHEN a Condition_Name is used as a condition, THE Java_Emitter SHALL call a method named after it that compares the Conditional_Variable with each value or range.
+4. WHEN `SET cond ... TO TRUE` runs, THE Generated_Program SHALL store the first value (the low end of a range) in each Conditional_Variable, in order.
+5. IF `SET cond TO FALSE` is used, THEN THE Front_End SHALL report it as unsupported.
+6. THE Input_Generator SHALL treat the values and range ends of a Condition_Name like literals compared with its Conditional_Variable.
+
+### Requirement 6: EVALUATE
+
+**User Story:** As a developer, I want `EVALUATE` translated to a readable if-chain, so that menus and case logic work.
+
+#### Acceptance Criteria
+
+1. THE Front_End SHALL accept `EVALUATE` with one or more subjects joined by `ALSO`, where a subject is an expression, an item, a literal, `TRUE` or `FALSE`, ended by `END-EVALUATE` or a period.
+2. THE Front_End SHALL accept `WHEN` objects `ANY`, `[NOT] value`, `[NOT] value THRU value`, a condition, a partial condition, `TRUE` and `FALSE`, and `WHEN OTHER` as the last branch.
+3. WHEN several `WHEN` phrases precede one statement list, THE Generated_Program SHALL run the list if any of them matches; a last `WHEN` without statements SHALL do nothing (S5e).
+4. THE Generated_Program SHALL test the branches in source order and run at most one statement list.
+5. IF the number of objects differs from the number of subjects, or the kinds do not match, THEN THE Validator SHALL throw a ParseException.
+6. THE rule on division inside a condition SHALL apply to subjects and objects.
+7. THE Input_Generator SHALL treat `WHEN` literals and range ends like literals compared with the subject.
+
+### Requirement 7: ON SIZE ERROR and REMAINDER
+
+**User Story:** As a developer, I want overflow handling translated exactly, so that guarded arithmetic takes the same branch as in COBOL.
+
+#### Acceptance Criteria
+
+1. THE Front_End SHALL accept a Size_Error_Phrase on `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` and `COMPUTE`, and their `END-` terminators.
+2. WHEN a statement has a Size_Error_Phrase and a result does not fit the integer digits of a receiver after rounding, THE Generated_Program SHALL leave that receiver unchanged and still store the other receivers.
+3. WHEN at least one receiver had a size error, THE Generated_Program SHALL run the `ON SIZE ERROR` statements once, after all receivers; otherwise it SHALL run the `NOT ON SIZE ERROR` statements.
+4. WHEN a divisor is zero, THE Generated_Program SHALL treat it as a size error of every receiver of the statement.
+5. WHEN a statement has only `NOT ON SIZE ERROR`, THE Generated_Program SHALL still leave an overflowing receiver unchanged (S2).
+6. WHEN a statement has no Size_Error_Phrase, THE Generated_Program SHALL behave exactly as in v1.
+7. THE Front_End SHALL accept `DIVIDE ... GIVING q [ROUNDED] REMAINDER r`, and THE Generated_Program SHALL compute the remainder from the exact quotient truncated to the decimal places of `q`, neither rounded nor cut to its integer digits, with operands read before any store and separate size errors for `q` and `r` (S3).
+
+### Requirement 8: Conditions
+
+**User Story:** As a developer, I want abbreviated conditions accepted, so that `IF A = 1 OR 2` does not have to be rewritten.
+
+#### Acceptance Criteria
+
+1. THE Front_End SHALL accept abbreviated combined conditions with an omitted subject, or an omitted subject and operator, and SHALL expand them to full relations in the AST.
+2. THE Front_End SHALL treat `NOT` in an abbreviated condition as `cobc` does, as recorded in the Verified_Table.
+3. THE Front_End SHALL accept `GREATER THAN OR EQUAL TO`, `LESS THAN OR EQUAL TO`, `<>` and `NEXT SENTENCE`.
+4. IF a name in an abbreviated condition is a Condition_Name, THEN THE Front_End SHALL read it as a condition of its own.
+
+### Requirement 9: INITIALIZE and other statements
+
+**User Story:** As a developer, I want small everyday statements supported, so that they do not block otherwise simple programs.
+
+#### Acceptance Criteria
+
+1. WHEN `INITIALIZE` names an elementary item, THE Generated_Program SHALL set it to zero or spaces; WHEN it names a group, THE Generated_Program SHALL do so for each elementary item in it except `FILLER`.
+2. THE Front_End SHALL accept `INITIALIZE ... REPLACING NUMERIC|ALPHANUMERIC [DATA] BY value`.
+3. THE Front_End SHALL accept `FILLER`, and entries without a name, any number of times; they cannot be referenced.
+4. THE Front_End SHALL accept level numbers 02 to 49.
+5. THE Front_End SHALL accept `EXIT` as the only statement of a paragraph and translate it to no code.
+6. THE Front_End SHALL accept `END PROGRAM name.` when the name matches `PROGRAM-ID`.
+7. THE Front_End SHALL accept the figurative constants `HIGH-VALUES`, `LOW-VALUES`, `QUOTES` and `ALL literal` in `MOVE`, `VALUE`, `DISPLAY` and alphanumeric conditions, with the behaviour in the Verified_Table, and `ALL` with a digit literal in `MOVE` to an integer item. IF `HIGH-VALUES`, `LOW-VALUES` or `QUOTES` is moved to a numeric item, THEN THE Validator SHALL report it as unsupported (S9b).
+
+### Requirement 10: Verification still proves something
+
+**User Story:** As a user, I want a passing verdict to mean that the new branches were really exercised.
+
+#### Acceptance Criteria
+
+1. THE program generator for tests SHALL produce every construct of Requirements 5 to 9.
+2. THE differential property SHALL compare such programs with `cobc` and find no difference.
+3. THE `JavaMutator` SHALL offer mutants of Condition_Name values, `WHEN` values and the choice of size-error branch.
+4. FOR the new bundled sample, every `WHEN` branch and both size-error branches SHALL be reached within 100 generated runs.

@@ -1,0 +1,91 @@
+# Design Document
+
+## Overview
+
+Two storage forms share one interface, so statement translation does not care which one it uses:
+
+```java
+public interface NumericItem { BigDecimal value(); void store(BigDecimal x); boolean tryStore(BigDecimal x); String display(); /* ... */ }
+public interface TextItem    { String value(); void store(String s); /* ... */ }
+```
+
+`CobolNumeric` and `CobolAlphanumeric` implement them unchanged. New view classes implement them on a slice of a `CobolRecord`.
+
+| Runtime class | Role |
+|---|---|
+| `CobolRecord` | a `byte[]` with a length; creates views |
+| `ZonedField`, `PackedField`, `BinaryField` | numeric views |
+| `TextField` | alphanumeric and group views |
+| `EditedField` | view or plain object with an edit mask |
+| `EditMask` | a compiled edited PIC: `format(BigDecimal)`, `parse(String)` |
+| `DataAbort` | unchecked; ends the program with status 1 |
+
+Bytes map to characters one to one through ISO-8859-1, as in `CobolIO`.
+
+## Probe table
+
+| Probe | Checks |
+|---|---|
+| B1 | bytes of DISPLAY, `COMP-3` (even and odd digits, unsigned), `COMP`, `COMP-5` for positive, negative and zero, shown with `FUNCTION HEX-OF` |
+| B2 | sizes for 1 to 18 digits |
+| B3 | overflow: `COMP`, `COMP-5` and `COMP-3`, with and without a Size_Error_Phrase |
+| B4 | group MOVE, comparison, DISPLAY and VALUE; group to numeric item and back |
+| B5 | `REDEFINES`: elementary, group, chained, larger and smaller than the original |
+| B6 | every editing symbol, floating strings, zero, negative, overflow, `BLANK WHEN ZERO` |
+| B7 | the MOVE matrix: every source category to every target category |
+| B8 | invalid data in arithmetic, MOVE, comparison and `IS NUMERIC`, with `-debug` |
+| B9 | `SIGN` clauses, `JUSTIFIED`, `SYNC` padding |
+| B10 | `ACCEPT` into each category |
+| B11 | stdout written before a Data_Abort, and the exit status |
+
+## Why the reference is built with `-debug`
+
+Without it, `COMPUTE N = X + 1` with `A1 ` in X gives an arbitrary number, and later milestones would have to reproduce writes past the end of a table. That is undefined behaviour, not program meaning. With `-debug` GnuCOBOL stops with a message on stderr and status 1. Séance's runtime does the same with `DataAbort`, and the existing comparison rule (both CRASHED, equal output) already covers it.
+
+The report states this limit openly: *"The original is run with GnuCOBOL's run-time checks on. A program that relies on invalid data stops instead."*
+
+**Alternative considered:** compile without `-debug` and call such runs inconclusive. Rejected, because Séance would first have to detect them, and the detection is exactly what `-debug` provides.
+
+## Storage_Planner
+
+Pure function `Program → StoragePlan`, run after validation:
+
+1. Collect reasons per Record: group operand, `REDEFINES`, and hooks for later milestones (table, reference modification, file record, `CALL` argument).
+2. No reason: Plain_Record. Otherwise compute offsets for the whole Record, including `SYNC` slack.
+3. A level 01 `REDEFINES` joins both Records into one Byte_Record of the larger size.
+
+`StoragePlan` is also what the comments in the generated Java use (`// bytes 0-19 of WS-EMPLOYEE`).
+
+```java
+// L9: 01 WS-EMPLOYEE (group, 26 bytes)
+private final CobolRecord wsEmployee = new CobolRecord(26);
+// L10: 05 WS-NAME PIC X(20)
+private final TextField wsName = wsEmployee.text(0, 20);
+// L11: 05 WS-PAY PIC S9(9)V99 COMP-3
+private final PackedField wsPay = wsEmployee.packed(20, 9, 2, true);
+```
+
+A plain `COMP` or `COMP-3` item uses `CobolNumeric`, because without a byte view only its digits are visible. A plain `COMP-5` item uses `BinaryField` on its own record, because its range is not decimal.
+
+## Edited pictures
+
+`PicParser` returns a new `EditedPic(category, symbols, digits, scale)`. `EditMask` formats in the order of the standard: align digits, simple insertion, floating insertion, zero suppression, sign. It is tested on its own against `cobc` with many masks compiled into one program, which is far faster than one program per mask.
+
+## Names
+
+`Identifier` gains `List<String> qualifiers`. After resolution every reference carries the identity of its `DataItem`, and the emitter, schema and name map use that identity instead of the bare name. This replaces every `Map<String, DataItem>` in `JavaEmitter`, `SchemaBuilder` and `Validator`. In API maps the key stays the bare name when it is unique and becomes `NAME OF GROUP` when it is not.
+
+## Correctness properties
+
+1. **Storage forms agree.** Any program valid as Plain gives the same output when forced to bytes. *Requirement 2.4*
+2. **Encode and decode are inverse** for every usage and PIC, for every value that fits. *3.1 to 3.5*
+3. **Layouts tile.** Sibling items do not overlap, and a group's length is the sum of its parts plus slack. *3.3, 3.5*
+4. **Edit masks match `cobc`** for random masks and values. *6.1, 6.2*
+5. **Aliasing.** After a store through one view, every overlapping view decodes the same bytes. *5.2*
+6. **Differential** with `cobc -debug`. *8.2*
+
+## Risks
+
+- **`-debug` may change more than checks.** Task 1 compares every existing probe before anything depends on it.
+- **Identity-based names touch many classes.** Done as a separate task with no new syntax.
+- **`COMP-5` is little-endian here.** A program that looks at those bytes would behave differently on a mainframe; Séance follows GnuCOBOL on x86, and the README says so.

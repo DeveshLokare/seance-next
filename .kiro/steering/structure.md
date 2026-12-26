@@ -46,7 +46,7 @@ seance/
 │                                  # test-in-docker.sh/.ps1 (full build in the test image), docker/test-build.sh (runs inside it),
 │                                  # smoke-test.sh/.ps1 <base-url> (checks a running instance), regenerate-explanations.sh/.ps1
 ├── deploy/                        # docker-compose.yml (seance + caddy), Caddyfile, .env.example (.env is gitignored)
-├── docs/                          # DEPLOY.md (VPS deployment guide and measurements), UI-CHECKLIST.md (manual UI checks)
+├── docs/                          # ROADMAP.md (milestones and shared rules), DEPLOY.md (VPS deployment guide and measurements), UI-CHECKLIST.md (manual UI checks)
 ├── Dockerfile.dev                 # dev image: eclipse-temurin:21-jdk + gnucobol3, used by scripts/
 ├── Dockerfile.test                # test image: the dev image plus Maven, used by scripts/test-in-docker.*
 ├── Dockerfile                     # production image: Maven build stage, then eclipse-temurin:21-jdk + gnucobol3, non-root, tini
@@ -97,4 +97,4 @@ Translate, verify, and explain are separate calls so a slow LLM never blocks tra
 - Packages lowercase; classes PascalCase.
 - Unit tests `<ClassName>Test`; property tests `<ClassName>Properties`.
 - Sample files kebab-case: `loan-emi.cbl`, `loan-emi.md`.
-- One spec per module-sized feature in `.kiro/specs/`: `cobol-parser`, `java-translator`, `equivalence-checker`, `web-app`.
+- One spec per module-sized feature in `.kiro/specs/`: `cobol-parser`, `java-translator`, `equivalence-checker`, `web-app` (v1, done); `coverage-and-syntax`, `byte-storage`, `tables-and-strings`, `control-flow`, `files-and-copybooks`, `multi-program` (milestones 1 to 6 of `docs/ROADMAP.md`).

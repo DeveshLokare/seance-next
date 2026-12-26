@@ -1,0 +1,82 @@
+# Implementation Plan: coverage-and-syntax
+
+## Overview
+
+Ground truth first, then the coverage report (which touches every parser class but adds no syntax), then the new syntax in small independent groups, then verification and the sample.
+
+Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc` is unavailable), follows the rules in `docs/ROADMAP.md`, and includes its own unit tests. A counterexample found by a property is first added as an `@Example`.
+
+## Tasks
+
+- [x] 1. Ground truth and steering
+  - [x] 1.1 Write probes S1 to S11, record them in the Dev_Image and add the Verified_Table rows
+    - Correct this spec where a result differs, especially the items marked **VERIFY**
+    - `ProbeTranslationTest`: expect a `SeanceException` for probes whose construct is not implemented yet, from an explicit list that holds only `S9b-high-to-numeric` at the end of the spec
+    - _Requirements: 1.1, 1.2, 1.4_
+  - [x] 1.2 Split `cobol-semantics.md` into the core and four file-matched topic files
+    - Check that every line of the old file is in exactly one new file
+    - _Requirements: 1.3_
+
+- [ ] 2. Coverage report
+  - [ ] 2.1 Add `construct()` to `UnsupportedFeatureException` and introduce `Diagnostics` with the `FailFast` mode only
+    - No behaviour change: all existing tests pass unmodified
+    - _Requirements: 2.8_
+  - [ ] 2.2 Add the `Collecting` mode, Recovery_Points, `Unparsed`, and `Seance.coverage`
+    - _Requirements: 2.1–2.7_
+  - [ ] 2.3 Properties 1 and 2
+    - _Requirements: 2.1–2.5, 2.7_
+  - [ ] 2.4 `CoverageMain` and `scripts/coverage.sh` / `.ps1`
+    - _Requirements: 2.9_
+  - [ ] 2.5 API field and UI list, with API tests and an entry in `docs/UI-CHECKLIST.md`
+    - _Requirements: 3.1–3.4_
+  - [ ] 2.6 Baseline: run the script on the chosen real programs and on the NIST suite; record the numbers in `KIRO_NOTES.md`
+    - **Stop and review the milestone order with the user** using these numbers
+    - _Requirements: 2.9_
+
+- [ ] 3. Source format
+  - [ ] 3.1 Inline comments, format directives and free format
+    - _Requirements: 4.4–4.7_
+  - [ ] 3.2 Continuation of literals and words
+    - _Requirements: 4.1–4.3, 4.7_
+  - [ ] 3.3 Property 3
+    - _Requirements: 4.1–4.5_
+
+- [ ] 4. Data entries
+  - [ ] 4.1 Levels 02 to 49, `FILLER` and unnamed entries
+    - _Requirements: 9.3, 9.4_
+  - [ ] 4.2 88-levels: parsing, validation, printing, methods, `SET TO TRUE`
+    - _Requirements: 5.1–5.5_
+  - [ ] 4.3 New figurative constants
+    - _Requirements: 9.7_
+
+- [ ] 5. Conditions and EVALUATE
+  - [ ] 5.1 Word operators, `<>` and abbreviated conditions, with Property 4
+    - _Requirements: 8.1–8.4_
+  - [ ] 5.2 `EVALUATE`: parser, validator, printer
+    - _Requirements: 6.1, 6.2, 6.5, 6.6_
+  - [ ] 5.3 `EVALUATE`: emitter and execution tests
+    - _Requirements: 6.3, 6.4_
+  - [ ] 5.4 `NEXT SENTENCE`
+    - _Requirements: 8.3_
+
+- [ ] 6. Arithmetic
+  - [ ] 6.1 `tryStore` and `tryStoreRounded` in the runtime, with Property 5
+    - _Requirements: 7.2_
+  - [ ] 6.2 Size_Error_Phrase on all arithmetic statements and the `END-` terminators
+    - _Requirements: 7.1–7.6_
+  - [ ] 6.3 `REMAINDER`
+    - _Requirements: 7.7_
+
+- [ ] 7. `INITIALIZE`, `EXIT`, `END PROGRAM`
+  - _Requirements: 9.1, 9.2, 9.5, 9.6_
+
+- [ ] 8. Verification
+  - [ ] 8.1 Constants from 88-levels and `WHEN`; new cap; check that the v1 samples get the same inputs
+    - _Requirements: 5.6, 6.7_
+  - [ ] 8.2 Extend `ProgramArbitraries` and `JavaMutator`; run Property 6 in the default and thorough tiers
+    - _Requirements: 10.1–10.3_
+
+- [ ] 9. Sample and wrap-up
+  - [ ] 9.1 Add the sample `ticket-pricing` (menu with `EVALUATE`, 88-levels, `ON SIZE ERROR`) with its explanation and golden file, and test that all branches are reached
+    - _Requirements: 10.4_
+  - [ ] 9.2 Definition of done from `docs/ROADMAP.md`; rerun the coverage baseline and record the change
