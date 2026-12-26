@@ -1,9 +1,15 @@
 package dev.seance.core.parser;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
 
+import dev.seance.core.ParseException;
+import dev.seance.core.UnsupportedFeatureException;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Program;
+import dev.seance.core.coverage.CoverageCollector;
 import dev.seance.core.lexer.Token;
 import dev.seance.core.lexer.TokenType;
 
@@ -20,6 +26,36 @@ public final class Parser {
 
     public Program parse(List<Token> tokens) {
         cursor = new TokenCursor(tokens);
+        return program();
+    }
+
+    /**
+     * Parses as {@link #parse} does, but records every unsupported construct and continues after it. A
+     * ParseException is recorded too and ends the scan.
+     *
+     * @return the parts that were understood, or null when the scan ended before the PROCEDURE DIVISION
+     */
+    Program scan(List<Token> tokens, CoverageCollector coverage) {
+        cursor = new TokenCursor(tokens, coverage);
+        try {
+            return program();
+        } catch (ParseException e) {
+            cursor.stop(e);
+        }
+        return null;
+    }
+
+    /** The token that a scan had reached when an error ended it, or null. */
+    Token stoppedAt() {
+        return cursor.stoppedAt();
+    }
+
+    /** Whether a scan skipped the token at this position as part of an unsupported construct. */
+    boolean wasSkipped(int line, int column) {
+        return cursor.wasSkipped(line, column);
+    }
+
+    private Program program() {
         TokenCursor c = cursor;
 
         Token first = c.peek();
@@ -101,11 +137,32 @@ public final class Parser {
             }
         }
         if (atInputOutput(c)) {
-            throw TokenCursor.unsupported(c.peek(), "INPUT-OUTPUT SECTION (file I/O)");
+            report(c, TokenCursor.unsupported(c.peek(), "INPUT-OUTPUT SECTION", "INPUT-OUTPUT SECTION (file I/O)"));
+            skipUntil(c, () -> atDivisionHeader(c));
         }
         if (!atDivisionHeader(c)) {
             throw c.expected("CONFIGURATION SECTION, DATA DIVISION or PROCEDURE DIVISION");
         }
+    }
+
+    /** In a translation the first unsupported construct ends parsing; a coverage scan records it and goes on. */
+    private static void report(TokenCursor c, UnsupportedFeatureException e) {
+        if (!c.collecting()) {
+            throw e;
+        }
+        c.coverage().unsupported(e);
+    }
+
+    /** Skips tokens and forgets nothing: every word in them may be a name that the program uses later. */
+    private static void skipUntil(TokenCursor c, BooleanSupplier end) {
+        int from = c.position();
+        while (!c.atEof() && !end.getAsBoolean()) {
+            Token t = c.advance();
+            if (t.type() == TokenType.WORD && !Keywords.isReserved(t.text())) {
+                c.coverage().uncertain(t.text());
+            }
+        }
+        c.markSkipped(from);
     }
 
     private static boolean atInputOutput(TokenCursor c) {
@@ -114,16 +171,30 @@ public final class Parser {
 
     // ------------------------------------------------------------------ DATA
 
+    /** Sections that a coverage scan reads like WORKING-STORAGE. */
+    private static final Set<String> DATA_ENTRY_SECTIONS = Set.of("FILE", "LINKAGE", "LOCAL-STORAGE");
+    private static final Set<String> OTHER_DATA_SECTIONS = Set.of("FILE", "LINKAGE", "LOCAL-STORAGE", "REPORT",
+            "SCREEN", "COMMUNICATION");
+
     private static List<DataItem> dataDivision(TokenCursor c) {
         c.advance(); // DATA
         c.expectWord("DIVISION", "DIVISION after DATA");
         c.expectPeriod("after DATA DIVISION");
-        List<DataItem> items = List.of();
+        List<DataItem> items = new ArrayList<>();
         boolean seenWorkingStorage = false;
         while (c.peek().type() == TokenType.WORD && c.peek(1).isWord("SECTION")) {
             Token section = c.peek();
             if (!section.isWord("WORKING-STORAGE")) {
-                throw TokenCursor.unsupported(section, section.text() + " SECTION");
+                boolean known = OTHER_DATA_SECTIONS.contains(section.text());
+                report(c, TokenCursor.unsupported(section, known ? section.text() + " SECTION" : "Unknown section",
+                        section.text() + " SECTION"));
+                skipUntil(c, c::atPeriod);
+                c.expectPeriod("after " + section.text() + " SECTION");
+                if (DATA_ENTRY_SECTIONS.contains(section.text())) {
+                    items.addAll(new DataDivisionParser(c).entries());
+                }
+                skipUntil(c, () -> atDivisionHeader(c) || c.peek(1).isWord("SECTION"));
+                continue;
             }
             if (seenWorkingStorage) {
                 throw new dev.seance.core.ParseException("Duplicate WORKING-STORAGE SECTION",
@@ -133,21 +204,31 @@ public final class Parser {
             c.advance();
             c.advance(); // SECTION
             c.expectPeriod("after WORKING-STORAGE SECTION");
-            items = new DataDivisionParser(c).entries();
+            items.addAll(new DataDivisionParser(c).entries());
         }
         return items;
     }
 
     // ------------------------------------------------------------------ PROCEDURE
 
+    private static void skipPhrase(TokenCursor c) {
+        int from = c.position();
+        while (!c.atEof() && !c.atPeriod()) {
+            c.advance();
+        }
+        c.markSkipped(from);
+    }
+
     private static ProcedureParser.Body procedureDivision(TokenCursor c) {
         c.expectWord("PROCEDURE", "PROCEDURE DIVISION");
         c.expectWord("DIVISION", "DIVISION after PROCEDURE");
         if (c.atWord("USING")) {
-            throw TokenCursor.unsupported(c.peek(), "PROCEDURE DIVISION USING");
+            report(c, TokenCursor.unsupported(c.peek(), "PROCEDURE DIVISION USING"));
+            skipPhrase(c);
         }
         if (c.atWord("RETURNING")) {
-            throw TokenCursor.unsupported(c.peek(), "PROCEDURE DIVISION RETURNING");
+            report(c, TokenCursor.unsupported(c.peek(), "PROCEDURE DIVISION RETURNING"));
+            skipPhrase(c);
         }
         c.expectPeriod("after PROCEDURE DIVISION");
         return new ProcedureParser(c).body();

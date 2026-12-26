@@ -30,6 +30,11 @@ const el = {
   summon: $('summon'),
   summonLoading: $('summon-loading'),
   translateError: $('translate-error'),
+  coverage: $('coverage'),
+  coverageSummary: $('coverage-summary'),
+  coverageNote: $('coverage-note'),
+  coverageCounts: $('coverage-counts'),
+  coverageFindings: $('coverage-findings'),
   javaView: $('java-view'),
   javaStale: $('java-stale'),
   warnings: $('warnings'),
@@ -190,7 +195,45 @@ function setError(message, line, column) {
   announce(line > 0 ? `Error at line ${line}: ${message}` : `Error: ${message}`);
 }
 
+/** Selects a whole COBOL line and moves the caret to it. */
+function selectCobolLine(line) {
+  const text = editorLines()[line - 1] || '';
+  const offset = lineStartOffset(line);
+  scrollEditorTo(line);
+  el.editor.focus();
+  el.editor.setSelectionRange(offset, offset + text.length);
+}
+
+/** Everything in the program that is not supported, under the first error. */
+function renderCoverage(coverage) {
+  clear(el.coverageCounts);
+  clear(el.coverageFindings);
+  el.coverage.hidden = !coverage;
+  if (!coverage) return;
+  const total = Object.values(coverage.counts).reduce((a, b) => a + b, 0);
+  el.coverageSummary.textContent = `${plural(total, 'unsupported place')} in this program; `
+    + `${coverage.supported} of ${plural(coverage.statements, 'statement')} can be translated`;
+  const notes = [];
+  if (!coverage.complete) notes.push('The rest of the program could not be read, so there may be more.');
+  if (total > coverage.findings.length) notes.push(`The first ${coverage.findings.length} places are listed.`);
+  el.coverageNote.textContent = notes.join(' ');
+  el.coverageNote.hidden = notes.length === 0;
+  Object.entries(coverage.counts).forEach(([construct, n]) => {
+    el.coverageCounts.appendChild(node('li', null, n === 1 ? construct : `${construct} × ${n}`));
+  });
+  coverage.findings.forEach((f) => {
+    const button = node('button', 'finding', `Line ${f.line}: ${f.message}`);
+    button.type = 'button';
+    button.addEventListener('click', () => selectCobolLine(f.line));
+    const item = node('li');
+    item.appendChild(button);
+    el.coverageFindings.appendChild(item);
+  });
+  el.coverage.open = total > 1;
+}
+
 function clearError() {
+  renderCoverage(null);
   el.translateError.hidden = true;
   el.translateError.textContent = '';
   state.errorMark = null;
@@ -408,6 +451,7 @@ async function summon() {
     announce(`Translated to Java class ${r.data.className}.`);
   } else {
     setError(r.data.error, r.data.line || 0, r.data.column || 0);
+    renderCoverage(r.data.coverage);
   }
 }
 

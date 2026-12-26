@@ -22,27 +22,28 @@ public final class Lexer {
 
     public static final int MAX_NUMERIC_DIGITS = 18;
 
-    /** Tokens before the first error (always ending with EOF), and that error (null when there is none). */
-    public record Result(List<Token> tokens, SeanceException error) {
+    /** Every token of the source, ending with EOF, and the errors met on the way, in source order. */
+    public record LenientResult(List<Token> tokens, List<SeanceException> errors) {
     }
 
     public List<Token> tokenize(List<NormalizedLine> lines) {
-        Result r = tokenizePartial(lines);
-        if (r.error() != null) {
-            throw r.error();
+        LenientResult r = tokenizeLenient(lines);
+        if (!r.errors().isEmpty()) {
+            throw r.errors().get(0);
         }
         return r.tokens();
     }
 
     /**
-     * Tokenizes up to the first error and returns it instead of throwing. The token list still ends with
-     * an EOF token, placed after the last good token.
+     * Tokenizes the whole source and returns the errors instead of throwing, so that the FrontEnd can report an
+     * earlier parser error first. A character that starts no token becomes an OPERATOR token that no rule accepts.
      */
-    public Result tokenizePartial(List<NormalizedLine> lines) {
+    public LenientResult tokenizeLenient(List<NormalizedLine> lines) {
         return new Run(lines).run();
     }
 
     private static final class Run {
+        private final List<SeanceException> errors = new ArrayList<>();
         private final List<NormalizedLine> lines;
         private final List<Token> tokens = new ArrayList<>();
         /** 0 = normal, 1 = after PIC/PICTURE (IS allowed), 2 = after PIC IS. */
@@ -52,14 +53,9 @@ public final class Lexer {
             this.lines = lines;
         }
 
-        Result run() {
-            SeanceException error = null;
-            try {
-                for (NormalizedLine line : lines) {
-                    lexLine(line);
-                }
-            } catch (SeanceException e) {
-                error = e;
+        LenientResult run() {
+            for (NormalizedLine line : lines) {
+                lexLine(line);
             }
             if (tokens.isEmpty()) {
                 tokens.add(new Token(TokenType.EOF, "", 1, 1, ""));
@@ -67,7 +63,11 @@ public final class Lexer {
                 Token last = tokens.get(tokens.size() - 1);
                 tokens.add(new Token(TokenType.EOF, "", last.line(), last.endColumn(), ""));
             }
-            return new Result(List.copyOf(tokens), error);
+            return new LenientResult(List.copyOf(tokens), List.copyOf(errors));
+        }
+
+        private void fail(SeanceException e) {
+            errors.add(e);
         }
 
         private void lexLine(NormalizedLine nl) {
@@ -114,9 +114,15 @@ public final class Lexer {
                 } else if (c == '.' && (i + 1 == n || s.charAt(i + 1) == ' ')) {
                     add(TokenType.PERIOD, ".", lineNo, nl.columnOf(i), ".");
                     i++;
+                } else if ((c == ',' || c == ';') && (i + 1 == n || s.charAt(i + 1) == ' ')) {
+                    fail(new UnsupportedFeatureException("Separator comma or semicolon",
+                            "The separator '" + c + "' is not supported; use a space", lineNo, nl.columnOf(i)));
+                    i++;
                 } else {
-                    throw new ParseException("Unexpected character '" + printable(c) + "'",
-                            lineNo, nl.columnOf(i));
+                    fail(new ParseException("Unexpected character '" + printable(c) + "'",
+                            lineNo, nl.columnOf(i)));
+                    add(TokenType.OPERATOR, String.valueOf(c), lineNo, nl.columnOf(i), String.valueOf(c));
+                    i++;
                 }
             }
         }
@@ -162,8 +168,8 @@ public final class Lexer {
             }
             String raw = s.substring(start, end);
             if (raw.endsWith("-")) {
-                throw new ParseException("Invalid word '" + raw + "': a word must not end with a hyphen",
-                        nl.originalLineNumber(), nl.columnOf(start));
+                fail(new ParseException("Invalid word '" + raw + "': a word must not end with a hyphen",
+                        nl.originalLineNumber(), nl.columnOf(start)));
             }
             String word = raw.toUpperCase(Locale.ROOT);
             add(TokenType.WORD, word, nl.originalLineNumber(), nl.columnOf(start), raw);
@@ -191,10 +197,10 @@ public final class Lexer {
             }
             String raw = s.substring(start, i);
             if (digits > MAX_NUMERIC_DIGITS) {
-                throw new UnsupportedFeatureException(
+                fail(new UnsupportedFeatureException("More than 18 digits",
                         "Numeric literal " + raw + " has " + digits + " digits; at most "
                                 + MAX_NUMERIC_DIGITS + " digits are supported",
-                        nl.originalLineNumber(), nl.columnOf(start));
+                        nl.originalLineNumber(), nl.columnOf(start)));
             }
             add(TokenType.NUMERIC_LITERAL, raw, nl.originalLineNumber(), nl.columnOf(start), raw);
             return i;
@@ -207,8 +213,9 @@ public final class Lexer {
             int i = start + 1;
             while (true) {
                 if (i >= n) {
-                    throw new ParseException("Unterminated alphanumeric literal; missing closing " + delim,
-                            nl.originalLineNumber(), nl.columnOf(start));
+                    fail(new ParseException("Unterminated alphanumeric literal; missing closing " + delim,
+                            nl.originalLineNumber(), nl.columnOf(start)));
+                    break;
                 }
                 char c = s.charAt(i);
                 if (c == delim) {

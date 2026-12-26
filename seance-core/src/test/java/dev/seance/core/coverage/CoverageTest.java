@@ -1,0 +1,220 @@
+package dev.seance.core.coverage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import dev.seance.core.Seance;
+import dev.seance.core.samples.SampleFiles;
+
+class CoverageTest {
+
+    static String source(String... lines) {
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) {
+            sb.append("       ").append(l).append('\n');
+        }
+        return sb.toString();
+    }
+
+    /** Data entries from line 5 on, then PROCEDURE DIVISION and the statements. */
+    static String program(List<String> data, String... statements) {
+        StringBuilder sb = new StringBuilder(source("IDENTIFICATION DIVISION.", "PROGRAM-ID. T.", "DATA DIVISION.",
+                "WORKING-STORAGE SECTION."));
+        sb.append(source(data.toArray(String[]::new))).append(source("PROCEDURE DIVISION.", "MAIN-PARA."));
+        return sb.append(source(statements)).toString();
+    }
+
+    static List<String> found(CoverageReport r) {
+        return r.findings().stream().map(f -> f.line() + " " + f.construct()).toList();
+    }
+
+    private static final List<String> A = List.of("01 A PIC 9(3).", "01 X PIC X(3).");
+
+    @Test
+    void samplesAreFullyCovered() {
+        for (Path sample : SampleFiles.cblFiles()) {
+            String id = SampleFiles.baseName(sample);
+            CoverageReport r = Seance.coverage(SampleFiles.read(sample));
+            assertThat(r.translatable()).as(id).isTrue();
+            assertThat(r.supported()).as(id).isEqualTo(r.statements()).isPositive();
+        }
+    }
+
+    @Test
+    void aLegacyBatchProgramIsScannedToTheEnd() {
+        CoverageReport r = Seance.coverage(source(
+                "IDENTIFICATION DIVISION.",                               // 1
+                "PROGRAM-ID. LEGACY.",
+                "ENVIRONMENT DIVISION.",
+                "INPUT-OUTPUT SECTION.",                                  // 4
+                "FILE-CONTROL.",
+                "    SELECT CUST ASSIGN TO 'CUST.DAT' FILE STATUS FS.",
+                "DATA DIVISION.",
+                "FILE SECTION.",                                          // 8
+                "FD CUST.",
+                "01 CUST-REC.",
+                "   05 CUST-NAME PIC X(20).",
+                "   05 CUST-BAL PIC S9(5)V99 COMP-3.",                    // 12
+                "WORKING-STORAGE SECTION.",
+                "01 FS PIC XX.",
+                "01 WS-EOF PIC X VALUE 'N'.",
+                "   88 AT-EOF VALUE 'Y'.",                                // 16
+                "01 WS-TABLE.",
+                "   05 WS-ROW OCCURS 10 TIMES INDEXED BY IX.",            // 18
+                "      10 WS-AMT PIC 9(5).",
+                "01 WS-OUT PIC ZZ,ZZ9.99.",                               // 20
+                "01 WS-TOTAL PIC 9(7)V99.",
+                "PROCEDURE DIVISION.",
+                "0000-MAIN SECTION.",                                     // 23
+                "0000-START.",
+                "    OPEN INPUT CUST",                                    // 25
+                "    PERFORM 1000-READ THRU 1000-EXIT UNTIL AT-EOF",      // 26
+                "    PERFORM UNTIL AT-EOF",
+                "        READ CUST",                                      // 28
+                "            AT END MOVE 'Y' TO WS-EOF",
+                "            NOT AT END ADD 1 TO WS-TOTAL",
+                "        END-READ",
+                "    END-PERFORM",
+                "    IF AT-EOF DISPLAY 'DONE' ELSE DISPLAY 'MORE' END-IF",
+                "    MOVE WS-TOTAL TO WS-OUT",
+                "    MOVE WS-AMT(3) TO WS-TOTAL",                         // 35
+                "    PERFORM 2000-SUB",
+                "    STOP RUN.",
+                "2000-SUB SECTION.",                                      // 38
+                "0000-START.",
+                "    EVALUATE TRUE",                                      // 40
+                "        WHEN AT-EOF DISPLAY 'A'",
+                "        WHEN WS-TOTAL > 5",
+                "            IF WS-TOTAL > 7 DISPLAY 'B' ELSE DISPLAY 'C' END-IF",
+                "        WHEN OTHER CONTINUE",
+                "    END-EVALUATE.",
+                "1000-READ.",
+                "    ADD 1 TO WS-TOTAL ON SIZE ERROR DISPLAY 'BIG'",      // 47
+                "        NOT ON SIZE ERROR DISPLAY 'FINE' END-ADD.",
+                "1000-EXIT.",
+                "    EXIT."));                                            // 50
+        assertThat(r.stoppedAt()).isEmpty();
+        assertThat(found(r)).containsExactly("4 INPUT-OUTPUT SECTION", "8 FILE SECTION", "12 USAGE COMP-3",
+                "16 Level 88", "18 OCCURS", "20 Edited PIC", "23 PROCEDURE DIVISION section", "25 OPEN",
+                "26 PERFORM ... THRU", "28 READ", "35 Subscript or reference modification",
+                "38 PROCEDURE DIVISION section", "40 EVALUATE", "47 ON SIZE ERROR", "50 EXIT");
+        assertThat(r.statements() - r.supported()).isEqualTo(7);
+    }
+
+    @Test
+    void everyClauseOfADataEntryIsReported() {
+        CoverageReport r = Seance.coverage(program(List.of("01 G.",
+                "   03 FILLER PIC ZZ9 OCCURS 3 TIMES DEPENDING ON A COMP-3.", "   03 FILLER PIC X.", "01 A PIC 9."),
+                "    DISPLAY A."));
+        assertThat(r.complete()).isTrue();
+        assertThat(found(r)).containsExactly("6 Level 02 to 04", "6 FILLER", "6 Edited PIC", "6 OCCURS",
+                "6 USAGE COMP-3", "7 Level 02 to 04", "7 FILLER");
+    }
+
+    @Test
+    void aSkippedCopybookExplainsUnknownNames() {
+        CoverageReport r = Seance.coverage(program(List.of("COPY CUSTREC.", "01 REC. COPY BODY.", "01 A PIC 9."),
+                "    MOVE CUST-ID TO A", "    IF CUST-OK DISPLAY A END-IF", "    PERFORM IN-COPYBOOK."));
+        assertThat(r.stoppedAt()).isEmpty();
+        assertThat(found(r)).containsExactly("5 COPY", "6 COPY");
+    }
+
+    @Test
+    void unsupportedChecksOfTheValidatorAreReportedToo() {
+        CoverageReport r = Seance.coverage(program(List.of("01 A PIC 9.", "01 X PIC X.", "01 G.", "   05 B PIC 9."),
+                "    MOVE X TO A", "    MOVE G TO X", "    IF 1 / A > 2 DISPLAY G END-IF", "    PERFORM MAIN-PARA."));
+        assertThat(r.complete()).isTrue();
+        assertThat(found(r)).containsExactly("11 Alphanumeric to numeric MOVE", "12 Group item as an operand",
+                "13 Division in a condition", "13 Group item as an operand", "14 Recursive PERFORM");
+        assertThat(r.supported()).isZero();
+    }
+
+    @Test
+    void aSyntaxErrorEndsTheScanAndKeepsWhatCameBefore() {
+        CoverageReport r = Seance.coverage(program(A, "    GO TO MAIN-PARA.", "    MOVE A X.", "    GO TO MAIN-PARA."));
+        assertThat(found(r)).containsExactly("9 GO TO");
+        assertThat(r.complete()).isFalse();
+        assertThat(r.stoppedAt().orElseThrow().line()).isEqualTo(10);
+        assertThat(r.stoppedAt().orElseThrow().message()).contains("Expected TO in MOVE");
+    }
+
+    @Test
+    void anUnknownNameIsStillAnError() {
+        CoverageReport r = Seance.coverage(program(A, "    GO TO MAIN-PARA.", "    MOVE NOWHERE TO A."));
+        assertThat(r.stoppedAt().orElseThrow().message()).contains("Unknown identifier NOWHERE");
+    }
+
+    @Test
+    void textThatTheLexerCannotReadIsIgnoredOnlyInsideASkippedStatement() {
+        assertThat(Seance.coverage(program(A, "    EXEC SQL SELECT 1 INTO :A FROM T@X END-EXEC.", "    DISPLAY A."))
+                .stoppedAt()).isEmpty();
+        assertThat(Seance.coverage(program(List.of("01 EXEC PIC 9."), "    MOVE 1 TO EXEC.")).translatable()).isTrue();
+        CoverageReport r = Seance.coverage(program(A, "    DISPLAY A.", "    DISPLAY A @ X."));
+        assertThat(r.stoppedAt().orElseThrow().message()).isEqualTo("Unexpected character '@'");
+    }
+
+    @Test
+    void separatorsAreCountedAndTheRestIsRead() {
+        CoverageReport r = Seance.coverage(program(A, "    DISPLAY A, X; A."));
+        assertThat(found(r)).containsExactly("9 Separator comma or semicolon", "9 Separator comma or semicolon");
+        assertThat(r.complete()).isTrue();
+    }
+
+    @Test
+    void nextSentenceAfterAListOfNamesIsNotANameInIt() {
+        assertThat(found(Seance.coverage(program(A, "    MOVE 1 TO A NEXT SENTENCE."))))
+                .containsExactly("9 NEXT SENTENCE");
+    }
+
+    @Test
+    void aNameThatStartsWithEndIsOrdinary() {
+        CoverageReport r = Seance.coverage(program(List.of("01 END-DATE PIC 9(8)."), "    GO TO MAIN-PARA",
+                "    MOVE 1 TO END-DATE", "    DISPLAY END-DATE."));
+        assertThat(found(r)).containsExactly("8 GO TO");
+        assertThat(r.supported()).isEqualTo(2);
+    }
+
+    @Test
+    void everyFindingNamesItsConstruct() {
+        CoverageReport r = Seance.coverage(program(A, "    SORT A.", "    MERGE A.", "    RELEASE A.", "    RETURN A.",
+                "    CANCEL 'X'.", "    COMPUTE A X = 1.", "    ADD 1 TO A GIVING X.", "    ACCEPT A FROM DATE.",
+                "    DISPLAY A UPON CONSOLE.", "    IF A = 1 OR 2 CONTINUE."));
+        assertThat(r.counts().keySet()).containsExactlyInAnyOrder("SORT", "MERGE", "RELEASE", "RETURN", "CANCEL",
+                "Several receiving fields", "ADD ... TO ... GIVING", "ACCEPT FROM", "DISPLAY UPON",
+                "Abbreviated condition");
+    }
+
+    @Test
+    void countsGoBeyondTheListOfFindings() {
+        String[] many = new String[600];
+        java.util.Arrays.fill(many, "    GO TO MAIN-PARA.");
+        CoverageReport r = Seance.coverage(program(A, many));
+        assertThat(r.findings()).hasSize(500);
+        assertThat(r.counts()).containsExactly(java.util.Map.entry("GO TO", 600));
+        assertThat(r.statements()).isEqualTo(600);
+        assertThat(r.supported()).isZero();
+    }
+
+    @Test
+    void theFolderToolSumsUpFiles(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("good.cbl"), program(A, "    DISPLAY A."));
+        Files.writeString(dir.resolve("one.COB"), program(A, "    GO TO MAIN-PARA.", "    GO TO MAIN-PARA."));
+        Files.writeString(dir.resolve("two.cobol"), program(A, "    GO TO MAIN-PARA.", "    SET A TO 1."));
+        Files.writeString(dir.resolve("bad.cbl"), "not cobol");
+        Files.writeString(dir.resolve("notes.txt"), "ignored");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        CoverageMain.print(dir, new PrintStream(out, true, StandardCharsets.UTF_8));
+        String text = out.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
+        assertThat(text).contains("4 files: 1 translate, 1 scanned only in part", "    2      3  GO TO\n    1      1  SET")
+                .containsPattern("OK +1 of +1 statements +good.cbl").doesNotContain("notes.txt");
+    }
+}

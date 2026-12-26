@@ -3,6 +3,7 @@ package dev.seance.web.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.seance.core.Seance;
 import dev.seance.core.TranslationResult;
+import dev.seance.core.UnsupportedFeatureException;
 import dev.seance.web.service.SourceGuard;
 import dev.seance.web.service.SourceLog;
 import java.util.LinkedHashMap;
@@ -15,7 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** {@code POST /api/translate}: COBOL in, Java out, or a 422 locating the error. */
+/** {@code POST /api/translate}: COBOL in, Java out, or a 422 locating the error and listing everything unsupported. */
 @RestController
 public class TranslateController {
 
@@ -34,6 +35,10 @@ public class TranslateController {
         String source = RequestReader.source(body);
         SourceGuard.check(source);
         LOG.info("translate {}", SourceLog.describe(source));
-        return TranslateResponse.of(Seance.translate(source));
+        try {
+            return TranslateResponse.of(Seance.translate(source));
+        } catch (UnsupportedFeatureException e) {
+            throw new UnsupportedSourceException(e, Seance.coverage(source));
+        }
     }
 }

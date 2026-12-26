@@ -1,6 +1,7 @@
 package dev.seance.web.api;
 
 import static dev.seance.web.api.ApiTestSupport.JSON;
+import static dev.seance.web.api.ApiTestSupport.assertCoverageBody;
 import static dev.seance.web.api.ApiTestSupport.assertErrorBody;
 import static dev.seance.web.api.ApiTestSupport.body;
 import static dev.seance.web.api.ApiTestSupport.sample;
@@ -84,10 +85,31 @@ class TranslateApiTest {
         SeanceException expected = catchThrowableOfType(SeanceException.class, () -> Seance.translate(source));
         MvcResult result = translate(sourceBody(source));
         assertThat(result.getResponse().getStatus()).isEqualTo(422);
-        JsonNode body = assertErrorBody(result);
+        JsonNode body = assertCoverageBody(result);
         assertThat(body.get("error").textValue()).isEqualTo(expected.getMessage()).contains("EVALUATE");
         assertThat(body.get("line").intValue()).isEqualTo(expected.line()).isPositive();
         assertThat(body.get("column").intValue()).isEqualTo(expected.column()).isPositive();
+    }
+
+    @Test
+    void theErrorBodyListsEverythingUnsupported() throws Exception {
+        String source = spliced("payroll", "GO TO MAIN-PARA GO TO MAIN-PARA CALL 'X'");
+        JsonNode coverage = assertCoverageBody(translate(sourceBody(source))).get("coverage");
+        List<String> fields = new ArrayList<>();
+        coverage.fieldNames().forEachRemaining(fields::add);
+        assertThat(fields).containsExactly("complete", "statements", "supported", "counts", "findings");
+        assertThat(coverage.get("complete").booleanValue()).isTrue();
+        assertThat(coverage.get("statements").intValue() - coverage.get("supported").intValue()).isEqualTo(3);
+        assertThat(coverage.get("counts").toString()).isEqualTo("{\"GO TO\":2,\"CALL\":1}");
+        assertThat(coverage.get("findings")).hasSize(3);
+        List<String> findingFields = new ArrayList<>();
+        coverage.get("findings").get(0).fieldNames().forEachRemaining(findingFields::add);
+        assertThat(findingFields).containsExactly("construct", "message", "line", "column");
+    }
+
+    @Test
+    void aSyntaxErrorHasNoCoverage() throws Exception {
+        assertErrorBody(translate(sourceBody(spliced("payroll", "MOVE TO"))));
     }
 
     @Test
@@ -192,7 +214,11 @@ class TranslateApiTest {
         }
         for (MvcResult result : results) {
             String text = result.getResponse().getContentAsString();
-            assertErrorBody(result);
+            if (text.contains("\"coverage\"")) {
+                assertCoverageBody(result);
+            } else {
+                assertErrorBody(result);
+            }
             assertThat(text).doesNotContain("Exception", "\\\\", "at dev.seance", "/opt", "/etc", "C:\\");
             assertThat(text).doesNotContainPattern("(^|[\\s\"(])/[A-Za-z]");
         }

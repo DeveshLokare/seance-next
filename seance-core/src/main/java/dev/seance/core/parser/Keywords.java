@@ -15,7 +15,8 @@ final class Keywords {
     /** Req 16.2: statements outside the subset that are rejected as unsupported. */
     static final Set<String> UNSUPPORTED_VERBS = Set.of(
             "EVALUATE", "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN", "CLOSE",
-            "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET", "INITIALIZE", "EXIT");
+            "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET", "INITIALIZE", "EXIT", "SORT", "MERGE",
+            "RELEASE", "RETURN", "CANCEL", "GENERATE", "INITIATE", "TERMINATE");
 
     static final Set<String> IGNORABLE_ID_PARAGRAPHS = Set.of(
             "AUTHOR", "INSTALLATION", "DATE-WRITTEN", "DATE-COMPILED", "SECURITY", "REMARKS");
@@ -47,14 +48,15 @@ final class Keywords {
             "TO", "FROM", "BY", "INTO", "GIVING", "ROUNDED", "REMAINDER", "ON", "SIZE", "ERROR",
             "NOT", "ELSE", "THEN", "END-IF", "END-PERFORM", "END-ADD", "END-SUBTRACT", "END-MULTIPLY",
             "END-DIVIDE", "END-COMPUTE", "END-EVALUATE", "END-STRING", "END-UNSTRING", "END-SEARCH",
-            "END-CALL", "END-READ", "END-WRITE", "END-DISPLAY", "END-ACCEPT",
+            "END-CALL", "END-READ", "END-WRITE", "END-DISPLAY", "END-ACCEPT", "END-DELETE", "END-REWRITE",
+            "END-RETURN", "END-START", "WHEN", "AT", "INVALID",
             "UNTIL", "VARYING", "TIMES", "WITH", "TEST", "BEFORE", "AFTER", "THRU", "THROUGH",
             "NO", "ADVANCING", "UPON", "AND", "OR", "IS", "EQUAL", "GREATER", "LESS", "THAN",
             "POSITIVE", "NEGATIVE", "ZERO", "ZEROS", "ZEROES", "SPACE", "SPACES", "FUNCTION", "RUN",
             "CORRESPONDING", "CORR", "ALL", "HIGH-VALUE", "HIGH-VALUES", "LOW-VALUE", "LOW-VALUES",
             "QUOTE", "QUOTES", "NULL", "NULLS", "OF", "IN", "DIVISION", "SECTION", "PIC", "PICTURE",
             "VALUE", "VALUES", "USAGE", "OCCURS", "REDEFINES", "FILLER", "IDENTIFICATION", "ENVIRONMENT",
-            "DATA", "PROCEDURE", "WORKING-STORAGE", "PROGRAM-ID", "USING", "RETURNING");
+            "DATA", "PROCEDURE", "WORKING-STORAGE", "NEXT", "SENTENCE", "PROGRAM-ID", "USING", "RETURNING");
 
     static boolean isReserved(String word) {
         return SUPPORTED_VERBS.contains(word) || UNSUPPORTED_VERBS.contains(word) || OTHER_RESERVED.contains(word)

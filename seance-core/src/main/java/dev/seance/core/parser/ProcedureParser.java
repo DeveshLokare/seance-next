@@ -34,6 +34,8 @@ import dev.seance.core.ast.PerformOnce;
 import dev.seance.core.ast.PerformTimes;
 import dev.seance.core.ast.PerformUntil;
 import dev.seance.core.ast.PerformVarying;
+import dev.seance.core.ast.RelOp;
+import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
@@ -54,6 +56,7 @@ import dev.seance.core.lexer.TokenType;
 final class ProcedureParser {
 
     static final int MAX_BLOCK_DEPTH = 100;
+    private static final String SEVERAL_RECEIVERS = "Several receiving fields";
 
     private final TokenCursor c;
     private final ExpressionParser expr;
@@ -65,6 +68,16 @@ final class ProcedureParser {
         this.c = cursor;
         this.expr = new ExpressionParser(cursor);
     }
+
+    /** Stands for a condition that a coverage scan could not read; no check applies to it. */
+    private static final Condition UNREAD = new Relational(new FigurativeOperand(Figurative.ZERO, 0, 0), RelOp.EQ,
+            new FigurativeOperand(Figurative.ZERO, 0, 0));
+
+    /**
+     * Coverage scan only: an unsupported construct was found in the current sentence. What follows may be the rest
+     * of it (AT END, WHEN, END-READ), so words that start no statement are skipped instead of reported.
+     */
+    private boolean afterFinding;
 
     record Body(List<Statement> leading, List<Paragraph> paragraphs) {
     }
@@ -79,8 +92,23 @@ final class ProcedureParser {
             Token t = c.peek();
             if (t.type() == TokenType.WORD && !Keywords.isReserved(t.text())) {
                 if (c.peek(1).isWord("SECTION")) {
-                    throw new UnsupportedFeatureException("SECTIONs in the PROCEDURE DIVISION are not supported ("
+                    UnsupportedFeatureException e = new UnsupportedFeatureException("PROCEDURE DIVISION section",
+                            "SECTIONs in the PROCEDURE DIVISION are not supported ("
                             + t.text() + " SECTION); use paragraphs only", t.line(), t.column());
+                    if (!c.collecting()) {
+                        throw e;
+                    }
+                    c.coverage().unsupported(e);
+                    c.coverage().section();
+                    if (paraName != null) {
+                        paragraphs.add(new Paragraph(paraName.text(), current, paraName.line(), paraName.column()));
+                    }
+                    paraName = c.advance(); // scanned like a paragraph of that name
+                    current = new ArrayList<>();
+                    while (!c.atEof() && !c.atPeriod()) {
+                        c.advance();
+                    }
+                    continue;
                 }
                 if (c.peek(1).type() == TokenType.PERIOD) {
                     if (paraName != null) {
@@ -96,7 +124,11 @@ final class ProcedureParser {
                 c.advance(); // empty sentence
                 continue;
             }
-            current.addAll(sentence());
+            try {
+                current.addAll(sentence());
+            } catch (ParseException e) {
+                stop(e);
+            }
         }
         if (paraName != null) {
             paragraphs.add(new Paragraph(paraName.text(), current, paraName.line(), paraName.column()));
@@ -105,7 +137,12 @@ final class ProcedureParser {
     }
 
     private List<Statement> sentence() {
+        afterFinding = false;
         List<Statement> statements = statementList();
+        while (afterFinding && (c.atWord("ELSE") || c.atWord("END-IF") || c.atWord("END-PERFORM"))) {
+            c.advance(); // belongs to a skipped construct
+            statements.addAll(statementList());
+        }
         Token t = c.peek();
         if (t.type() == TokenType.PERIOD) {
             c.advance();
@@ -133,9 +170,135 @@ final class ProcedureParser {
                     || t.isWord("ELSE") || t.isWord("END-IF") || t.isWord("END-PERFORM")) {
                 return out;
             }
-            out.add(statement());
+            if (afterFinding && !startsStatement(t)) {
+                int from = c.position();
+                skipToStatement();
+                c.markSkipped(from);
+                continue;
+            }
+            out.add(c.collecting() ? scannedStatement() : statement());
         }
     }
+
+    // ------------------------------------------------------------------ coverage scan
+
+    private Statement scannedStatement() {
+        Token verb = c.peek();
+        int start = c.position();
+        c.coverage().statement();
+        try {
+            return statement();
+        } catch (UnsupportedFeatureException e) {
+            report(e, verb);
+        } catch (ParseException e) {
+            if (!explained(start)) {
+                stop(e);
+                return placeholder(verb);
+            }
+        }
+        int reached = c.position();
+        if (reached == start) {
+            skipVerb();
+        }
+        skipToStatement();
+        c.markSkipped(reached);
+        return placeholder(verb);
+    }
+
+    private static Statement placeholder(Token verb) {
+        return new Continue(verb.line(), verb.column(), "");
+    }
+
+    private void report(UnsupportedFeatureException e, Token verb) {
+        c.coverage().unsupported(e, verb.line(), verb.column());
+        afterFinding = true;
+    }
+
+    private void stop(ParseException e) {
+        if (!c.collecting()) {
+            throw e;
+        }
+        c.stop(e);
+    }
+
+    /** Whether an earlier finding explains a syntax error in the text from {@code start} to the current token. */
+    private boolean explained(int start) {
+        return afterFinding || c.coverage().hasCopybooks() || c.touchesUncertainName(start);
+    }
+
+    private boolean startsStatement(Token t) {
+        return t.type() == TokenType.WORD
+                && (Keywords.isVerb(t.text()) || t.isWord("NEXT") && c.peek(1).isWord("SENTENCE")
+                        || StatementSupport.atExec(c));
+    }
+
+    private void skipVerb() {
+        Token verb = c.advance();
+        if (verb.isWord("EXEC")) {
+            while (!c.atEof() && !c.atWord("END-EXEC")) {
+                c.advance();
+            }
+            if (!c.atEof()) {
+                c.advance();
+            }
+        } else if (verb.isWord("EXIT") && c.atWord("PERFORM")) {
+            c.advance();
+        }
+    }
+
+    /** Skips to the next verb, or to the end of the sentence or of the enclosing branch. */
+    private void skipToStatement() {
+        Token t = c.peek();
+        while (t.type() != TokenType.PERIOD && t.type() != TokenType.EOF && !t.isWord("ELSE") && !t.isWord("END-IF")
+                && !t.isWord("END-PERFORM") && !startsStatement(t)) {
+            c.advance();
+            t = c.peek();
+        }
+    }
+
+    /** The condition of an IF. A scan that cannot read it still reads the statements behind it. */
+    private Condition ifCondition(Token verb, int start) {
+        if (!c.collecting()) {
+            return expr.condition();
+        }
+        try {
+            return expr.condition();
+        } catch (UnsupportedFeatureException e) {
+            report(e, verb);
+        } catch (ParseException e) {
+            if (!explained(start)) {
+                throw e;
+            }
+            afterFinding = true;
+        }
+        int reached = c.position();
+        skipToStatement();
+        c.markSkipped(reached);
+        return UNREAD;
+    }
+
+    /** As {@link #ifCondition}, for the phrase of a PERFORM. */
+    private PerformKind scannedPerformKind(boolean outOfLine, Token verb, int start) {
+        if (!c.collecting()) {
+            return performKind(outOfLine);
+        }
+        try {
+            return performKind(outOfLine);
+        } catch (UnsupportedFeatureException e) {
+            report(e, verb);
+        } catch (ParseException e) {
+            if (!explained(start)) {
+                throw e;
+            }
+            afterFinding = true;
+        }
+        int reached = c.position();
+        skipToStatement();
+        c.markSkipped(reached);
+        return new PerformOnce();
+    }
+
+    // ------------------------------------------------------------------ statements
 
     private Statement statement() {
         Token t = c.peek();
@@ -178,8 +341,11 @@ final class ProcedureParser {
                 throw unknownVerb(t);
             }
             default -> {
+                if (StatementSupport.atExec(c)) {
+                    throw TokenCursor.unsupported(t, "EXEC " + c.peek(1).text());
+                }
                 if (Keywords.UNSUPPORTED_VERBS.contains(t.text())) {
-                    throw TokenCursor.unsupported(t, "The " + t.text() + " statement");
+                    throw TokenCursor.unsupported(t, t.text(), "The " + t.text() + " statement");
                 }
                 throw unknownVerb(t);
             }
@@ -317,10 +483,10 @@ final class ProcedureParser {
         Identifier target = StatementSupport.identifier(c);
         boolean rounded = c.acceptWord("ROUNDED");
         if (StatementSupport.atIdentifier(c)) {
-            throw TokenCursor.unsupported(c.peek(), "COMPUTE with several receiving fields");
+            throw TokenCursor.unsupported(c.peek(), SEVERAL_RECEIVERS, "COMPUTE with several receiving fields");
         }
         if (c.atWord("EQUAL")) {
-            throw TokenCursor.unsupported(c.peek(), "COMPUTE ... EQUAL (use =)");
+            throw TokenCursor.unsupported(c.peek(), "COMPUTE ... EQUAL", "COMPUTE ... EQUAL (use =)");
         }
         if (!c.atOperator("=")) {
             throw c.expected("'=' in COMPUTE");
@@ -387,10 +553,10 @@ final class ProcedureParser {
 
     private static void rejectUnsupportedOperandWord(Token t) {
         if (t.isWord("FUNCTION")) {
-            throw TokenCursor.unsupported(t, "FUNCTION (intrinsic functions)");
+            throw TokenCursor.unsupported(t, "FUNCTION", "FUNCTION (intrinsic functions)");
         }
         if (t.type() == TokenType.WORD && Keywords.UNSUPPORTED_FIGURATIVES.contains(t.text())) {
-            throw TokenCursor.unsupported(t, "The figurative constant " + t.text());
+            throw TokenCursor.unsupported(t, t.text(), "The figurative constant " + t.text());
         }
     }
 
@@ -426,7 +592,7 @@ final class ProcedureParser {
 
     private void rejectExtraReceivers(String what) {
         if (StatementSupport.atIdentifier(c)) {
-            throw TokenCursor.unsupported(c.peek(), what);
+            throw TokenCursor.unsupported(c.peek(), SEVERAL_RECEIVERS, what);
         }
     }
 
@@ -448,7 +614,7 @@ final class ProcedureParser {
             throw TokenCursor.unsupported(t, "ON SIZE ERROR");
         }
         if (t.isWord("NOT") && (c.peek(1).isWord("ON") || c.peek(1).isWord("SIZE"))) {
-            throw TokenCursor.unsupported(t, "NOT ON SIZE ERROR");
+            throw TokenCursor.unsupported(t, "ON SIZE ERROR", "NOT ON SIZE ERROR");
         }
     }
 
@@ -459,7 +625,7 @@ final class ProcedureParser {
         enterBlock(verb);
         openIfs++;
         try {
-            Condition cond = expr.condition();
+            Condition cond = ifCondition(verb, start);
             c.acceptWord("THEN");
             String header = text(start);
             List<Statement> thenBranch = statementList();
@@ -497,6 +663,7 @@ final class ProcedureParser {
         Token verb = c.advance();
         Token t = c.peek();
         boolean inline;
+        boolean once = false;
         if (t.type() == TokenType.NUMERIC_LITERAL) {
             inline = true;
         } else if (t.isWord("UNTIL") || t.isWord("VARYING") || t.isWord("WITH") || t.isWord("TEST")) {
@@ -504,7 +671,14 @@ final class ProcedureParser {
         } else if (StatementSupport.atIdentifier(c)) {
             inline = c.peek(1).isWord("TIMES");
         } else if (t.type() == TokenType.WORD && Keywords.isVerb(t.text())) {
-            throw TokenCursor.unsupported(t, "Inline PERFORM without TIMES, UNTIL or VARYING");
+            UnsupportedFeatureException e =
+                    TokenCursor.unsupported(t, "Inline PERFORM without TIMES, UNTIL or VARYING");
+            if (!c.collecting()) {
+                throw e;
+            }
+            report(e, verb);
+            inline = true;
+            once = true;
         } else {
             throw c.expected("a paragraph name, TIMES, UNTIL or VARYING after PERFORM");
         }
@@ -512,13 +686,13 @@ final class ProcedureParser {
         if (!inline) {
             Identifier para = StatementSupport.identifier(c);
             if (c.atWord("THRU") || c.atWord("THROUGH")) {
-                throw TokenCursor.unsupported(c.peek(), "PERFORM ... " + c.peek().text());
+                throw TokenCursor.unsupported(c.peek(), "PERFORM ... THRU", "PERFORM ... " + c.peek().text());
             }
-            PerformKind kind = performKind(true);
+            PerformKind kind = scannedPerformKind(true, verb, start);
             return new Perform(Optional.of(para), kind, List.of(), verb.line(), verb.column(), text(start));
         }
 
-        PerformKind kind = performKind(false);
+        PerformKind kind = once ? new PerformOnce() : scannedPerformKind(false, verb, start);
         String header = text(start);
         enterBlock(verb);
         openInlinePerforms++;

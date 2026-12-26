@@ -226,7 +226,7 @@ public class VerifyApiTest {
     @Test
     void seanceExceptionGives422() throws Exception {
         when(verifier.verify(anyString(), any()))
-                .thenThrow(new UnsupportedFeatureException("EVALUATE is not supported", 12, 12));
+                .thenThrow(new UnsupportedFeatureException("TEST", "EVALUATE is not supported", 12, 12));
         MvcResult result = verifyCall(request(sample("payroll"), ""));
         assertThat(result.getResponse().getStatus()).isEqualTo(422);
         JsonNode error = assertErrorBody(result);

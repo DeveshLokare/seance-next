@@ -41,6 +41,7 @@ Requirements: JDK 21, Maven 3.9+, and GnuCOBOL 3.x (`cobc` on `PATH`) for the `c
 - Fast tests (no GnuCOBOL needed): `mvn test -DexcludedGroups=cobc`
 - Run locally: `mvn -q install -DskipTests`, then `mvn -pl seance-web spring-boot:run`
 - Building or testing `seance-web` on its own needs the reactor: `mvn -pl seance-web -am test` (or any other goal with `-pl seance-web -am`), or a prior `mvn install`. `seance-web` uses the `seance-core` test-jar, which `mvn -pl seance-web` without `-am` does not build.
+- How much of your own COBOL is supported: `scripts/coverage.sh <folder>` (or `scripts\coverage.ps1 <folder>`) lists what blocks each file. It runs none of it.
 - Linux build with GnuCOBOL in Docker: `scripts/test-in-docker.sh` (or `scripts\test-in-docker.ps1`).
 
 ## Architecture
@@ -67,6 +68,7 @@ verifier; no Spring), `seance-web` (Spring Boot API and the static UI). The HTTP
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/translate` `{ source }` | `{ java, className, warnings[], names{} }`: the Java, its public class name (the UI saves it as `<className>.java`), warnings, COBOL-to-Java names |
+| ↳ when something is unsupported | HTTP 422 `{ error, line, column, coverage }`; `coverage` is `{ complete, statements, supported, counts{}, findings[{ construct, message, line, column }] }` and lists every unsupported place (at most 500) |
 | `POST /api/verify` `{ source, runs?, seed? }` | verdict, run counts, seed, failures, minimal counterexample |
 | `POST /api/explain` `{ source }` | summary, paragraph explanations, name suggestions (AI-generated) |
 | `POST /api/haunt` `{ source, runs?, seed? }` | "Haunt the Java": verifies one deliberately broken line of the server's own translation, to show the checker catches it (never accepts Java) |

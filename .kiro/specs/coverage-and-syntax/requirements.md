@@ -42,12 +42,12 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 1. THE core SHALL provide `Seance.coverage(String)`, which returns a Coverage_Report and never throws a SeanceException.
 2. WHEN a program is fully supported, THE Coverage_Report SHALL have no Findings and SHALL be marked complete.
-3. WHEN a program has several unsupported constructs, THE Coverage_Report SHALL contain one Finding per occurrence, in source order, at most 500; the count per construct name SHALL include those over 500.
-4. THE first Finding SHALL have the same message, line and column as the UnsupportedFeatureException that `Seance.translate` throws for the same source.
-5. AFTER a Finding in the DATA DIVISION, THE scan SHALL resume after the period that ends the entry; AFTER a Finding in a statement, at the next verb, scope terminator, ELSE or period of the enclosing block.
+3. WHEN a program has several unsupported constructs, THE Coverage_Report SHALL contain one Finding per statement or data clause that has one (the first in it), in source order, at most 500; the count per construct name SHALL include those over 500.
+4. WHEN `Seance.translate` throws an UnsupportedFeatureException, THE Findings SHALL contain one with the same message, line and column. It need not be the first, because translation checks syntax before meaning.
+5. AFTER a Finding in the DATA DIVISION, THE scan SHALL resume at the next clause of the entry or after its period; AFTER a Finding in a statement, at the next verb, scope terminator, ELSE or period of the enclosing block.
 6. IF a ParseException occurs, THEN THE Coverage_Report SHALL be marked incomplete, with the error's message and position, and SHALL keep the Findings before it.
 7. THE scan SHALL NOT report a construct as unsupported only because an earlier unsupported entry was skipped; an unknown name declared in a skipped entry SHALL NOT be a Finding.
-8. THE Coverage_Report SHALL be a pure function of the source, and `Seance.translate` and `Seance.verify` SHALL behave exactly as before.
+8. THE Coverage_Report SHALL be a pure function of the source, and `Seance.translate` and `Seance.verify` SHALL accept the same programs as before, except that words reserved by GnuCOBOL (`SORT`, `RETURN`, `NEXT`, `WHEN`, `AT`, `INVALID` and others) are no longer accepted as names.
 9. THE repository SHALL provide `scripts/coverage.sh` and `scripts/coverage.ps1`, which take a folder and print, for every COBOL file in it, whether it translates, and a total per construct name sorted by the number of files it blocks.
 
 ### Requirement 3: Coverage in the API and the UI

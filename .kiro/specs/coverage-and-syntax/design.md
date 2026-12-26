@@ -40,17 +40,19 @@ Later milestones add their own topic file. References to `cobol-semantics.md` in
 ```java
 public record Finding(String construct, String message, int line, int column) { }
 public record CoverageReport(List<Finding> findings, Map<String, Integer> counts,
-        int statements, int supported, Optional<Finding> parseError) {
-    public boolean complete() { return parseError.isEmpty(); }
+        int statements, int supported, Optional<Finding> stoppedAt) {
+    public boolean complete() { return stoppedAt.isEmpty(); }
 }
 ```
 
+The implementation differs from the first draft of this section, which had a `Diagnostics` object and an `Unparsed` node:
+
 - `UnsupportedFeatureException` gains `construct()`, a short stable name (`EVALUATE`, `OCCURS`, `COMP-3`). Existing constructors derive it from the call sites; the messages do not change.
-- The parser classes take a `Diagnostics` object. `FailFast` throws at once and is what `translate` uses. `Collecting` records the Finding, moves the `TokenCursor` to the Recovery_Point, and returns an `Unparsed` placeholder node.
-- `Unparsed` exists only in collecting mode. The emitter never sees it: `translate` cannot create one.
-- A skipped statement that opens a block (`READ ... AT END`, for example) is skipped to its scope terminator when it has one, so its inner statements are still scanned and `END-READ` causes no false error.
-- Names declared in skipped data entries go into a set of "unknown because skipped" names. In collecting mode the Validator does not report uses of them.
-- The Validator also runs with `Diagnostics`, so its unsupported cases (division in a condition, for example) are listed too. Findings of all stages are merged by position.
+- The parser and the Validator take an optional `CoverageCollector`. `translate` passes none, and the first error is thrown. With a collector they record the Finding, move the `TokenCursor` to the Recovery_Point, and put a `CONTINUE` in place of the statement. That program is never emitted.
+- A statement is skipped only to the next verb, so the statements inside `READ ... AT END` or `EVALUATE` are still scanned. Until the sentence ends, words that start no statement (`WHEN`, `NOT AT END`, `END-READ`) are taken as the rest of the skipped one.
+- The lexer always reads the whole source and returns its errors. An unreadable character inside a skipped statement (`EXEC SQL ... :NAME`) is ignored; anywhere else it ends the scan.
+- Names declared in skipped data entries are "uncertain", and so is every undeclared name once a `COPY` was skipped. The Validator does not check statements that use them.
+- The Validator also runs with the collector, so its unsupported cases (division in a condition, for example) are listed too. Findings of all stages are merged by position.
 - `CoverageMain` in `seance-core` backs the two scripts. It reads files as ISO-8859-1 and never runs `cobc`.
 
 ## Source format
@@ -108,7 +110,7 @@ if (sizeError) { ... } else { ... }
 
 ## Correctness properties
 
-1. **Coverage agrees with translate.** For any source, `coverage` has no Findings and is complete if and only if the Front_End and Validator accept it; otherwise its first entry equals the thrown error. *Requirements 2.1, 2.2, 2.4*
+1. **Coverage agrees with translate.** For any source, `coverage` has no Findings and is complete if and only if the Front_End and Validator accept it; otherwise it contains the thrown error. *Requirements 2.1, 2.2, 2.4*
 2. **Coverage finds every insertion.** Inserting k unsupported statements at random statement positions of a generated program yields exactly k Findings at those lines. *2.3, 2.5, 2.7*
 3. **Formats are equivalent.** A program printed in fixed format, with random continuation breaks, and in free format parses to equal ASTs. *4.1 to 4.5*
 4. **Abbreviations expand correctly.** An abbreviated condition and its written-out form evaluate alike in `cobc` and in Java. *8.1, 8.2*
@@ -126,4 +128,4 @@ if (sizeError) { ... } else { ... }
 ## Risks
 
 - **Recovery can cascade.** Property 2 guards against it. When recovery cannot be made reliable for a construct, stopping there with an incomplete report is better than false Findings.
-- **The diagnostics change touches every parser class.** It is done first, with no new syntax, while the existing 1,000+ tests still describe the behaviour exactly.
+- **The change touches every parser class.** It is done first, with no new syntax, while the existing 1,000+ tests still describe the behaviour exactly.

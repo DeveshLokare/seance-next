@@ -27,6 +27,12 @@ character in it; a file over 50 KB (51,201 bytes or more); a file with Latin-1 b
       verification result are cleared. Opening a file right after loading a sample (no edits) does
       not ask.
 
+## Unsupported constructs
+- [ ] Paste a program with `GO TO`, `EVALUATE` and `CALL`, press Summon. Under the error, a list opens with the
+      number of unsupported places, one label per construct and one entry per place.
+- [ ] Click an entry, and reach one with Tab and press Enter: the editor scrolls to that line and selects it.
+- [ ] Edit the text or load a sample: the list disappears. A plain syntax error shows no list.
+
 ## Download the Java
 - [ ] **Disabled before Summon.** On first load **Download .java** is disabled with "Available after
       a successful Summon."

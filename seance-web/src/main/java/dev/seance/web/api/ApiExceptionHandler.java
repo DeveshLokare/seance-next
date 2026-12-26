@@ -32,6 +32,11 @@ public class ApiExceptionHandler {
         return ErrorResponses.entity(HttpStatus.UNPROCESSABLE_ENTITY, new ErrorBody(message, e.line(), e.column()));
     }
 
+    @ExceptionHandler(UnsupportedSourceException.class)
+    ResponseEntity<ErrorBody> unsupported(UnsupportedSourceException e) {
+        return ErrorResponses.entity(HttpStatus.UNPROCESSABLE_ENTITY, e.body());
+    }
+
     @ExceptionHandler(SourceTooLargeException.class)
     ResponseEntity<ErrorBody> sourceTooLarge(SourceTooLargeException e) {
         return ErrorResponses.entity(HttpStatus.PAYLOAD_TOO_LARGE, e.getMessage());

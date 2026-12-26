@@ -1,13 +1,17 @@
 package dev.seance.core.parser;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
 import dev.seance.core.ParseException;
 import dev.seance.core.SeanceException;
+import dev.seance.core.UnsupportedFeatureException;
 import dev.seance.core.ast.Program;
+import dev.seance.core.coverage.CoverageCollector;
 import dev.seance.core.lexer.Lexer;
 import dev.seance.core.lexer.Token;
+import dev.seance.core.lexer.TokenType;
 import dev.seance.core.source.NormalizedLine;
 import dev.seance.core.source.SourceNormalizer;
 
@@ -35,27 +39,95 @@ public final class FrontEnd {
 
     /**
      * Runs the stages so that the reported error is the first one in source order (Req 19.6): a
-     * normalizer or lexer error is held back while the tokens before it are parsed, and a parser error
-     * wins if it lies earlier. A parser error at the artificial end of a truncated token stream does not
-     * count, because it is only a consequence of the held-back error.
+     * normalizer or lexer error is held back while the source is parsed, and a parser error
+     * wins if it lies earlier. The normalizer cuts the source off at its error; a parser error at that
+     * artificial end does not count, because it is only a consequence of the cut.
      */
     private Program run(String source, Parser parser) {
         SourceNormalizer.Result normalized = normalizer.normalizePartial(source);
-        Lexer.Result lexed = lexer.tokenizePartial(normalized.lines());
-        SeanceException pending = lexed.error() != null ? lexed.error() : normalized.error();
+        Lexer.LenientResult lexed = lexer.tokenizeLenient(normalized.lines());
+        SeanceException pending = lexed.errors().isEmpty() ? normalized.error() : lexed.errors().get(0);
         if (pending == null) {
             return parser.parse(lexed.tokens());
         }
         try {
             parser.parse(lexed.tokens());
         } catch (SeanceException parseError) {
-            Token at = parser.currentToken();
-            boolean atArtificialEnd = at != null && at.type() == dev.seance.core.lexer.TokenType.EOF;
-            if (!atArtificialEnd && before(parseError, pending)) {
+            if (parserFirst(parseError, parser.currentToken(), pending, normalized)) {
                 throw parseError;
             }
         }
         throw pending;
+    }
+
+    private static boolean parserFirst(SeanceException parseError, Token reached, SeanceException pending,
+                                       SourceNormalizer.Result normalized) {
+        boolean atArtificialEnd = normalized.error() != null && reached != null && reached.type() == TokenType.EOF;
+        return !atArtificialEnd && before(parseError, pending);
+    }
+
+    /**
+     * Reads the whole source, recording every unsupported construct in {@code coverage} instead of stopping at the
+     * first one.
+     *
+     * @return the parts that were understood, or null when there is too little for the Validator
+     */
+    public Program scan(String source, CoverageCollector coverage) {
+        SourceNormalizer.Result normalized = normalizer.normalizePartial(source);
+        Lexer.LenientResult lexed = lexer.tokenizeLenient(normalized.lines());
+        for (SeanceException e : lexed.errors()) {
+            if (e instanceof UnsupportedFeatureException u) {
+                coverage.unsupported(u);
+            }
+        }
+        List<Token> tokens = withoutCopy(lexed.tokens(), coverage);
+        Parser parser = new Parser();
+        Program program = parser.scan(tokens, coverage);
+
+        // The scan ends at the first error that no unsupported construct explains. Its order
+        // is that of run().
+        SeanceException unreadable = normalized.error();
+        for (SeanceException e : lexed.errors()) {
+            // Text inside a skipped construct may be unreadable, but not the text that the construct was found at.
+            boolean explained = parser.wasSkipped(e.line(), e.column()) && !coverage.hasFindingAt(e.line(), e.column());
+            if (!(e instanceof UnsupportedFeatureException) && !explained
+                    && (unreadable == null || before(e, unreadable))) {
+                unreadable = e;
+            }
+        }
+        if (normalized.error() instanceof UnsupportedFeatureException u) {
+            coverage.unsupported(u);
+        }
+        SeanceException parseError = coverage.stop().orElse(null);
+        if (parseError != null
+                && (unreadable == null || parserFirst(parseError, parser.stoppedAt(), unreadable, normalized))) {
+            coverage.dropFindingsAfter(parser.stoppedAt().line(), parser.stoppedAt().column());
+        } else if (unreadable != null) {
+            coverage.cutOff(unreadable);
+        }
+        return program;
+    }
+
+    /** Removes COPY statements; the period stays when it ends an entry or a sentence that began before COPY. */
+    private static List<Token> withoutCopy(List<Token> tokens, CoverageCollector coverage) {
+        List<Token> out = new ArrayList<>(tokens.size());
+        for (int i = 0; i < tokens.size(); i++) {
+            Token t = tokens.get(i);
+            if (!t.isWord("COPY")) {
+                out.add(t);
+                continue;
+            }
+            coverage.unsupported(TokenCursor.copy(t));
+            coverage.copybook();
+            while (tokens.get(i).type() != TokenType.PERIOD && tokens.get(i).type() != TokenType.EOF) {
+                i++;
+            }
+            boolean ownSentence = out.isEmpty() || out.get(out.size() - 1).type() == TokenType.PERIOD;
+            if (tokens.get(i).type() == TokenType.EOF || !ownSentence) {
+                out.add(tokens.get(i));
+            }
+        }
+        return out;
     }
 
     private static boolean before(SeanceException a, SeanceException b) {

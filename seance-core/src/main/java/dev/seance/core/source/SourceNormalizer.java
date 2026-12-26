@@ -92,7 +92,7 @@ public final class SourceNormalizer {
                 }
                 return; // comment or debug line
             }
-            case '-' -> throw new UnsupportedFeatureException(
+            case '-' -> throw new UnsupportedFeatureException("Continuation line",
                     "Continuation lines (indicator '-' in column 7) are not supported",
                     lineNumber, INDICATOR_INDEX + 1);
             case ' ' -> {

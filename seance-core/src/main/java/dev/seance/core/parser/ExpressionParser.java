@@ -141,7 +141,7 @@ final class ExpressionParser {
             }
             case WORD -> {
                 if (t.isWord("FUNCTION")) {
-                    throw TokenCursor.unsupported(t, "FUNCTION (intrinsic functions)");
+                    throw TokenCursor.unsupported(t, "FUNCTION", "FUNCTION (intrinsic functions)");
                 }
                 if (Keywords.FIGURATIVE_ZERO.contains(t.text())) {
                     c.advance();
@@ -152,7 +152,7 @@ final class ExpressionParser {
                     return new E(new FigurativeOperand(Figurative.SPACE, t.line(), t.column()), 1);
                 }
                 if (Keywords.UNSUPPORTED_FIGURATIVES.contains(t.text())) {
-                    throw TokenCursor.unsupported(t, "The figurative constant " + t.text());
+                    throw TokenCursor.unsupported(t, t.text(), "The figurative constant " + t.text());
                 }
                 if (Keywords.isReserved(t.text())) {
                     throw c.expected("an operand (identifier, literal or '(')");
@@ -300,7 +300,7 @@ final class ExpressionParser {
             c.advance();
             c.acceptWord("THAN");
             if (c.atWord("OR") && c.peek(1).isWord("EQUAL")) {
-                throw TokenCursor.unsupported(t, t.text() + " THAN OR EQUAL TO (use >= or <=)");
+                throw TokenCursor.unsupported(t, "THAN OR EQUAL TO", t.text() + " THAN OR EQUAL TO (use >= or <=)");
             }
             return t.isWord("GREATER") ? RelOp.GT : RelOp.LT;
         }
@@ -335,7 +335,7 @@ final class ExpressionParser {
     }
 
     private static UnsupportedFeatureException abbreviated(Token t) {
-        return new UnsupportedFeatureException(
+        return new UnsupportedFeatureException("Abbreviated condition",
                 "Abbreviated combined conditions (such as A = 1 OR 2) are not supported; repeat the subject",
                 t.line(), t.column());
     }

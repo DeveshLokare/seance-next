@@ -41,6 +41,20 @@ public final class ApiTestSupport {
         List<String> fields = new ArrayList<>();
         body.fieldNames().forEachRemaining(fields::add);
         assertThat(fields).containsExactly("error", "line", "column");
+        return assertErrorFields(body);
+    }
+
+    /** As {@link #assertErrorBody}, for the translate error that also has {@code coverage}. */
+    public static JsonNode assertCoverageBody(MvcResult result) throws Exception {
+        assertThat(result.getResponse().getContentType()).startsWith("application/json");
+        JsonNode body = body(result);
+        List<String> fields = new ArrayList<>();
+        body.fieldNames().forEachRemaining(fields::add);
+        assertThat(fields).containsExactly("error", "line", "column", "coverage");
+        return assertErrorFields(body);
+    }
+
+    private static JsonNode assertErrorFields(JsonNode body) {
         assertThat(body.get("error").isTextual()).isTrue();
         assertThat(body.get("line").isInt()).isTrue();
         assertThat(body.get("column").isInt()).isTrue();

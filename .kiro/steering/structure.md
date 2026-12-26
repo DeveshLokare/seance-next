@@ -25,6 +25,7 @@ seance/
 │       ├── parser/                # Parser (recursive descent)
 │       ├── semantic/              # SymbolTable, Validator (unknown names, type misuse, unsupported features, recursive PERFORM)
 │       ├── Seance.java, TranslationResult.java, TranslationException.java   # translate(String) facade, result record, error type
+│       ├── coverage/              # CoverageCollector, CoverageReport, Finding (Seance.coverage), CoverageMain (scripts/coverage)
 │       ├── translate/             # NameMapper, JavaNames, LocalScope, JavaEmitter, ExpressionEmitter, SourceWriter, MethodSplitter,
 │       │                          # JavaCompilation, CompilationResult, CompilerDiagnostic
 │       ├── verify/                # ProcessLauncher, BoundedCapture, VerificationContext, CobcLookup, CobcRunner, CobcStatus, CobolSession, ProcessRun, HarnessUnavailableException, JavaRunner, JavaSession, HarnessFrames, ProtocolException, InputGenerator (SchemaBuilder, SchemaEntry, InputSchema, LineValidity, NumericDomain, AlphanumericDomain), RunComparator, Verdicts, Shrinker, Verifier, CobolPreparer, JavaPreparer, EquivalenceChecker, VerificationReport (Verdict, ComparisonKind, RunComparison, FailureDetail, ShrunkFailure, Timings, RunRecord; RunRecords applies the size limits), VerifyOptions; OutcomeKind, RunOutcome, TestInput, Preparation, RunSession; JavaMutator (single-site mutants of generated Java: the mutation properties and Verifier.verifyMutant)
@@ -43,6 +44,7 @@ seance/
 ├── samples/                       # demo programs: <name>.cbl (fixed format) + <name>.md (title + one-line description) + <name>.explain.json (stored explanation)
 ├── verification/                  # GnuCOBOL probes: <probe>.cbl + optional .in + recorded .expected; README.md lists them
 ├── scripts/                       # cobc-run.sh/.ps1 (compile+run one .cbl in the dev image), run-probes.sh/.ps1,
+│                                  # coverage.sh/.ps1 <folder> (what blocks each COBOL file),
 │                                  # test-in-docker.sh/.ps1 (full build in the test image), docker/test-build.sh (runs inside it),
 │                                  # smoke-test.sh/.ps1 <base-url> (checks a running instance), regenerate-explanations.sh/.ps1
 ├── deploy/                        # docker-compose.yml (seance + caddy), Caddyfile, .env.example (.env is gitignored)
@@ -82,7 +84,7 @@ COBOL text  → CobcRunner (cobc -x, then run binary as child) ─────�
 - In tests: `Path.of(CobolNumeric.class.getProtectionDomain().getCodeSource().getLocation().toURI())`.
 
 ## HTTP API (`seance-web`)
-Every error (status 400 or above) is `{ error, line, column }` (line and column 0 unless the error is a `SeanceException`). Every POST takes `application/json`; bodies over 128 KB give 413, a `source` over 50 KB (UTF-8) gives 413.
+Every error (status 400 or above) is `{ error, line, column }`, plus `coverage` when `/api/translate` meets an unsupported construct (line and column 0 unless the error is a `SeanceException`). Every POST takes `application/json`; bodies over 128 KB give 413, a `source` over 50 KB (UTF-8) gives 413.
 - `POST /api/translate` `{ source }` → `{ java, className, warnings[], names{ cobolName: javaName } }` (`names` in name-map order)
 - `POST /api/verify` `{ source, runs? (1–200, default 100), seed? (decimal string) }` → `{ passed, verdict, message, runsRequested, runs, runsMatched, runsMismatched, runsInconclusive, seed (string), cobcVersion, timings{…Millis}, failures[{ run, input[], expected, actual, expectedKind, actualKind, firstDifferenceLine }], shrunk{ …failure fields, candidatesTried, candidatesAccepted, budgetExhausted } | null, diagnostics, runRecords[{ index, inputLines[], outcome, comparison, detailsOmitted, cobolKind?, javaKind?, cobolOutput?, javaOutput?, truncated?, firstDifferenceLine?, cobolMillis?, javaMillis? }] }` (one record per executed run; schema in the README); `passed`, `runs` and `failures` keep their original meaning. BUSY → 429 with `Retry-After: 5`.
 - `POST /api/explain` `{ source }` → `{ status: "OK"|"UNAVAILABLE"|"DAILY_LIMIT", message, origin: "sample"|"cache"|"model"|"none", summary, paragraphs[{ name, explanation }], nameSuggestions{} }` (stored sample explanation first, then the 256-entry cache, then one model call shared by identical concurrent requests)

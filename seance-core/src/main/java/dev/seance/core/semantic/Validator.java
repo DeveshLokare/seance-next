@@ -48,6 +48,7 @@ import dev.seance.core.ast.Operand;
 import dev.seance.core.ast.Or;
 import dev.seance.core.ast.Paragraph;
 import dev.seance.core.ast.Perform;
+import dev.seance.core.ast.PerformKind;
 import dev.seance.core.ast.PerformOnce;
 import dev.seance.core.ast.PerformTimes;
 import dev.seance.core.ast.PerformUntil;
@@ -63,6 +64,7 @@ import dev.seance.core.ast.StringValue;
 import dev.seance.core.ast.SubtractFrom;
 import dev.seance.core.ast.SubtractGiving;
 import dev.seance.core.ast.UnaryMinus;
+import dev.seance.core.coverage.CoverageCollector;
 
 /**
  * Semantic checks of Req 17. Walks the program in source order (data division, leading statements,
@@ -72,7 +74,7 @@ import dev.seance.core.ast.UnaryMinus;
 public final class Validator {
 
     public Program validate(Program program) {
-        Run run = new Run();
+        Run run = new Run(null);
         try {
             return run.validate(program);
         } catch (SeanceException e) {
@@ -82,9 +84,17 @@ public final class Validator {
         }
     }
 
+    /**
+     * Checks a program that a coverage scan has read: records every unsupported construct in {@code coverage}
+     * instead of stopping at the first one, and ignores names that the scan knows too little about.
+     */
+    public void scan(Program program, CoverageCollector coverage) {
+        new Run(coverage).scan(program);
+    }
+
     /** The checks without the exception boundary; used by robustness tests to detect internal bugs. */
     Program validateUnguarded(Program program) {
-        return new Run().validate(program);
+        return new Run(null).validate(program);
     }
 
     static ParseException internalError(Throwable cause, int line, int column) {
@@ -99,11 +109,83 @@ public final class Validator {
             + " GnuCOBOL's divide-by-zero behaviour in conditions is inconsistent. Compute the value into a field"
             + " first (COMPUTE WS-TEMP = A / B) and compare that field instead.";
 
+    /** Ends one check of a coverage scan without a result, because a name in it was not read completely. */
+    private static final class UncertainName extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        static final UncertainName INSTANCE = new UncertainName();
+
+        private UncertainName() {
+            super(null, null, false, false);
+        }
+    }
+
     private static final class Run {
+        /** Null in a translation, where the first error ends validation. */
+        private final CoverageCollector coverage;
         private SymbolTable symbols;
         /** Position of the statement being checked, for the exception boundary. */
         int line = 1;
         int column = 1;
+
+        Run(CoverageCollector coverage) {
+            this.coverage = coverage;
+        }
+
+        void scan(Program program) {
+            symbols = new SymbolTable(program, coverage);
+            program.workingStorage().forEach(this::scanValue);
+            program.leadingStatements().forEach(this::scan);
+            program.paragraphs().forEach(p -> p.statements().forEach(this::scan));
+            line = 0;
+            column = 0;
+            check(() -> checkPerformCycles(program));
+        }
+
+        private void scanValue(DataItem item) {
+            if (!coverage.isUncertain(item.name(), true)) {
+                check(() -> checkOwnValue(item));
+            }
+            item.children().forEach(this::scanValue);
+        }
+
+        /** The parts of a block are checked one by one, so that a finding in one does not hide the others. */
+        private void scan(Statement s) {
+            at(s);
+            switch (s) {
+                case If x -> {
+                    check(() -> condition(x.condition()));
+                    x.thenBranch().forEach(this::scan);
+                    x.elseBranch().forEach(this::scan);
+                }
+                case Perform x -> {
+                    check(() -> performTarget(x));
+                    check(() -> performKind(x.kind()));
+                    x.inlineBody().forEach(this::scan);
+                }
+                default -> check(() -> statement(s));
+            }
+        }
+
+        private void check(Runnable check) {
+            try {
+                check.run();
+            } catch (UnsupportedFeatureException e) {
+                if (line == 0) {
+                    coverage.unsupported(e, e.line(), e.column());
+                } else {
+                    coverage.unsupported(e, line, column);
+                }
+            } catch (ParseException e) {
+                coverage.stopped(e);
+            } catch (UncertainName e) {
+                // Nothing can be said about this part.
+            }
+        }
+
+        private void at(Statement s) {
+            line = pos(s.line());
+            column = pos(s.column());
+        }
 
         Program validate(Program program) {
             symbols = new SymbolTable(program);
@@ -125,6 +207,13 @@ public final class Validator {
         // ---------------------------------------------------------------- data
 
         private void checkValue(DataItem item) {
+            checkOwnValue(item);
+            for (DataItem child : item.children()) {
+                checkValue(child);
+            }
+        }
+
+        private void checkOwnValue(DataItem item) {
             if (item.value().isPresent() && item.pic().isPresent()) {
                 boolean numeric = item.pic().get() instanceof NumericPic;
                 if (item.pic().get() instanceof NumericPic pic && !pic.signed()
@@ -145,16 +234,12 @@ public final class Validator {
                             pos(item.valueLine()), pos(item.valueColumn()));
                 }
             }
-            for (DataItem child : item.children()) {
-                checkValue(child);
-            }
         }
 
         // ---------------------------------------------------------------- statements
 
         private void statement(Statement s) {
-            line = pos(s.line());
-            column = pos(s.column());
+            at(s);
             switch (s) {
                 case Move m -> move(m);
                 case AddTo a -> {
@@ -229,11 +314,13 @@ public final class Validator {
                 DataItem t = elementary(target, "MOVE");
                 boolean targetNumeric = t.pic().get() instanceof NumericPic;
                 if (targetNumeric && source == Kind.ALPHANUMERIC) {
-                    throw new UnsupportedFeatureException("Alphanumeric-to-numeric MOVE into " + t.name()
+                    throw new UnsupportedFeatureException("Alphanumeric to numeric MOVE",
+                            "Alphanumeric-to-numeric MOVE into " + t.name()
                             + " is not supported (use ACCEPT to read numbers)", line(m), column(m));
                 }
                 if (!targetNumeric && source == Kind.NUMERIC && !movableToAlphanumeric(m.source())) {
-                    throw new UnsupportedFeatureException("Numeric-to-alphanumeric MOVE into " + t.name()
+                    throw new UnsupportedFeatureException("Numeric to alphanumeric MOVE",
+                            "Numeric-to-alphanumeric MOVE into " + t.name()
                             + " is only supported from an unsigned integer item or literal", line(m), column(m));
                 }
             }
@@ -252,13 +339,25 @@ public final class Validator {
         }
 
         private void perform(Perform p) {
+            performTarget(p);
+            performKind(p.kind());
+            p.inlineBody().forEach(this::statement);
+        }
+
+        private void performTarget(Perform p) {
             p.paragraph().ifPresent(target -> {
                 if (!symbols.isParagraph(target.name())) {
+                    if (coverage != null && coverage.isUncertain(target.name(), false)) {
+                        throw UncertainName.INSTANCE;
+                    }
                     throw new ParseException("PERFORM names unknown paragraph " + target.name(),
                             pos(target.line()), pos(target.column()));
                 }
             });
-            switch (p.kind()) {
+        }
+
+        private void performKind(PerformKind kind) {
+            switch (kind) {
                 case PerformOnce k -> {
                 }
                 case PerformTimes k -> {
@@ -273,7 +372,6 @@ public final class Validator {
                     condition(k.until());
                 }
             }
-            p.inlineBody().forEach(this::statement);
         }
 
         private void displayOperand(DisplayOperand o) {
@@ -295,7 +393,7 @@ public final class Validator {
                     arithmetic(b.left());
                     if (b.op() == BinOp.POW && !isNonNegativeIntegerLiteral(b.right())) {
                         Identifier at = leftmost(b.right());
-                        throw new UnsupportedFeatureException(
+                        throw new UnsupportedFeatureException("Variable exponent",
                                 "The exponent of ** must be a non-negative integer literal", pos(at.line()), pos(at.column()));
                     }
                     arithmetic(b.right());
@@ -328,7 +426,7 @@ public final class Validator {
                     if (left == Kind.NUMERIC && right == Kind.ALPHANUMERIC
                             || left == Kind.ALPHANUMERIC && right == Kind.NUMERIC) {
                         Identifier at = leftmost(r.left());
-                        throw new UnsupportedFeatureException(
+                        throw new UnsupportedFeatureException("Mixed comparison",
                                 "Comparing an alphanumeric operand with a numeric operand is not supported",
                                 pos(at.line()), pos(at.column()));
                     }
@@ -337,7 +435,7 @@ public final class Validator {
                     rejectDivision(s.operand());
                     if (comparand(s.operand()) == Kind.ALPHANUMERIC) {
                         Identifier at = leftmost(s.operand());
-                        throw new UnsupportedFeatureException(
+                        throw new UnsupportedFeatureException("Sign condition on text",
                                 "A sign condition (" + s.sign() + ") on an alphanumeric operand is not supported",
                                 pos(at.line()), pos(at.column()));
                     }
@@ -366,7 +464,7 @@ public final class Validator {
                     if (b.op() == BinOp.DIV && !(b.right() instanceof NumberLiteral n && n.value().signum() != 0)) {
                         Identifier at = leftmost(b.right());
                         boolean synthetic = at.line() == 0;
-                        throw new UnsupportedFeatureException(DIVISION_IN_CONDITION,
+                        throw new UnsupportedFeatureException("Division in a condition", DIVISION_IN_CONDITION,
                                 pos(synthetic ? line : at.line()), pos(synthetic ? column : at.column()));
                     }
                     rejectDivision(b.left());
@@ -447,11 +545,14 @@ public final class Validator {
 
         /** Resolves a data reference that must be an elementary item. */
         private DataItem elementary(Identifier id, String context) {
+            if (coverage != null && coverage.isUncertain(id.name(), symbols.dataItem(id.name()).isPresent())) {
+                throw UncertainName.INSTANCE;
+            }
             DataItem item = symbols.dataItem(id.name()).orElseThrow(() -> new ParseException(
                     "Unknown identifier " + id.name() + " (not declared in WORKING-STORAGE)",
                     pos(id.line()), pos(id.column())));
             if (item.isGroup()) {
-                throw new UnsupportedFeatureException("Group item " + id.name() + " cannot be used in " + context
+                throw new UnsupportedFeatureException("Group item as an operand", "Group item " + id.name() + " cannot be used in " + context
                         + "; only elementary items are supported", pos(id.line()), pos(id.column()));
             }
             return item;
@@ -507,7 +608,8 @@ public final class Validator {
                     java.util.Collections.reverse(ordered);
                     cycle.addAll(ordered.subList(ordered.indexOf(e.target()), ordered.size()));
                     cycle.add(e.target());
-                    throw new UnsupportedFeatureException("Recursive PERFORM is not supported: "
+                    throw new UnsupportedFeatureException("Recursive PERFORM",
+                            "Recursive PERFORM is not supported: "
                             + String.join(" -> ", cycle), pos(e.perform().line()), pos(e.perform().column()));
                 }
                 if (!done.contains(e.target())) {

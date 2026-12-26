@@ -6,6 +6,14 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (coverage report)
+- When a program uses something unsupported, Summon now lists every such place instead of only the first: counts per construct, how many statements can be translated, and a clickable list. `POST /api/translate` adds `coverage` to that 422 body; `error`, `line` and `column` are unchanged.
+- `scripts/coverage.sh` and `.ps1` `<folder>`: the same for every COBOL file in a folder, with the constructs that block the most files first. They run nothing and need no GnuCOBOL.
+- `seance-core`: `Seance.coverage(String)`, package `coverage`, and `UnsupportedFeatureException.construct()`.
+### Changed (front end)
+- `SORT`, `MERGE`, `RELEASE`, `RETURN`, `CANCEL`, `GENERATE`, `INITIATE`, `TERMINATE` and `EXEC SQL|CICS|DLI` are reported as unsupported instead of as unknown statements, and separator commas and semicolons as unsupported instead of as unexpected characters.
+- Words that GnuCOBOL reserves (the verbs above, `NEXT`, `SENTENCE`, `WHEN`, `AT`, `INVALID`, some `END-` words) are no longer accepted as names. `MOVE 1 TO A NEXT SENTENCE` was read as a second target called `NEXT`.
+- The lexer reads the whole source even after an error, so an unreadable character no longer causes a misleading parser error in front of it.
 ### Added (coverage-and-syntax, ground truth)
 - `docs/ROADMAP.md` and six specs for batch COBOL-85. `verification/`: probes S1 to S11 for the syntax of milestone 1, recorded with GnuCOBOL 3.2.0 in Docker. No change to translation or verification yet.
 - `.kiro/steering/cobol-semantics.md` is split: a short core that is always loaded, and four `semantics-*.md` files that load by topic.

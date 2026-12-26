@@ -53,6 +53,12 @@
           <span class="loading" id="summon-loading" hidden>Summoning…</span>
         </div>
         <div class="message error" id="translate-error" role="alert" hidden></div>
+        <details class="coverage" id="coverage" hidden>
+          <summary id="coverage-summary"></summary>
+          <p class="note" id="coverage-note" hidden></p>
+          <ul class="coverage-counts" id="coverage-counts" aria-label="Unsupported constructs, most frequent first"></ul>
+          <ol class="coverage-findings" id="coverage-findings" aria-label="Every place, in source order"></ol>
+        </details>
         <div class="message" id="file-message" role="status" hidden></div>
       </section>
 

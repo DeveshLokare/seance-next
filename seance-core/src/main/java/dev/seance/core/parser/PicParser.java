@@ -42,10 +42,12 @@ public final class PicParser {
                     }
                     if (signed) {
                         throw new UnsupportedFeatureException(
+                                "PIC form",
                                 "PIC " + pic + ": more than one 'S' is not supported", line, column);
                     }
                     if (i != 0) {
                         throw new UnsupportedFeatureException(
+                                "PIC form",
                                 "PIC " + pic + ": 'S' is only supported as the first symbol", line, column);
                     }
                     signed = true;
@@ -59,6 +61,7 @@ public final class PicParser {
                     }
                     if (seenV) {
                         throw new UnsupportedFeatureException(
+                                "PIC form",
                                 "PIC " + pic + ": more than one 'V' is not supported", line, column);
                     }
                     seenV = true;
@@ -104,14 +107,17 @@ public final class PicParser {
                             intDigits += count;
                         }
                         if (intDigits + decDigits > MAX_DIGITS) {
-                            throw new UnsupportedFeatureException("PIC " + pic + " has more than " + MAX_DIGITS
+                            throw new UnsupportedFeatureException("More than 18 digits",
+                                    "PIC " + pic + " has more than " + MAX_DIGITS
                                     + " digits; at most " + MAX_DIGITS + " are supported", line, column);
                         }
                     }
                 }
                 case '(' -> throw new UnsupportedFeatureException(
+                        "PIC form",
                         "PIC " + pic + ": repetition '(' is only supported after '9' or 'X'", line, column);
                 default -> throw new UnsupportedFeatureException(
+                        isEditingSymbol(c) ? "Edited PIC" : "PIC symbol",
                         "PIC " + pic + ": PIC symbol '" + c + "' is not supported"
                                 + (isEditingSymbol(c) ? " (edited PICs are not supported)" : ""),
                         line, column);
@@ -129,12 +135,14 @@ public final class PicParser {
     private static void rejectRepetition(String s, int i, char symbol, String pic, int line, int column) {
         if (i < s.length() && s.charAt(i) == '(') {
             throw new UnsupportedFeatureException(
+                    "PIC form",
                     "PIC " + pic + ": repetition of '" + symbol + "' is not supported", line, column);
         }
     }
 
     private static UnsupportedFeatureException mixed(String pic, int line, int column) {
         return new UnsupportedFeatureException(
+                "PIC form",
                 "PIC " + pic + ": mixing 'X' with '9', 'S' or 'V' is not supported", line, column);
     }
 

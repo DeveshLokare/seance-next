@@ -38,7 +38,7 @@ class FrontEndBoundaryTest {
 
     @Test
     void seanceExceptionsPassThroughUnchanged() {
-        UnsupportedFeatureException original = new UnsupportedFeatureException("x", 3, 4);
+        UnsupportedFeatureException original = new UnsupportedFeatureException("TEST", "x", 3, 4);
         Throwable t = catchThrowable(() -> FrontEnd.guarded(() -> {
             throw original;
         }, () -> null));

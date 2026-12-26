@@ -1,9 +1,12 @@
 package dev.seance.core.parser;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import dev.seance.core.ParseException;
 import dev.seance.core.UnsupportedFeatureException;
+import dev.seance.core.coverage.CoverageCollector;
 import dev.seance.core.lexer.Token;
 import dev.seance.core.lexer.TokenType;
 
@@ -12,8 +15,17 @@ final class TokenCursor {
 
     private final List<Token> tokens;
     private int pos;
+    /** Null in a translation, where the first error ends parsing. */
+    private final CoverageCollector coverage;
+    private Token stoppedAt;
+    private final Set<Long> skipped = new HashSet<>();
 
     TokenCursor(List<Token> tokens) {
+        this(tokens, null);
+    }
+
+    TokenCursor(List<Token> tokens, CoverageCollector coverage) {
+        this.coverage = coverage;
         if (tokens.isEmpty() || tokens.get(tokens.size() - 1).type() != TokenType.EOF) {
             throw new IllegalArgumentException("token list must end with EOF");
         }
@@ -24,8 +36,7 @@ final class TokenCursor {
     Token peek() {
         Token t = tokens.get(pos);
         if (t.isWord("COPY")) {
-            throw new UnsupportedFeatureException("COPY is not supported (copybooks are out of scope)",
-                    t.line(), t.column());
+            throw copy(t);
         }
         return t;
     }
@@ -104,8 +115,67 @@ final class TokenCursor {
         return new ParseException("Expected " + expected + " but found " + t.describe(), t.line(), t.column());
     }
 
+    static UnsupportedFeatureException copy(Token t) {
+        return new UnsupportedFeatureException("COPY", "COPY is not supported (copybooks are out of scope)",
+                t.line(), t.column());
+    }
+
+    /** For a construct whose description {@code what} is already short and always the same. */
     static UnsupportedFeatureException unsupported(Token t, String what) {
-        return new UnsupportedFeatureException(what + " is not supported", t.line(), t.column());
+        return unsupported(t, what, what);
+    }
+
+    static UnsupportedFeatureException unsupported(Token t, String construct, String what) {
+        return new UnsupportedFeatureException(construct, what + " is not supported", t.line(), t.column());
+    }
+
+    // ------------------------------------------------------------------ coverage scan
+
+    boolean collecting() {
+        return coverage != null;
+    }
+
+    CoverageCollector coverage() {
+        return coverage;
+    }
+
+    /** Records {@code e} as the end of the scan and lets every open rule finish without reading more. */
+    void stop(ParseException e) {
+        if (stoppedAt == null) {
+            stoppedAt = tokens.get(pos);
+        }
+        coverage.stopped(e);
+        pos = tokens.size() - 1;
+    }
+
+    /** The token that the scan had reached when it was stopped, or null. */
+    Token stoppedAt() {
+        return stoppedAt;
+    }
+
+    /** Remembers that the tokens from {@code from} up to the current one were skipped, not understood. */
+    void markSkipped(int from) {
+        for (int i = from; i < pos; i++) {
+            skipped.add(position(tokens.get(i).line(), tokens.get(i).column()));
+        }
+    }
+
+    boolean wasSkipped(int line, int column) {
+        return skipped.contains(position(line, column));
+    }
+
+    private static long position(int line, int column) {
+        return (long) line << 32 | column;
+    }
+
+    /** Whether a token from {@code from} up to the current one is a name that a skipped construct declared. */
+    boolean touchesUncertainName(int from) {
+        for (int i = from; i <= pos; i++) {
+            if (tokens.get(i).type() == TokenType.WORD && coverage.isUncertain(tokens.get(i).text(), true)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Statement_Text: raw text of tokens [from, to) joined by single spaces. */
