@@ -189,11 +189,15 @@ class CoverageTest {
                 "    EXIT.",
                 "C-PARA.",
                 "    GO TO B-PARA.",                                           // 20
-                "    EXIT."));                                                 // 21
+                "    EVALUATE A",
+                "        WHEN 1 EXIT",                                         // 22
+                "        WHEN OTHER EXIT",
+                "    END-EVALUATE",
+                "    EXIT."));
         assertThat(r.stoppedAt()).isEmpty();
         assertThat(found(r)).containsExactly("7 OCCURS", "8 Edited PIC", "12 Alphanumeric to numeric MOVE",
                 "13 INITIALIZE ... WITH FILLER", "14 INITIALIZE REPLACING ALPHABETIC", "15 EXIT PERFORM CYCLE",
-                "16 EXIT PROGRAM", "20 GO TO", "21 EXIT with other statements");
+                "16 EXIT PROGRAM", "20 GO TO", "22 EXIT in front of WHEN");
     }
 
     @Test
@@ -224,9 +228,8 @@ class CoverageTest {
         assertThat(r.stoppedAt()).isEmpty();
         assertThat(found(r)).containsExactly("10 Subscript or reference modification", "10 GO TO",
                 "11 Abbreviated condition", "12 Division in a condition", "14 SEARCH", "15 GO TO",
-                "17 EXIT with other statements",
-                "19 Subscript or reference modification", "19 EXIT with other statements");
-        assertThat(r.statements() - r.supported()).isEqualTo(7);
+                "19 Subscript or reference modification");
+        assertThat(r.statements() - r.supported()).isEqualTo(5);
     }
 
     @Test

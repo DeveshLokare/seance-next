@@ -119,7 +119,7 @@ GnuCOBOL 3.x (`cobc -x`, default dialect) is the reference. Supported:
 - Statements: `MOVE`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` (with `GIVING`, `ROUNDED`, `REMAINDER`), `COMPUTE`
   (`+ - * / **`), each with `ON SIZE ERROR` / `NOT ON SIZE ERROR` and its `END-` word, `IF/ELSE/END-IF`, `EVALUATE` (`ALSO`, `THRU`, `ANY`, conditions), `PERFORM` (paragraph, `TIMES`, `UNTIL`, `VARYING`, inline forms),
   `DISPLAY` (with `NO ADVANCING`), `ACCEPT`, `STOP RUN`, `GOBACK`, `CONTINUE`, `NEXT SENTENCE`, `INITIALIZE` (items and groups, `REPLACING NUMERIC` / `ALPHANUMERIC`),
-  `EXIT` as the only statement of a paragraph, and `END PROGRAM`.
+  `EXIT`, and `END PROGRAM`.
 - Conditions: relational operators and their word forms, `AND`, `OR`, `NOT`, parentheses, sign
   conditions, condition names, and abbreviations such as `A = 1 OR 2`.
 

@@ -191,7 +191,10 @@ public final class CobolPrinter {
                 open = false;
             } else {
                 statement(out, s, 0);
-                open = true;
+                open = !(s instanceof Exit);
+                if (!open) {
+                    out.appendPeriod(); // or a PERFORM behind it would make it EXIT PERFORM
+                }
             }
         }
         if (open) {

@@ -88,7 +88,7 @@ The implementation differs from the first draft of this section, which had a `Di
 | Size_Error_Phrase | `Optional<SizeErrorPhrase>` on the ten arithmetic records, which share the sealed interface `Arithmetic`; `blocks()` gives both branches. An `END-` word alone leaves no trace |
 | `REMAINDER` | `Optional<Identifier> remainder` on the two `DIVIDE ... GIVING` records |
 | `INITIALIZE` | `Initialize(targets, replacing)`, where `replacing` is a list of `Replacement(category, value)`; `valueFor(item)` gives what an item gets, or null |
-| `EXIT` | `Exit()`; the Validator allows it only as the whole content of a paragraph |
+| `EXIT` | `Exit()`; the parser rejects it directly in front of another `WHEN` (S11i) |
 | `END PROGRAM` | leaves no trace |
 | `NEXT SENTENCE` | `NextSentence()`, always inside a `Sentence(statements)`; other sentences leave no trace in the AST |
 | abbreviated condition | expanded to `And`/`Or`/`Relational`; no node |

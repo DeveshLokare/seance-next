@@ -38,6 +38,16 @@ class ProgramStructureTest {
         assertThat(AstEquality.equal(parse(proc("PERFORM E.", "E. CONTINUE.", "F.")), p)).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"EXIT.", "DISPLAY 'A' EXIT.", "E. EXIT. EXIT.", "E. EXIT. PERFORM F 2 TIMES.", "E. EXIT DISPLAY 'A'.",
+            "IF 1 = 2 EXIT ELSE EXIT END-IF.", "EVALUATE 1 WHEN 2 EXIT DISPLAY 'A' WHEN OTHER EXIT END-EVALUATE.",
+            "EVALUATE 1 WHEN 2 IF 1 = 2 EXIT END-IF WHEN 3 EXIT.", "PERFORM 2 TIMES EXIT END-PERFORM."})
+    void exitMayStandAnywhere(String code) {
+        Program p = new Validator().validate(parse(proc(code, "F.", "CONTINUE.")));
+        String printed = new CobolPrinter().print(p);
+        assertThat(AstEquality.equal(parse(printed), p)).as(printed).isTrue();
+    }
+
     @Test
     void whatFollowsExitMustBeAStatement() {
         error(proc("E.", "EXIT F."), ParseException.class, P + 1, 13);

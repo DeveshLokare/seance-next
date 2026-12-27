@@ -43,7 +43,7 @@ These files load by themselves when Kiro works on matching files; open them by h
 - `DISPLAY operand ... [WITH NO ADVANCING]`
 - `ACCEPT identifier`
 - `INITIALIZE target ... [REPLACING NUMERIC|ALPHANUMERIC [DATA] BY value ...]`, where a target is an elementary item or a group
-- `STOP RUN` · `GOBACK` (same as STOP RUN) · `CONTINUE` · `NEXT SENTENCE` · `EXIT` as the only statement of a paragraph
+- `STOP RUN` · `GOBACK` (same as STOP RUN) · `CONTINUE` · `NEXT SENTENCE` · `EXIT` (does nothing; not directly in front of a `WHEN`)
 - `END PROGRAM name.` behind the last statement
 
 **Conditions**: `=`, `>`, `<`, `>=`, `<=`, `<>`, `NOT =`, `EQUAL [TO]`, `GREATER [THAN] [OR EQUAL [TO]]`, `LESS [THAN] [OR EQUAL [TO]]` (each with optional `IS` / `NOT`); `AND`, `OR`, `NOT`, parentheses; condition names (level 88); sign conditions `IS [NOT] POSITIVE | NEGATIVE | ZERO`. Abbreviated combined conditions (`A = 1 OR 2`, `A > 1 AND NOT > 5`), also with a list of values in parentheses (`A = (1 OR 2)`), but not across parentheses (`(A = 1) OR 2`, `A = 1 OR (2 OR 3)`) → unsupported. `NOT` directly before `ZERO` → unsupported.

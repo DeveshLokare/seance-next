@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import dev.seance.core.ParseException;
+import dev.seance.core.UnsupportedFeatureException;
 import dev.seance.core.ast.AstEquality;
 import dev.seance.core.ast.Display;
 import dev.seance.core.ast.Figurative;
@@ -112,5 +113,18 @@ class InitializeParserTest {
             "NATIONAL-EDITED", "REPLACING", "DEFAULT", "END"})
     void itsWordsAreNoLongerNames(String word) {
         error(ParserTestSupport.data("01 " + word + " PIC 9."), ParseException.class, 5, 11);
+    }
+
+    /** Probes S7h and S7d. */
+    @Test
+    void oneThenMayStandInFrontOfReplacing() {
+        assertThat(AstEquality.equal(parse(proc("INITIALIZE A B THEN REPLACING NUMERIC BY 7.")),
+                parse(proc("INITIALIZE A B REPLACING NUMERIC BY 7.")))).isTrue();
+        for (String line : List.of("INITIALIZE A THEN THEN REPLACING NUMERIC BY 7.", "INITIALIZE A THEN DISPLAY A.",
+                "INITIALIZE A REPLACING NUMERIC BY 7 THEN REPLACING ALPHANUMERIC BY 'A'.")) {
+            assertThat(error(proc(line))).as(line).isInstanceOf(UnsupportedFeatureException.class)
+                    .hasMessageContaining("THEN");
+        }
+        assertThat(error(proc("INITIALIZE A REPLACING THEN NUMERIC BY 7."))).isInstanceOf(ParseException.class);
     }
 }

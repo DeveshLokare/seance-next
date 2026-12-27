@@ -43,7 +43,7 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   `INITIALIZE`: `DataItem.initializedItems()` and `Initialize.valueFor(item)` say which item gets what; the Validator (`movable`)
   and the emitter (`moveTo`) treat each pair as a MOVE. The Validator limits all INITIALIZEs of a program to 20,000 stores,
   because a short source can name a large group many times.
-  `EXIT` is accepted by the parser anywhere and by the Validator only as the whole paragraph. `END PROGRAM` leaves no trace in the AST.
+  `EXIT` is accepted anywhere but directly in front of a WHEN (S11i), which the parser checks by token position. `END PROGRAM` leaves no trace in the AST.
   Generated Java must not contain unreachable statements: `SentenceFlow` decides what follows a NEXT SENTENCE.
   A coverage scan is the normal parser and Validator with a `CoverageCollector`; every new construct must keep
   `CoverageProperties` passing (raise its tries to 20,000 or more after changing the parser: rare cases need it).

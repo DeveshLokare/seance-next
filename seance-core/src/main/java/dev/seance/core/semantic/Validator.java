@@ -152,7 +152,7 @@ public final class Validator {
             symbols = new SymbolTable(program, coverage);
             program.workingStorage().forEach(this::scanValue);
             program.leadingStatements().forEach(this::scan);
-            program.paragraphs().stream().filter(p -> !isExit(p)).forEach(p -> p.statements().forEach(this::scan));
+            program.paragraphs().forEach(p -> p.statements().forEach(this::scan));
             line = 0;
             column = 0;
             check(() -> checkPerformCycles(program));
@@ -222,9 +222,7 @@ public final class Validator {
                 statement(s);
             }
             for (Paragraph p : program.paragraphs()) {
-                if (!isExit(p)) {
-                    p.statements().forEach(this::statement);
-                }
+                p.statements().forEach(this::statement);
             }
             checkPerformCycles(program);
             return program;
@@ -337,15 +335,9 @@ public final class Validator {
                 }
                 case SetTrue x -> x.names().forEach(this::conditionName);
                 case Initialize x -> initialize(x);
-                case Exit x -> throw new UnsupportedFeatureException("EXIT with other statements",
-                        "EXIT is only supported as the only statement of a paragraph. GnuCOBOL ignores it anywhere"
-                        + " else: it does not leave the paragraph. Remove it, or write CONTINUE", line(x), column(x));
+                case Exit x -> {
+                }
             }
-        }
-
-        /** A paragraph with nothing but EXIT, which PERFORM and fall-through may reach like any other. */
-        private static boolean isExit(Paragraph p) {
-            return p.statements().size() == 1 && p.statements().get(0) instanceof Exit;
         }
 
         /**

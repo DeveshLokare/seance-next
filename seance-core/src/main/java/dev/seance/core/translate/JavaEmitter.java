@@ -627,7 +627,7 @@ public final class JavaEmitter {
             }
             case Initialize i -> initialize(i);
             case Exit e -> {
-                // The whole paragraph: a place to PERFORM or to fall through.
+                // EXIT does nothing, wherever it stands: it leaves no paragraph, IF or loop (probe S11f).
             }
             case Continue c -> {
                 // CONTINUE does nothing: only the comment above is written.

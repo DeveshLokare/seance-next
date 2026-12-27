@@ -129,9 +129,8 @@ class CoverageProperties {
     record Inserted(List<String> lines, List<Integer> insertedAt) {
     }
 
-    /** Not in front of EXIT, which another statement in its paragraph makes unsupported as well. */
     private static final Pattern STATEMENT = Pattern.compile(
-            " +(MOVE|ADD|SUBTRACT|MULTIPLY|DIVIDE|COMPUTE|IF|PERFORM|DISPLAY|ACCEPT|STOP|GOBACK|CONTINUE|SET|EVALUATE|NEXT|INITIALIZE)\\b.*");
+            " +(MOVE|ADD|SUBTRACT|MULTIPLY|DIVIDE|COMPUTE|IF|PERFORM|DISPLAY|ACCEPT|STOP|GOBACK|CONTINUE|SET|EVALUATE|NEXT|INITIALIZE|EXIT)\\b.*");
 
     /** Each is one statement with one unsupported construct, which starts on its first line. */
     private static final List<String> STATEMENTS = List.of(
@@ -189,7 +188,8 @@ class CoverageProperties {
                 places.add(procedure);
             } else {
                 for (int i = procedure + 1; i < lines.size(); i++) {
-                    if (STATEMENT.matcher(lines.get(i)).matches()) {
+                    // A PERFORM between EXIT and the next statement would make it EXIT PERFORM.
+                    if (STATEMENT.matcher(lines.get(i)).matches() && !lines.get(i - 1).strip().equals("EXIT")) {
                         places.add(i);
                     }
                 }

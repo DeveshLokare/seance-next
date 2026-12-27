@@ -326,7 +326,11 @@ public final class ProgramArbitraries {
             int n = r.nextInt(max + 1);
             List<Statement> out = new ArrayList<>();
             for (int i = 0; i < n; i++) {
-                out.add(statement(depth, firstTarget));
+                Statement s = statement(depth, firstTarget);
+                if (s instanceof Perform && !out.isEmpty() && out.get(out.size() - 1) instanceof Exit) {
+                    out.add(new Continue(0, 0, "")); // not EXIT PERFORM
+                }
+                out.add(s);
             }
             return out;
         }
@@ -386,9 +390,10 @@ public final class ProgramArbitraries {
             return new Evaluate(subjects, branches, 0, 0, "");
         }
 
-        /** An EVALUATE that ends with an empty WHEN may not stand last in another WHEN (probe S5m). */
+        /** An EVALUATE that ends with an empty WHEN, or an EXIT, may not stand last in a WHEN (probes S5m, S11i). */
         private static List<Statement> behindEmptyWhen(List<Statement> statements) {
-            if (!statements.isEmpty() && statements.get(statements.size() - 1) instanceof Evaluate e
+            if (!statements.isEmpty() && statements.get(statements.size() - 1) instanceof Exit
+                    || !statements.isEmpty() && statements.get(statements.size() - 1) instanceof Evaluate e
                     && !e.branches().get(e.branches().size() - 1).isOther()
                     && e.branches().get(e.branches().size() - 1).statements().isEmpty()) {
                 List<Statement> out = new ArrayList<>(statements);
@@ -507,7 +512,7 @@ public final class ProgramArbitraries {
                 case 16 -> new Accept(new Identifier(acceptTarget().name()), 0, 0, "");
                 case 17 -> new StopRun(0, 0, "");
                 case 18 -> new Goback(0, 0, "");
-                case 19 -> new Continue(0, 0, "");
+                case 19 -> r.nextBoolean() ? new Exit(0, 0, "") : new Continue(0, 0, "");
                 case 21 -> conditionNames.isEmpty() ? move() : setTrue();
                 case 23 -> inSentence ? new NextSentence(0, 0, "") : display();
                 case 24, 25 -> evaluate(depth, firstTarget);

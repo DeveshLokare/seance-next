@@ -102,6 +102,7 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7
 | S7e | `REPLACING NUMERIC BY 1 NUMERIC BY 2` | `0001`: the second value is ignored | VERIFIED: rejected by Séance |
 | S7f | INITIALIZE of a condition name | "condition-name not allowed here" | VERIFIED: COMPILE ERROR |
 | S7g | `REPLACING NUMERIC BY SPACES` | "MOVE of figurative constant SPACE to numeric item used" | VERIFIED: COMPILE ERROR |
+| S7h | `INITIALIZE ... THEN REPLACING` | the same as without THEN | VERIFIED |
 | S8 | continuation of literals, words and numbers | literal padded to column 72; `12` / `34` gives `1234` | VERIFIED |
 | S8b | quote in column 72, then two quotes | one quote character | VERIFIED |
 | S8c | literal continued without a quote | "invalid line continuation" | VERIFIED: COMPILE ERROR |
@@ -135,5 +136,7 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7
 | S11c | `END PROGRAM p-s11c.` for `P-S11C` | "END PROGRAM 'p-s11c' is different from PROGRAM-ID 'P-S11C'" | VERIFIED: COMPILE ERROR |
 | S11d | END PROGRAM behind an IF without a period | "unexpected END PROGRAM" | VERIFIED: COMPILE ERROR |
 | S11e, S11g | a second program behind END PROGRAM; a program nested in the first | only `FIRST` is shown | VERIFIED: rejected by Séance |
-| S11f | EXIT between statements, in an IF, in a loop, without a paragraph | ignored: `1` to `6` are all shown | VERIFIED: rejected by Séance |
+| S11f | EXIT between statements, in an IF, in a loop, without a paragraph | ignored: `1` to `6` are all shown | VERIFIED |
 | S11h | END PROGRAM without a period at the end of the source | accepted with a warning | VERIFIED |
+| S11i | EXIT directly in front of the next WHEN | the WHEN is forgotten and WHEN OTHER runs (`WRONG` twice) | VERIFIED: GnuCOBOL bug -> rejected |
+| S11j | EXIT in IF, ELSE, WHEN, loops, size-error branches and between sentences | does nothing | VERIFIED |

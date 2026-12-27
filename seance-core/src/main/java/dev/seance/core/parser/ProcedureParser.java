@@ -86,6 +86,8 @@ final class ProcedureParser {
     private boolean nextSentence;
     /** Where the last EVALUATE that ends with an empty WHEN was closed, as a token position. */
     private int emptyWhenEnd = -1;
+    /** Behind the last EXIT, and behind each END-EVALUATE that follows it directly, as a token position. */
+    private int exitEnd = -1;
 
     ProcedureParser(TokenCursor cursor) {
         this.c = cursor;
@@ -405,7 +407,12 @@ final class ProcedureParser {
             case "INITIALIZE" -> parseInitialize(start);
             case "EXIT" -> {
                 rejectExitForms(t);
+                boolean behindEmptyWhen = emptyWhenEnd == c.position();
                 c.advance();
+                exitEnd = c.position();
+                if (behindEmptyWhen) {
+                    emptyWhenEnd = c.position(); // EXIT separates nothing, unlike CONTINUE
+                }
                 yield new Exit(t.line(), t.column(), text(start));
             }
             case "EVALUATE" -> parseEvaluate(start);
@@ -815,7 +822,11 @@ final class ProcedureParser {
             WhenBranch last = branches.get(branches.size() - 1);
             Token end = c.peek();
             if (c.atWord("END-EVALUATE")) {
+                boolean behindExit = exitEnd == c.position();
                 c.advance();
+                if (behindExit) {
+                    exitEnd = c.position();
+                }
             } else if (last.statements().isEmpty() && end.type() == TokenType.WORD) {
                 throw new ParseException("A WHEN without statements must be followed by END-EVALUATE or a period",
                         end.line(), end.column());
@@ -866,6 +877,16 @@ final class ProcedureParser {
                     "An EVALUATE that ends with an empty WHEN is not supported as the last statement of another WHEN,"
                     + " because GnuCOBOL then misplaces its end; put CONTINUE behind the empty WHEN",
                     when.line(), when.column());
+            if (!c.collecting()) {
+                throw e;
+            }
+            report(e, verb);
+        }
+        if (exitEnd == c.position() && c.atWord("WHEN")) {
+            // For GnuCOBOL there is no statement in front of this WHEN; it may take a later branch then (probe S11i).
+            UnsupportedFeatureException e = new UnsupportedFeatureException("EXIT in front of WHEN",
+                    "EXIT directly in front of the next WHEN is not supported, because GnuCOBOL may then run a"
+                    + " later WHEN instead of this one; write CONTINUE", when.line(), when.column());
             if (!c.collecting()) {
                 throw e;
             }
@@ -1102,6 +1123,9 @@ final class ProcedureParser {
         do {
             targets.add(StatementSupport.identifier(c));
         } while (StatementSupport.atIdentifier(c));
+        if (c.atWord("THEN") && c.peek(1).isWord("REPLACING")) {
+            c.advance();
+        }
         rejectInitializePhrase();
         List<Initialize.Replacement> replacing = new ArrayList<>();
         if (c.acceptWord("REPLACING")) {
