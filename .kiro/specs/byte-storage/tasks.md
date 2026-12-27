@@ -10,8 +10,8 @@ Two preparations with no visible change (the Checked_Build and identity-based na
   - [ ] 1.1 Run every existing probe and sample with and without `-debug` in the Dev_Image
     - **Stop and ask the user** if any output differs
     - _Requirements: 1.3_
-  - [ ] 1.2 Write and record probes B1 to B11; correct this spec where they disagree
-    - _Requirements: 1.1_
+  - [ ] 1.2 Write and record probes B1 to B13; correct this spec where they disagree
+    - _Requirements: 1.1, 9.3, 9.4_
   - [ ] 1.3 Compile the reference with `-debug`; check the per-run timings against the performance test
     - _Requirements: 1.2_
 
@@ -61,4 +61,12 @@ Two preparations with no visible change (the Checked_Build and identity-based na
   - [ ] 6.3 Program generator, mutants and Property 6
     - _Requirements: 8.2, 8.3_
 
-- [ ] 7. Sample `invoice-line` (packed amounts, edited output, a redefined date) and the definition of done from `docs/ROADMAP.md`
+- [ ] 7. Powers with a variable exponent
+  - Needs only task 1, so it can be built at any point of this milestone
+  - [ ] 7.1 `CobolMath.power` for whole exponents of either sign, with Property 7
+    - **Stop and ask the user** if B13 shows results that cannot be reproduced
+    - _Requirements: 9.3–9.5_
+  - [ ] 7.2 Validator, emitter, size-error flag for `0 ** 0`, inputs, program generator and mutants
+    - _Requirements: 9.1, 9.2, 9.4, 9.6, 9.7_
+
+- [ ] 8. Sample `invoice-line` (packed amounts, edited output, a redefined date) and the definition of done from `docs/ROADMAP.md`

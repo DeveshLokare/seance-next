@@ -21,6 +21,7 @@
 | Q3 | record area after `READ` at end, after `WRITE`, and `READ INTO` |
 | Q4 | errors without a status item: stdout so far and exit status |
 | Q5 | two `SELECT`s with one name; name lookup for literals and words |
+| R1 | `RETURN-CODE`: DISPLAY form, range, decimals and overflow in arithmetic; values above 255 and below 0 as exit status; its value after a file error |
 | O1 | `SORT`: signed, packed and alphanumeric keys, mixed directions, equal keys |
 | O2 | `MERGE`; `RETURN` after the end; `SORT` without records |
 | X1 | indexed: order, duplicates, `START`, changing the key on `REWRITE`, statuses |
@@ -28,6 +29,8 @@
 | X3 | `cobc --info` in the Dev_Image: indexed handler |
 
 The local Windows build splits a long line into several records with status 06 and reports Berkeley DB as its indexed handler. Neither is known yet for Linux.
+
+Preliminary results for R1 (Dev_Image, 2026-12-27): `RETURN-CODE` displays 8 as `+000000008`, works in ADD, COMPUTE and conditions, and 260 becomes exit status 4.
 
 ## Source_Set and COPY
 
@@ -50,6 +53,12 @@ abstract sealed class CobolFile permits LineSequentialFile, SequentialFile, Rela
 - The status is a two-character `TextItem`. An unhandled error calls `CobolFiles.fail(...)`, which ends the program with status 1.
 - `RelativeFile` and `IndexedFile` keep a sorted map in memory and write it on close. That is enough for the sizes the Verifier allows and keeps the runtime free of dependencies. The README states that such files must fit in memory.
 - `CobolFiles.root()` is the working directory, or the Run_Folder that the harness sets for each input. A batch JVM cannot change its working directory, so generated code never opens a path itself.
+
+## Exit status
+
+`CobolRun` holds what belongs to the whole run; in this milestone that is `RETURN-CODE` alone. It is emitted only for a program that uses the register, so all others keep today's `main`. `StopRun` carries the status, and `main` calls `System.exit` with it only when it is not zero. In a batch JVM the harness catches `StopRun` first and puts the status into the Result_Frame.
+
+`OutcomeKind` today treats every non-zero exit of the COBOL child as CRASHED. It gets the exit status as an extra field, and the comparison becomes: same kind, same status, same output. A Data_Abort is recognised on the COBOL side by libcob's error message on stderr. That is used only to label the run, never to decide the verdict.
 
 ## Verification
 
@@ -77,10 +86,11 @@ abstract sealed class CobolFile permits LineSequentialFile, SequentialFile, Rela
 4. **Sequences of file operations match `cobc`**: random statements in random order, comparing status and record area after each. *4.4, 8.2*
 5. **SORT matches `cobc`** for random keys. *7.2, 7.3*
 6. **Runs are isolated.** The order of inputs in a batch does not change any result. *6.8*
-7. **Differential.** *6.4*
+7. **Differential.** *6.4, 10.6*
 
 ## Risks
 
 - **Size.** If the milestone runs long, it can ship after any of its four stages.
 - **Time budget.** Loader and dumper mean up to three COBOL compiles and three processes per run. The number of runs for keyed files may have to fall below 100; the report shows the number used.
+- **System.exit in generated code** must never run inside the server or the batch JVM. An architecture test checks that only `main` can reach it.
 - **Security.** This is the first time that submitted programs write files on purpose. Task 7 is a review of its own and comes before deployment.

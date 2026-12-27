@@ -10,14 +10,14 @@ A `Program` AST per source file is grouped into a `ProgramSet`. Each program bec
 |---|---|
 | P1 | by reference and by content; group arguments; the same item passed twice |
 | P2 | state between calls; `CANCEL`; `CANCEL` of a program never called |
-| P3 | `RETURN-CODE`: DISPLAY form, range, set by a Subprogram, values above 255 and below 0 as exit status |
+| P3 | `RETURN-CODE` set by a Subprogram, seen by the caller, and kept or reset by the next call; exit status after `STOP RUN` in a Subprogram |
 | P4 | missing program with and without a phrase; name case and trailing spaces in the identifier |
 | P5 | `STOP RUN`, `GOBACK` and `EXIT PROGRAM` in a Subprogram; files left open |
 | P6 | fewer arguments; smaller argument; with `-debug` |
 | P7 | lookup order: a linked program and a library file of the same name in the working directory; effect of `COB_LIBRARY_PATH`, `COB_PRE_LOAD` and `-static` |
 | P8 | list from `cobc --list-system` |
 
-Preliminary results: compiling all sources with one `cobc -x -o prog main.cbl sub.cbl` works, state is kept until `CANCEL`, and `RETURN-CODE` displays as `+000000004`.
+Preliminary results: compiling all sources with one `cobc -x -o prog main.cbl sub.cbl` works, and state is kept until `CANCEL`.
 
 ## Call safety
 
@@ -41,14 +41,8 @@ public final class TaxCalc implements CobolProgram {
 
 - The caller's Storage_Planner gets a new reason: an item passed by reference is in a Byte_Record.
 - `LINKAGE` items are views whose record is bound at each call. An unbound record throws `DataAbort` when it is used.
-- `CobolRun` holds what belongs to the whole run: `RETURN-CODE`, one instance per Subprogram (`CANCEL` removes it), and open files. It is created only when a program calls another one, uses `RETURN-CODE`, or is called; single programs keep today's `main`.
+- `CobolRun`, which `files-and-copybooks` adds for `RETURN-CODE`, also holds one instance per Subprogram (`CANCEL` removes it) and the open files. It is created only when a program calls another one, uses `RETURN-CODE`, or is called; other programs keep their `main`.
 - `GOBACK` becomes a `return` from the program and no longer throws `StopRun` when the program is a Subprogram.
-
-## Exit status
-
-`StopRun` carries the status, and `main` calls `System.exit` with it only when it is not zero. In a batch JVM the harness catches `StopRun` first and puts the status into the Result_Frame.
-
-`OutcomeKind` today treats every non-zero exit of the COBOL child as CRASHED. It gets the exit status as an extra field, and the comparison becomes: same kind, same status, same output. A Data_Abort is recognised on the COBOL side by libcob's error message on stderr. That is used only to label the run, never to decide the verdict.
 
 ## Class names and API
 

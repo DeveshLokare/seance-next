@@ -13,14 +13,18 @@ Each milestone is one Kiro spec in `.kiro/specs/` and ships on its own.
 | # | Spec | Contents | Needs |
 |---|---|---|---|
 | 1 | [`coverage-and-syntax`](../.kiro/specs/coverage-and-syntax/requirements.md) | coverage report, `EVALUATE`, 88-levels, `ON SIZE ERROR`, `REMAINDER`, abbreviated conditions, `INITIALIZE`, continuation lines, free format | - |
-| 2 | [`byte-storage`](../.kiro/specs/byte-storage/requirements.md) | groups as operands, `REDEFINES`, `COMP`/`COMP-3`/`COMP-5`, edited PICs, qualified names, class conditions | 1 |
+| 2 | [`byte-storage`](../.kiro/specs/byte-storage/requirements.md) | groups as operands, `REDEFINES`, `COMP`/`COMP-3`/`COMP-5`, edited PICs, qualified names, class conditions, `**` with a variable whole exponent | 1 |
 | 3 | [`tables-and-strings`](../.kiro/specs/tables-and-strings/requirements.md) | `OCCURS`, indexes, `SEARCH`, reference modification, `STRING`/`UNSTRING`/`INSPECT`, common functions | 2 |
 | 4 | [`control-flow`](../.kiro/specs/control-flow/requirements.md) | SECTIONs, `PERFORM THRU`, `GO TO`, `EXIT`, `TEST AFTER` | 1 |
-| 5 | [`files-and-copybooks`](../.kiro/specs/files-and-copybooks/requirements.md) | `COPY`, sequential files, `SORT`/`MERGE`, relative and indexed files | 2, 3, 4 |
-| 6 | [`multi-program`](../.kiro/specs/multi-program/requirements.md) | `CALL`, `LINKAGE SECTION`, `CANCEL`, `RETURN-CODE` | 2, 5 (multi-file upload) |
+| 5 | [`files-and-copybooks`](../.kiro/specs/files-and-copybooks/requirements.md) | `COPY`, sequential files, `RETURN-CODE`, `SORT`/`MERGE`, relative and indexed files | 2, 3, 4 |
+| 6 | [`multi-program`](../.kiro/specs/multi-program/requirements.md) | `CALL`, `LINKAGE SECTION`, `CANCEL`, `RETURN-CODE` of a subprogram | 2, 5 (multi-file upload) |
 
 Milestone 4 does not depend on 2 or 3, so it can move earlier if the coverage report shows that real
-programs need it more.
+programs need it more. The 20 generated programs in `baseline/` do not: moving 4
+earlier makes none of them translate sooner.
+
+Changed on 2026-12-27 after that baseline: `RETURN-CODE` moved from 6 to 5, because 9 of the 20 programs use it
+and 7 of them need nothing else from 6, and variable exponents, which no milestone had, were added to 2.
 
 ## Rules for every milestone
 

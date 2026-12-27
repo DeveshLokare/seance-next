@@ -37,6 +37,10 @@ Bytes map to characters one to one through ISO-8859-1, as in `CobolIO`.
 | B9 | `SIGN` clauses, `JUSTIFIED`, `SYNC` padding |
 | B10 | `ACCEPT` into each category |
 | B11 | stdout written before a Data_Abort, and the exit status |
+| B12 | `**` with a variable exponent: zero, one, negative, large; base zero, one, negative, many decimals; each with and without a Size_Error_Phrase, in conditions, and inside a longer expression |
+| B13 | digits of long powers (`1.000416667 ** 360`, `1.1 ** 9999`) before and after a further `*` or `/`; run time and result near GnuCOBOL's limits |
+
+Preliminary results for B12 (Dev_Image, 2026-12-27): `2 ** -3` is 0.125, `0 ** -1` is 0 without a size error, `0 ** 0` stores 1 and runs the ON SIZE ERROR branch, `-2 ** 3` is -8 and `1.005 ** 480` is 10.957453671 in `V9(9)`. `2 ** 0.5` gives 1.414213562 and `-4 ** 0.5` a size error; fractional exponents stay out of scope.
 
 ## Why the reference is built with `-debug`
 
@@ -71,6 +75,10 @@ A plain `COMP` or `COMP-3` item uses `CobolNumeric`, because without a byte view
 
 `PicParser` returns a new `EditedPic(category, symbols, digits, scale)`. `EditMask` formats in the order of the standard: align digits, simple insertion, floating insertion, zero suppression, sign. It is tested on its own against `cobc` with many masks compiled into one program, which is far faster than one program per mask.
 
+## Powers
+
+`CobolMath.power(BigDecimal, BigDecimal)` stands next to the v1 method, which stays for literal exponents so that existing Java does not change. A positive whole exponent multiplies exactly as far as GnuCOBOL does; a negative one divides 1 by the positive power with the digits of `CobolMath.divide`, if B12 confirms it. The size-error flag for `0 ** 0` cannot be a thrown `SizeError`, because the value is stored as well. The Validator today rejects `X ** 0` together with a Size_Error_Phrase for this reason; that rule goes away when the flag exists, or is widened to every exponent that can be zero.
+
 ## Names
 
 `Identifier` gains `List<String> qualifiers`. After resolution every reference carries the identity of its `DataItem`, and the emitter, schema and name map use that identity instead of the bare name. This replaces every `Map<String, DataItem>` in `JavaEmitter`, `SchemaBuilder` and `Validator`. In API maps the key stays the bare name when it is unique and becomes `NAME OF GROUP` when it is not.
@@ -83,8 +91,11 @@ A plain `COMP` or `COMP-3` item uses `CobolNumeric`, because without a byte view
 4. **Edit masks match `cobc`** for random masks and values. *6.1, 6.2*
 5. **Aliasing.** After a store through one view, every overlapping view decodes the same bytes. *5.2*
 6. **Differential** with `cobc -debug`. *8.2*
+7. **Powers match `cobc`** for random bases and whole exponents, also inside longer expressions. *9.3, 9.4*
 
 ## Risks
+
+- **Long powers.** The exact value of `1.000416667 ** 360` has more than 3,000 decimals. If GnuCOBOL shortens it in a way that cannot be reproduced, the exponent or the number of decimals gets a limit, and the user is asked first.
 
 - **`-debug` may change more than checks.** Task 1 compares every existing probe before anything depends on it.
 - **Identity-based names touch many classes.** Done as a separate task with no new syntax.

@@ -19,17 +19,14 @@ Safety first: no task that lets a `CALL` reach `cobc` may be merged before task 
   - [ ] 2.4 Property 1, and API tests with the logging `cobc` stand-in for `SYSTEM`, `CBL_*`, `C$*`, computed names and shadowed names
     - _Requirements: 2.1–2.5_
 
-- [ ] 3. RETURN-CODE and exit status
-  - [ ] 3.1 Exit status in outcomes, frames, comparison, report and UI
-    - _Requirements: 4.4, 4.5_
-  - [ ] 3.2 The `RETURN-CODE` register and the exit of `main`
-    - _Requirements: 4.1, 4.3_
+- [ ] 3. `RETURN-CODE` across programs: one register for the run, seen by the caller, and the exit status of the whole set
+  - _Requirements: 4.1, 4.2_
 
 - [ ] 4. Subprograms
   - [ ] 4.1 `LINKAGE SECTION` and `USING`: parser, validator, printer
     - _Requirements: 3.1, 3.6_
   - [ ] 4.2 `CobolProgram`, `CobolRun` and unbound records, with Property 2
-    - _Requirements: 3.3–3.5, 4.2_
+    - _Requirements: 3.3–3.5, 4.1_
   - [ ] 4.3 Emit `CALL`, `CANCEL`, `GOBACK` and the exception phrases
     - _Requirements: 3.2–3.5, 3.8_
   - [ ] 4.4 Several classes: names, compilation, API, UI tabs and zip

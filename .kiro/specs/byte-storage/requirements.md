@@ -2,11 +2,11 @@
 
 ## Introduction
 
-Milestone 2 of `docs/ROADMAP.md`. In v1 every elementary item is its own Java object, so nothing can look at the bytes of a record. This spec adds byte-backed storage for the records that need it, and the constructs that depend on it: groups as operands, `REDEFINES`, binary and packed usages, edited pictures, qualified names and class conditions. Tables, files and `CALL` build on it.
+Milestone 2 of `docs/ROADMAP.md`. In v1 every elementary item is its own Java object, so nothing can look at the bytes of a record. This spec adds byte-backed storage for the records that need it, and the constructs that depend on it: groups as operands, `REDEFINES`, binary and packed usages, edited pictures, qualified names and class conditions. It also adds powers with a variable exponent, which need no bytes but occur in the usual loan and savings formulas. Tables, files and `CALL` build on it.
 
 Programs that do not need bytes keep today's Java.
 
-Out of scope: `OCCURS`, reference modification, file records, `COMP-1`/`COMP-2`, `RENAMES`, more than 18 digits.
+Out of scope: `OCCURS`, reference modification, file records, `COMP-1`/`COMP-2`, `RENAMES`, more than 18 digits, fractional exponents.
 
 ## Glossary
 
@@ -113,3 +113,17 @@ Out of scope: `OCCURS`, reference modification, file records, `COMP-1`/`COMP-2`,
 1. THE Input_Generator SHALL produce lines for `ACCEPT` into groups, `COMP`, `COMP-3` and Edited_Items by the rules in the Verified_Table.
 2. THE program generator SHALL produce groups, redefinitions, all supported usages and edited pictures, and THE differential property SHALL find no difference.
 3. THE `JavaMutator` SHALL offer mutants of field offsets, usages and edit pictures.
+
+### Requirement 9: Powers with a variable exponent
+
+**User Story:** As a developer, I want `(1 + RATE) ** MONTHS` translated, so that loan and savings calculations work.
+
+#### Acceptance Criteria
+
+1. THE Front_End SHALL accept as the right operand of `**` a numeric item without decimals, an integer literal with or without a minus sign, and an expression of such operands with `+`, `-` and `*`. This replaces the rule of `cobol-parser` that allows only non-negative integer literals.
+2. IF the exponent can have decimals (an item with decimals, a literal such as `0.5`, a division, or a power), THEN THE Front_End SHALL report it as unsupported, because GnuCOBOL computes such powers approximately.
+3. THE Runtime SHALL compute a power with a positive or negative whole exponent to the digits that GnuCOBOL gives, including where GnuCOBOL shortens intermediate results, as recorded in the Verified_Table.
+4. WHEN base and exponent are both zero, or the base is zero and the exponent negative, THE Generated_Program SHALL store the value and choose the size-error branch as recorded in the Verified_Table. The two can disagree: `0 ** 0` stores 1 and still runs the ON SIZE ERROR branch.
+5. IF a power would need more digits or time than a limit set from the Probes, THEN THE Generated_Program SHALL raise a size error only where GnuCOBOL does; a case in which GnuCOBOL gives a result that the Runtime cannot SHALL be rejected or documented, never silently different.
+6. THE Input_Generator SHALL give items used in an exponent small values, zero and, when signed, negative values.
+7. THE program generator and `JavaMutator` SHALL cover variable exponents, and constant folding of literal powers SHALL stay as it is.

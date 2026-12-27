@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Milestone 6 of `docs/ROADMAP.md`: programs that `CALL` other uploaded programs. It uses the Source_Set of `files-and-copybooks` and the Byte_Records of `byte-storage`.
+Milestone 6 of `docs/ROADMAP.md`: programs that `CALL` other uploaded programs. It uses the Source_Set of `files-and-copybooks`, its `RETURN-CODE`, and the Byte_Records of `byte-storage`.
 
 `CALL` is also the most dangerous statement for a public server: GnuCOBOL resolves names at run time, `CALL 'SYSTEM'` runs a shell command, and a name can load a native library. Every rule here follows from that.
 
@@ -54,17 +54,14 @@ Out of scope: nested programs, `GLOBAL`, `EXTERNAL`, `ENTRY`, `RECURSIVE`, `BY V
 7. IF the calls of the Source_Set can be recursive, THEN THE Validator SHALL reject it.
 8. WHEN a called program does not exist, THE Generated_Program SHALL run the exception phrase.
 
-### Requirement 4: RETURN-CODE
+### Requirement 4: RETURN-CODE between programs
 
-**User Story:** As a developer, I want return codes kept, since batch jobs depend on them.
+**User Story:** As a developer, I want a Subprogram to report its result through `RETURN-CODE`. The register itself and the exit status come with `files-and-copybooks`, Requirement 10.
 
 #### Acceptance Criteria
 
-1. THE Front_End SHALL accept the special register `RETURN-CODE` in `MOVE`, arithmetic, conditions and `DISPLAY`.
-2. WHEN a Subprogram returns, THE caller SHALL see its `RETURN-CODE`.
-3. WHEN the run ends, THE Java process SHALL exit with `RETURN-CODE`, reduced as the operating system does for GnuCOBOL.
-4. THE Verifier SHALL compare exit statuses as well as output, and THE report SHALL show both when they differ.
-5. A normal end with a non-zero `RETURN-CODE` SHALL be told apart from a Data_Abort.
+1. WHEN a Subprogram returns, THE caller SHALL see its `RETURN-CODE`.
+2. WHEN the run ends in any program of the Source_Set, THE Java process SHALL exit with the `RETURN-CODE` of the run, as GnuCOBOL does.
 
 ### Requirement 5: Generated Java
 

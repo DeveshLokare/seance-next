@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Milestone 5 of `docs/ROADMAP.md`: `COPY` with uploaded copybooks, and file input and output. It is the largest milestone, because the Verifier must also generate input files and compare output files. It is delivered in four stages, each usable on its own: copybooks, sequential files, `SORT`/`MERGE`, and relative and indexed files.
+Milestone 5 of `docs/ROADMAP.md`: `COPY` with uploaded copybooks, file input and output, and `RETURN-CODE`, by which batch programs report a bad file to the job. It is the largest milestone, because the Verifier must also generate input files and compare output files. It is delivered in four stages, each usable on its own: copybooks, sequential files, `SORT`/`MERGE`, and relative and indexed files.
 
 Out of scope: `USE` declaratives, `LINAGE`, variable-length records with `RECORD VARYING`, file sharing and locking, printer control other than `ADVANCING`, EBCDIC.
 
@@ -124,3 +124,16 @@ Out of scope: `USE` declaratives, `LINAGE`, variable-length records with `RECORD
 
 1. THE downloaded program SHALL read and write files in its working directory under their assigned names.
 2. THE UI's "How to run" section SHALL list the files that the program reads and writes.
+
+### Requirement 10: RETURN-CODE
+
+**User Story:** As a developer, I want return codes kept, since batch jobs depend on them.
+
+#### Acceptance Criteria
+
+1. THE Front_End SHALL accept the special register `RETURN-CODE` in `MOVE`, arithmetic, conditions and `DISPLAY`.
+2. WHEN the run ends, THE Java process SHALL exit with `RETURN-CODE`, reduced as the operating system does for GnuCOBOL.
+3. THE Verifier SHALL compare exit statuses as well as output, and THE report SHALL show both when they differ.
+4. A normal end with a non-zero `RETURN-CODE` SHALL be told apart from a Data_Abort and from an unhandled file error (Requirement 4.5).
+5. FOR a program that does not use `RETURN-CODE`, the generated Java SHALL NOT change because of this requirement.
+6. THE differential property SHALL cover programs that set `RETURN-CODE`.

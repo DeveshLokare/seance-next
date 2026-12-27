@@ -35,6 +35,8 @@ Four stages. After each one the project can be released. The task rules are thos
     - _Requirements: 4.3, 4.4, 5.5_
   - [ ] 4.2 Emit the file statements and unhandled errors
     - _Requirements: 4.2, 4.5, 9.1_
+  - [ ] 4.3 The `RETURN-CODE` register, `CobolRun` and the exit of `main`
+    - _Requirements: 10.1, 10.2, 10.5_
 
 - [ ] 5. Verifier
   - [ ] 5.1 Run_Folders, allowlisted environment and folder limits, with the second half of Property 2
@@ -47,9 +49,11 @@ Four stages. After each one the project can be released. The task rules are thos
     - _Requirements: 6.4, 6.5, 6.7_
   - [ ] 5.5 API, UI and "How to run"
     - _Requirements: 6.6, 9.2_
+  - [ ] 5.6 Exit status in outcomes, frames, comparison, report and UI
+    - _Requirements: 10.3, 10.4_
 
-- [ ] 6. Program generator, mutants (`AT END` branch, `OPEN` mode, record field offset) and Property 7
-  - _Requirements: 6.4_
+- [ ] 6. Program generator, mutants (`AT END` branch, `OPEN` mode, record field offset, `RETURN-CODE` value) and Property 7
+  - _Requirements: 6.4, 10.6_
 
 - [ ] 7. Security review of stages A and B before deployment
   - Try path escapes in every name, links, folder filling, many files and environment lookups against the production image; record the results in `docs/DEPLOY.md`
