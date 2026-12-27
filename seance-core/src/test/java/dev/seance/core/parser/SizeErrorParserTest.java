@@ -158,6 +158,16 @@ class SizeErrorParserTest {
     }
 
     @Test
+    void anAbbreviatedConditionEndsInFrontOfThePhrase() {
+        for (String phrase : List.of("NOT ON SIZE ERROR", "NOT SIZE ERROR")) {
+            Arithmetic add = (Arithmetic) statements("ADD 1 TO A ON SIZE ERROR", "PERFORM P UNTIL A = 1 OR 2",
+                    phrase + " DISPLAY 'N' END-ADD.", "P. CONTINUE.").get(0);
+            assertThat(add.sizeError().orElseThrow().onError()).hasSize(1);
+            assertThat(add.sizeError().orElseThrow().notOnError()).hasSize(1);
+        }
+    }
+
+    @Test
     void deepNestingEndsWithAMessage() {
         List<String> lines = new ArrayList<>();
         for (int k = 0; k < 101; k++) {

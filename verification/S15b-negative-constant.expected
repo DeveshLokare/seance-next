@@ -1,0 +1,12 @@
+A < -84: YES
+A < -80 - 4: YES
+A < -84 / 1: YES
+A > 2 * -42: NO
+A < 2 - 86: YES
+A = -80 - 4: NO
+A < - 84: NO
+A < -4 - 4: NO
+A < -84 * T: NO
+A < (-84): YES
+A < -9.5 - 0: NO
+WHEN > A: YES

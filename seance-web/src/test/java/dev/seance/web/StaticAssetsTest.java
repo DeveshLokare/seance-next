@@ -166,6 +166,15 @@ class StaticAssetsTest {
     }
 
     @Test
+    void everyKindOfHauntHasItsOwnText() throws IOException {
+        Matcher block = Pattern.compile("const OPERATOR_TEXT = \\{(.*?)\\};", Pattern.DOTALL).matcher(file("app.js"));
+        assertThat(block.find()).isTrue();
+        for (var operator : dev.seance.core.verify.JavaMutator.Operator.values()) {
+            assertThat(block.group(1)).containsPattern("\\b" + operator + ": '[a-z-]+ [^']+'");
+        }
+    }
+
+    @Test
     void fileUploadAndDownloadControlsArePresent() throws IOException {
         String html = file("index.html");
         assertThat(html).containsPattern("<button[^>]*id=\"open-file\"[^>]*aria-label=\"Open .cbl file[^\"]*\"[^>]*>Open .cbl file</button>");

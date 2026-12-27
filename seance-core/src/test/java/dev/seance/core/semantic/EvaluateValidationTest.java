@@ -23,6 +23,10 @@ class EvaluateValidationTest {
             "EVALUATE TXT WHEN SPACES THRU 'M' WHEN HIGH-VALUES CONTINUE.",
             "EVALUATE HIGH-VALUES WHEN TXT WHEN ANY CONTINUE.",
             "EVALUATE NUM WHEN -1234 WHEN NOT -1234 CONTINUE.",
+            "IF CNT = 2 - 102 OR CNT < - 102 CONTINUE.",
+            "EVALUATE 5 WHEN 7 WHEN 2 + 3 WHEN ZERO CONTINUE.",
+            "IF - 1.5 > - 2.5 OR 1.5 > ZERO CONTINUE.",
+            "IF NUM > 1.5 OR DEC * 1.5 > 2.5 CONTINUE.",
             "EVALUATE NUM ALSO TXT WHEN 1 ALSO 'A' CONTINUE."})
     void accepted(String statement) {
         validate(source(statement));
@@ -41,6 +45,12 @@ class EvaluateValidationTest {
             "EVALUATE CNT WHEN -100 THRU 5 CONTINUE.       | -100 | ignores its sign",
             "EVALUATE -100 WHEN CNT THRU 5 CONTINUE.       | -100 | ignores its sign",
             "EVALUATE CNT WHEN < -100 CONTINUE.            | -100 | ignores its sign",
+            "EVALUATE -200 / 2 WHEN > CNT CONTINUE.        | -200 | with -100 is not supported",
+            "IF CNT < 2 - 102 CONTINUE.                    | 2 -  | with -100 is not supported",
+            "EVALUATE 1.5 WHEN 2.25 CONTINUE.              | 1.5  | Comparing two constants",
+            "EVALUATE NUM WHEN 1 CONTINUE WHEN > 2 AND 5 > .5 CONTINUE. | 5 > | Comparing two constants",
+            "IF 11 >= -5.1 + 13.5 CONTINUE.                | 11   | Comparing two constants",
+            "IF 1.5 * 2.5 < 4 CONTINUE.                    | 1.5  | Comparing two constants",
             "EVALUATE GRP WHEN ANY CONTINUE.               | GRP  | Group item"})
     void unsupported(String statement, String at, String message) {
         assertThat(error(source(statement), UnsupportedFeatureException.class, P, 8 + statement.indexOf(at)))

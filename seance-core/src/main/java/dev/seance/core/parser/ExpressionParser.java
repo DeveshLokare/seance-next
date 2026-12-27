@@ -431,7 +431,8 @@ final class ExpressionParser {
         int save = c.position();
         boolean is = c.acceptWord("IS");
         boolean not = false;
-        if (c.atWord("NOT")) {
+        // In "UNTIL A = 1 OR 2 NOT ON SIZE ERROR" the NOT belongs to the statement around the PERFORM.
+        if (c.atWord("NOT") && !c.peek(1).isWord("ON") && !c.peek(1).isWord("SIZE")) {
             c.advance();
             not = true;
         }

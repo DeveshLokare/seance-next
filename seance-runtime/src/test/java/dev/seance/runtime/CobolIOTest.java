@@ -224,15 +224,39 @@ class CobolIOTest {
         assertThat(n.display()).isEqualTo("234.00");
     }
 
+    /** Probe N19d. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "1|0|false|7x|7", "3|0|false|5-|005", "3|0|false|4e|004", "3|0|false|x4|000", "3|0|false|2.+|002",
+            "5|0|false|8cx!E|00008", "5|0|false|12.x|00012", "5|0|false|1..5|00001",
+            "3|1|true|3.5-|+003.5", "3|1|true|-5-|+000.0", "3|1|true|5-|+000.0", "3|1|true|1.2.|+001.2",
+            "0|2|false|.x1|.00", "0|2|false|.12|.10",
+            // from the random comparison: digits in front that do not fit, tabs, a sign without a digit
+            "3|1|true|1x23|+000.0", "2|1|false|123|23.0", "2|1|false|x12|00.0", "3|0|true|-|+000"})
+    void whatFollowsTheLastDigitThatFitsIsNotRead(int i, int d, boolean signed, String line, String expected) {
+        bind(line + "\n");
+        CobolNumeric n = new CobolNumeric(i, d, signed);
+        CobolIO.acceptInto(n);
+        assertThat(n.display()).isEqualTo(expected);
+    }
+
+    @Test
+    void tabsAreSkippedLikeSpaces() {
+        bind("\t4\t2\n");
+        CobolNumeric n = new CobolNumeric(4, 0, false);
+        CobolIO.acceptInto(n);
+        assertThat(n.display()).isEqualTo("0042");
+    }
+
     @Test
     void parseNumericGrammar() {
-        assertThat(CobolIO.parseNumeric("+5")).contains(new BigDecimal("5"));
-        assertThat(CobolIO.parseNumeric(" -1,2.50 ")).contains(new BigDecimal("-12.50"));
-        assertThat(CobolIO.parseNumeric(".5")).contains(new BigDecimal(".5"));
-        assertThat(CobolIO.parseNumeric("5.")).contains(new BigDecimal("5"));
-        assertThat(CobolIO.parseNumeric("")).isEqualTo(Optional.empty());
-        assertThat(CobolIO.parseNumeric("1e3")).isEqualTo(Optional.empty());
-        assertThat(CobolIO.parseNumeric("+-5")).isEqualTo(Optional.empty());
+        assertThat(CobolIO.parseNumeric("+5", 9, 2)).contains(new BigDecimal("5"));
+        assertThat(CobolIO.parseNumeric(" -1,2.50 ", 9, 2)).contains(new BigDecimal("-12.50"));
+        assertThat(CobolIO.parseNumeric(".5", 9, 2)).contains(new BigDecimal(".5"));
+        assertThat(CobolIO.parseNumeric("5.", 9, 2)).contains(new BigDecimal("5"));
+        assertThat(CobolIO.parseNumeric("", 9, 2)).isEqualTo(Optional.empty());
+        assertThat(CobolIO.parseNumeric("1e3", 9, 2)).isEqualTo(Optional.empty());
+        assertThat(CobolIO.parseNumeric("+-5", 9, 2)).isEqualTo(Optional.empty());
     }
 
     private static byte[] concat(byte[] a, byte[] b) {

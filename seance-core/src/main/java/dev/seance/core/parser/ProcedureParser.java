@@ -86,6 +86,8 @@ final class ProcedureParser {
     private boolean nextSentence;
     /** Where the last EVALUATE that ends with an empty WHEN was closed, as a token position. */
     private int emptyWhenEnd = -1;
+    /** Whether that empty WHEN was a WHEN OTHER, which does harm only in front of END-EVALUATE (probe S5p). */
+    private boolean emptyOther;
     /** Behind the last EXIT, and behind each END-EVALUATE that follows it directly, as a token position. */
     private int exitEnd = -1;
 
@@ -832,8 +834,9 @@ final class ProcedureParser {
                         end.line(), end.column());
             }
             // A period, or the end of an IF or PERFORM around it, closes it implicitly.
-            if (last.statements().isEmpty() && !last.isOther()) {
+            if (last.statements().isEmpty()) {
                 emptyWhenEnd = c.position();
+                emptyOther = last.isOther();
             }
             return new Evaluate(subjects.isEmpty() ? List.of(new EvaluateSubject.Truth(true)) : subjects, branches,
                     verb.line(), verb.column(), header);
@@ -871,8 +874,8 @@ final class ProcedureParser {
             throw new ParseException("WHEN OTHER must follow a WHEN that has statements", at.line(), at.column());
         }
         List<Statement> statements = statementList();
-        if (emptyWhenEnd == c.position() && (c.atWord("WHEN") || c.atWord("END-EVALUATE"))) {
-            // GnuCOBOL runs off the end of the inner EVALUATE there (probe S5m).
+        if (emptyWhenEnd == c.position() && (c.atWord("END-EVALUATE") || c.atWord("WHEN") && !emptyOther)) {
+            // GnuCOBOL runs off the end of the inner EVALUATE there (probes S5m, S5p).
             UnsupportedFeatureException e = new UnsupportedFeatureException("Empty WHEN at the end of a WHEN",
                     "An EVALUATE that ends with an empty WHEN is not supported as the last statement of another WHEN,"
                     + " because GnuCOBOL then misplaces its end; put CONTINUE behind the empty WHEN",

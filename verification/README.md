@@ -5,7 +5,7 @@ for `seance-runtime` and the translator (`.kiro/steering/semantics-verified.md`)
 
 - **GnuCOBOL version:** 3.2.0 (Docker dev image `seance-cobc-dev`, built from `Dockerfile.dev`:
   `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04; probes S1 to S17 on 2026-12-26; S1b to S1i, S3b to
-  S3e, S10c, S18 to S21b, S7b to S7h and S11b to S11j on 2026-12-27.
+  S3e, S10c, S18 to S21b, S7b to S7h, S11b to S11j, N19d, S5p, S15b and S22 on 2026-12-27.
 - Each probe prints every value between `[` `]` so trailing spaces are visible.
 - `<probe>.in` is the stdin file (absent means empty stdin). `<probe>.expected` is the exact stdout
   from the Docker image, or the single line `COMPILE ERROR` when `cobc` rejected the program.
@@ -83,7 +83,7 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `N13-varying` | VARYING step truncation, FROM truncation, BY read each step | N13 |
 | `N14-value-alnum-long` ... `N17-value-negative-unsigned` | VALUE clauses that do not fit | N14–N17 |
 | `N18-power`, `N18b-power-zero`, `N18c-unary-minus-power`, `N18d-power-large`, `N18e-power-items` | exponentiation, unary minus, 64-bit folding of literal powers | N18–N18e |
-| `N19-accept-numeric` (+ `.in`), `N19b-accept-numeric-wide` (+ `.in`), `N19c-accept-truncation` (+ `.in`) | ACCEPT numeric text grammar and cutting | N19–N19c |
+| `N19-accept-numeric` (+ `.in`), `N19b-accept-numeric-wide` (+ `.in`), `N19c-accept-truncation` (+ `.in`), `N19d-accept-full-field` (+ `.in`) | ACCEPT numeric text grammar and cutting; what follows the last digit that fits | N19–N19d |
 | `N20-divide-in-condition`, `N20b-divide-in-until`, `N20c-divide-zero-more`, `N20d-divide-zero-arith` | division by zero inside conditions | N20 |
 | `N21-sign-conditions` | POSITIVE / NEGATIVE / ZERO and NOT forms | N21 |
 | `N26-empty-literal` | Zero-length literal in DISPLAY, MOVE and a comparison | N26 |
@@ -102,6 +102,7 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S5f-evaluate-more` | 30 EVALUATE forms, each for eight values | S5f |
 | `S5g-condition-object` ... `S5l-name-object`, `S5n-empty-when-end-if`, `S5o-zero-and` | malformed WHEN phrases | S5g–S5o |
 | `S5m-empty-when-nested` | an EVALUATE that ends with an empty WHEN inside another WHEN | S5m |
+| `S5p-empty-other-nested` | the same with an empty WHEN OTHER, in front of WHEN, CONTINUE and END-EVALUATE | S5p |
 | `S6-abbreviated` | abbreviated conditions with NOT in each position | S6 |
 | `S6b-abbreviated-more` | 47 abbreviated conditions, each for eight values | S6b |
 | `S6c-abbreviation-parentheses` ... `S6f-carry-from-name` | abbreviations next to parentheses, sign conditions and level-88 names | S6c–S6f |
@@ -117,6 +118,7 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S13-data-entries` ... `S13e-set-data-item` | FILLER, unnamed items, levels, 88-level values and misuse | S13–S13e |
 | `S14-all-literal` | ALL literal in VALUE, MOVE, DISPLAY and comparisons | S14 |
 | `S15-negative-literal` | order comparison with a negative literal longer than the item | S15 |
+| `S15b-negative-constant` | the same with sums, products and quotients of literals | S15b |
 | `S10c-next-sentence-size-error` | NEXT SENTENCE in the branches of a size-error phrase | S10c |
 | `S16-not-zero` | NOT in front of a comparison that starts with ZERO | S16 |
 | `S17-constant-overflow` | sums and products of literals beyond 64 bits | S17 |
@@ -124,5 +126,6 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S19-constant-folding`, `S19b-constant-quotient` | what cobc computes while compiling; `x * 0` with a zero divisor in x | S19, S19b |
 | `S20-add-sum-once` | ADD with receivers that are also addends | S20 |
 | `S21-point-literals`, `S21b-sign-point` | literals that start with a point | S21, S21b |
+| `S22-constant-comparison` | comparisons of two constants | S22 |
 | `S11-structure` | levels, FILLER, EXIT paragraph, END PROGRAM | S11 |
 | `S11b-exit-end-program` ... `S11j-exit-in-blocks` | EXIT paragraphs and EXIT elsewhere; END PROGRAM: name, case, period, open sentence, second program | S11b–S11j |

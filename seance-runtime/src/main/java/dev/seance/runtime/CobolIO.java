@@ -7,9 +7,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 /**
  * DISPLAY and ACCEPT on stdout and stdin, byte for byte like a GnuCOBOL program on Linux.
@@ -18,8 +18,6 @@ import java.util.regex.Pattern;
  * ACCEPT of the program. Generated programs are single threaded, so there is no locking.
  */
 public final class CobolIO {
-
-    private static final Pattern NUMERIC_TEXT = Pattern.compile("[+-]?(\\d+\\.?\\d*|\\.\\d+)");
 
     private static InputStream in;
     private static OutputStream out;
@@ -53,7 +51,7 @@ public final class CobolIO {
         if (text.length() > size) {
             text = text.substring(0, size);
         }
-        target.store(parseNumeric(text).orElse(BigDecimal.ZERO));
+        target.store(parseNumeric(text, target.integerDigits(), target.decimalDigits()).orElse(BigDecimal.ZERO));
     }
 
     /** ACCEPT into an alphanumeric field. */
@@ -67,22 +65,58 @@ public final class CobolIO {
     }
 
     /**
-     * Numeric text as GnuCOBOL reads it: spaces, commas and carriage returns are dropped, then an
-     * optional sign and digits with at most one decimal point. Anything else is invalid.
+     * Numeric text as GnuCOBOL moves it into a field: an optional sign, then digits with at most one decimal point;
+     * white space and commas are dropped. Anything else makes the text invalid, but only up to the character that
+     * fills the last digit of the field: what follows is not read, so {@code 8cx} is 8 in {@code 9(5)} and invalid
+     * in {@code 9(5)V9} (probe N19d).
+     *
+     * @return empty for invalid text and text without a digit
      */
-    static Optional<BigDecimal> parseNumeric(String text) {
-        StringBuilder sb = new StringBuilder(text.length());
-        for (int k = 0; k < text.length(); k++) {
+    static Optional<BigDecimal> parseNumeric(String text, int integerDigits, int decimalDigits) {
+        int from = 0;
+        while (from < text.length() && isSpace(text.charAt(from))) {
+            from++;
+        }
+        boolean negative = text.startsWith("-", from);
+        if (negative || text.startsWith("+", from)) {
+            from++;
+        }
+        // The digits in front of the point are counted first, whatever stands between them; they end at the point.
+        int point = text.indexOf('.', from);
+        int whole = (int) text.substring(from, point < 0 ? text.length() : point).chars().filter(CobolIO::isDigit).count();
+        for (; whole > integerDigits; whole--) {
+            while (!isDigit(text.charAt(from))) {
+                from++;
+            }
+            from++;
+        }
+        int places = whole + decimalDigits;
+        StringBuilder digits = new StringBuilder();
+        boolean pointSeen = false;
+        for (int k = from; k < text.length() && digits.length() < places; k++) {
             char c = text.charAt(k);
-            if (c != ' ' && c != ',' && c != '\r') {
-                sb.append(c);
+            if (isDigit(c)) {
+                digits.append(c);
+            } else if (c == '.' && !pointSeen) {
+                pointSeen = true;
+            } else if (c != ',' && !isSpace(c)) {
+                return Optional.empty();
             }
         }
-        String s = sb.toString();
-        if (!NUMERIC_TEXT.matcher(s).matches()) {
+        if (digits.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new BigDecimal(s.startsWith("+") ? s.substring(1) : s));
+        BigDecimal value = new BigDecimal(new BigInteger(digits.toString()), digits.length() - whole);
+        return Optional.of(negative ? value.negate() : value);
+    }
+
+    private static boolean isDigit(int c) {
+        return c >= '0' && c <= '9';
+    }
+
+    /** C's isspace, without the line feed that ends the line. */
+    private static boolean isSpace(char c) {
+        return c == ' ' || c >= '\t' && c <= '\r';
     }
 
     private static String text(Object[] operands) {

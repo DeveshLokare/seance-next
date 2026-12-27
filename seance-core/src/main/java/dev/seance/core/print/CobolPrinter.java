@@ -283,7 +283,7 @@ public final class CobolPrinter {
             }
             b.statements().forEach(s -> statement(out, s, depth + 2));
             if (!b.statements().isEmpty() && endsWithEmptyWhen(b.statements().get(b.statements().size() - 1))) {
-                // GnuCOBOL misplaces the end of such an EVALUATE when it stands last in a WHEN (probe S5m).
+                // GnuCOBOL misplaces the end of such an EVALUATE when it stands last in a WHEN (probes S5m, S5p).
                 out.line(indent(depth + 2), List.of("CONTINUE"));
             }
         }
@@ -291,8 +291,7 @@ public final class CobolPrinter {
     }
 
     private static boolean endsWithEmptyWhen(Statement s) {
-        return s instanceof Evaluate e && !e.branches().get(e.branches().size() - 1).isOther()
-                && e.branches().get(e.branches().size() - 1).statements().isEmpty();
+        return s instanceof Evaluate e && e.branches().get(e.branches().size() - 1).statements().isEmpty();
     }
 
     private static void whenObject(WhenObject o, List<String> t) {

@@ -132,6 +132,27 @@ class EvaluateParserTest {
                 .hasSize(1);
     }
 
+    /** Probe S5p. */
+    @Test
+    void anEmptyWhenOtherDirectlyBeforeTheEndOfTheOuterEvaluateIsUnsupported() {
+        String inner = "EVALUATE B WHEN 2 CONTINUE WHEN OTHER END-EVALUATE";
+        error(proc("EVALUATE A WHEN 1", inner, "END-EVALUATE."), UnsupportedFeatureException.class, P, 19);
+        error(proc("EVALUATE A WHEN 1", inner, "EXIT END-EVALUATE."), UnsupportedFeatureException.class, P, 19);
+        error(proc("EVALUATE A WHEN 1", "IF A = 1", inner, "END-EVALUATE."), UnsupportedFeatureException.class, P, 19);
+        error(proc("EVALUATE A WHEN 1", "ADD 1 TO A ON SIZE ERROR", inner, "END-EVALUATE."),
+                UnsupportedFeatureException.class, P, 19);
+    }
+
+    /** Probe S5p. */
+    @Test
+    void anEmptyWhenOtherAtTheEndOfAWhenIsFineBeforeTheNextWhen() {
+        assertThat(statements("EVALUATE A WHEN 1", "EVALUATE B WHEN 2 CONTINUE WHEN OTHER END-EVALUATE",
+                "WHEN 3 CONTINUE END-EVALUATE.")).hasSize(1);
+        assertThat(statements("EVALUATE A WHEN 1", "EVALUATE B WHEN 2 CONTINUE WHEN OTHER END-EVALUATE",
+                "CONTINUE END-EVALUATE.")).hasSize(1);
+        assertThat(statements("EVALUATE A WHEN 1", "EVALUATE B WHEN 2 CONTINUE WHEN OTHER END-EVALUATE.")).hasSize(1);
+    }
+
     @Test
     void onlyASentenceWithNextSentenceIsKeptTogether() {
         List<Statement> s = statements("DISPLAY 'A' DISPLAY 'B'.", "IF A = 1 NEXT SENTENCE END-IF DISPLAY 'C'.",

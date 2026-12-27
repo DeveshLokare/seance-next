@@ -9,7 +9,7 @@ Part of the rules in `cobol-semantics.md`, which is always loaded. GnuCOBOL wins
 
 ## Verified against GnuCOBOL
 Checked with **GnuCOBOL 3.2.0** in the Docker dev image (`Dockerfile.dev`: `eclipse-temurin:21-jdk`, apt package `gnucobol3`; `cobc -x`, default dialect, fixed format) on 2026-12-04, with the probes in `verification/` (`scripts/run-probes`). The spec assumed Ubuntu would give 3.1.2; the image actually gives 3.2.0. The local MSYS2 build is also 3.2.0 and differs only where noted. **The Docker result is the one the runtime follows.** Row ids are the probe names in `verification/`.
-Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7g, S10c, S11b to S11h and S18 to S21b on 2026-12-27 in the same image, for `coverage-and-syntax`.
+Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7g, S10c, S11b to S11h, S18 to S21b, S5p, S15b, S22 and N19d on 2026-12-27 in the same image, for `coverage-and-syntax`.
 
 | Row | Behaviour | Probe output (Docker, GnuCOBOL 3.2.0) | Status |
 |---|---|---|---|
@@ -50,6 +50,7 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7
 | N19 | ACCEPT numeric text, `S9(5)V99` | `+5` → `+00005.00`; ` 42 ` → 42; `.5`; `5.` → 5; `007` → 7; `1,5` → 15; `--5` → 0; `1e3` → 0; 20 digits → `+34567.00` (line cut to 7 characters first); `-0` → `+00000.00` | VERIFIED |
 | N19b | ACCEPT numeric text, `S9(9)V99` | spaces, commas and CR are dropped; see I/O section for the grammar | VERIFIED |
 | N19c | ACCEPT cut to field length | `X(3)` ← `ABCDEF` → `ABC`; `9(3)` ← `123456` → `123`; `9(5)` ← `42\r` → `00042`; `S9(3)` ← `-12345` → `-012` | VERIFIED |
+| N19d | ACCEPT numeric text, a full field ends the reading | into `9(3)`: `5-` → `005`, `4e` → `004`, `2.+` → `002`, `x4` → `000`; into `9(5)`: `8cx!E` → `00008`, `1..5` → `00001`; into `S9(3)V9`: `3.5-` → `+003.5`, `1.2.` → `+001.2`, but `5-` → `+000.0` | VERIFIED |
 | N20 | `IF 1 / Z > 0`, `= 0`, `NOT > 0` with Z = 0 | `GT TRUE`, `EQ FALSE`, `NOT-GT FALSE` | VERIFIED: inconsistent -> rejected |
 | N20b | `PERFORM UNTIL 1 / Z = 0 OR C >= 3` | stops only through `C >= 3` (`C [03]`) | VERIFIED: inconsistent -> rejected |
 | N20c | more cases with Z = 0 | `COMPUTE Y = 5 / Z + 1` leaves Y at 42; `-1 / Z < 0` TRUE; `0 / Z = 0` TRUE; `5 / Z = 5` FALSE; `5 / Z > 100000` TRUE; `1 / Z IS POSITIVE` TRUE; `IS ZERO` FALSE; `1 / Z < 0` FALSE | VERIFIED: inconsistent -> rejected |
@@ -88,6 +89,7 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7
 | S5m | EVALUATE that ends with an empty WHEN, last in a WHEN | the program ends at the wrong place (`2`, then nothing); with CONTINUE behind it, or before a period, right | VERIFIED: GnuCOBOL bug -> rejected |
 | S5n | empty WHEN, then END-IF | "unexpected END-IF" | VERIFIED: COMPILE ERROR |
 | S5o | `WHEN IS ZERO AND B = 2` | "invalid conditional expression"; POSITIVE and NEGATIVE can be combined | VERIFIED: COMPILE ERROR |
+| S5p | EVALUATE that ends with an empty WHEN OTHER, last in a WHEN | right in front of the next WHEN and with CONTINUE behind it; in front of END-EVALUATE the rest of the paragraph is skipped (`X E3` instead of `XX E3`) | VERIFIED: GnuCOBOL bug -> rejected |
 | S6 | 19 abbreviated conditions for A = 0 to 4 | see the probe | VERIFIED |
 | S6b | 47 abbreviated conditions for A = -2 to 5 | see the probe | VERIFIED |
 | S6c | abbreviations and parentheses | `A > (1 AND < 4)` is true for A < 1; `A = 1 OR (2 AND B = 2)` is always true | VERIFIED: inconsistent -> rejected |
@@ -124,6 +126,7 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7
 | S13e | `SET data-item TO TRUE` | "invalid SET statement" | VERIFIED: COMPILE ERROR |
 | S14 | `ALL literal` | MOVE `ALL '123'` to `S9(4)`: `+2312`; `ALL '123456'` to `S9(4)`, `9(2)V9`, `V99`: `+5612`, `12.0`, `.00`; VALUE `ALL '123'` in `9(4)`: `1231`; `ALL ''` is a space | VERIFIED |
 | S15 | `S9` item 0 against negative literals | `< -9` false, `< -10` **true**, `< - 10` false, `= -10` false; 88 range `-84 THRU 5` does not match | VERIFIED: GnuCOBOL bug -> rejected |
+| S15b | the same with constant expressions, `S9` item 0 | `< -80 - 4`, `< -84 / 1`, `< 2 - 86`, `< (-84)` **true**; `< - 84` and `< -84 * T` false; `EVALUATE -84 / 1 WHEN > A` matches | VERIFIED: GnuCOBOL bug -> rejected |
 | S16 | `NOT ZERO` before an operator | `B = 2 AND NOT ZERO < A` is true for A > 0; `A = 1 OR NOT ZERO = A` is always true; `IF NOT ZERO = A` crashes cobc (N24 has the same cause) | VERIFIED: GnuCOBOL bug -> rejected |
 | S17 | sums and products of literals beyond 64 bits | `5000000 * 5000000 * 5000000 * T` into `S9(18)` → `-127208515966861312`; `99999.99999 * 99999.99999` → `776627961`; the unscaled digits wrap around in signed 64 bits. `T * 5000000 * ...` and `3037000499 * 3037000499` are right | VERIFIED: GnuCOBOL bug -> rejected |
 | S18 | large and small quotients, and quotients in expressions | a quotient keeps 38 decimals, or more when the dividend has more decimals than the divisor | VERIFIED, **corrected**: v1 kept 38 significant digits |
@@ -131,6 +134,7 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7
 | S19b | `6 / 3 * 900000000000000000 * 10` | `-446744073709551616` (like S17) | VERIFIED: GnuCOBOL bug -> rejected |
 | S20 | `ADD ... TO A B C` where A is an addend | one addend is read again for each receiver, several are summed once; literal zeros behind an addend do not count | VERIFIED, **corrected**: v1 always read them again |
 | S21, S21b | literals that start with a point; `1 +.5` | `DISPLAY .5 .50 -.5` as written; "unexpected Literal" | VERIFIED; S21b COMPILE ERROR |
+| S22 | comparison of two constants, also sums and products of literals | right for integers, for `- 1.5` and for items; with decimals `-60.8 >= -25.0` and `1.23 = 12.3` are true, `131.47 >= 99.199` and `11 >= -5.1 + 13.5` false. Of 7,500 random pairs 279 were wrong, always with decimals | VERIFIED: GnuCOBOL bug -> rejected |
 | S11 | levels 02 and 03, FILLER, unnamed item, EXIT paragraph, END PROGRAM | `[A][D]` | VERIFIED |
 | S11b | EXIT paragraphs as targets of every PERFORM and of fall-through, with extra periods; END PROGRAM over two lines, in quotes, then comments | `I 4`, `NEXT`, `LAST` | VERIFIED |
 | S11c | `END PROGRAM p-s11c.` for `P-S11C` | "END PROGRAM 'p-s11c' is different from PROGRAM-ID 'P-S11C'" | VERIFIED: COMPILE ERROR |

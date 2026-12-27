@@ -77,6 +77,7 @@ import dev.seance.core.ast.ValueRange;
 import dev.seance.core.ast.WhenBranch;
 import dev.seance.core.ast.WhenObject;
 import dev.seance.core.ast.WhenPhrase;
+import dev.seance.core.semantic.ConstantFolding;
 
 /**
  * Generates Programs that the Validator accepts and that cover every supported statement, expression,
@@ -143,11 +144,30 @@ public final class ProgramArbitraries {
             for (int i = 1; i <= paragraphCount; i++) {
                 paragraphNames.add("PARA-" + i);
             }
-            List<Statement> leading = sentences(0);
+            List<Statement> leading = new ArrayList<>(sentences(0));
+            // Most programs read the items that their conditions test, or few branches would ever run.
+            for (int n = r.nextInt(4); n > 0; n--) {
+                leading.add(0, new Accept(new Identifier(acceptTarget().name()), 0, 0, ""));
+            }
             List<Paragraph> paragraphs = new ArrayList<>();
             for (int i = 0; i < paragraphCount; i++) {
                 paragraphs.add(new Paragraph(paragraphNames.get(i),
                         r.nextInt(8) == 0 ? List.of(new Exit(0, 0, "")) : sentences(i + 1)));
+            }
+            if (r.nextBoolean()) {
+                // What the items hold in the end shows whether the statements before did the same on both sides.
+                int last = paragraphs.size() - 1;
+                List<Statement> statements = new ArrayList<>(last < 0 ? leading : paragraphs.get(last).statements());
+                for (List<Item> items : List.of(numeric, alnum)) {
+                    List<DisplayOperand> operands = new ArrayList<>();
+                    items.forEach(i -> operands.addAll(List.of(new Identifier(i.name()), new StringLiteral("|"))));
+                    statements.add(new Display(operands, false, 0, 0, ""));
+                }
+                if (last < 0) {
+                    leading = statements;
+                } else {
+                    paragraphs.set(last, new Paragraph(paragraphNames.get(last), statements));
+                }
             }
             return new Program("PROG-" + r.nextInt(1000), ws, leading, paragraphs, 0);
         }
@@ -205,8 +225,8 @@ public final class ProgramArbitraries {
                 conditionNames.add(name);
                 List<ValueRange> values = new ArrayList<>();
                 do {
-                    Value low = conditionValue(text);
-                    Value high = conditionValue(text);
+                    Value low = conditionValue(pic);
+                    Value high = conditionValue(pic);
                     boolean range = r.nextInt(3) == 0 && !oversizedNegative(pic, low) && !oversizedNegative(pic, high);
                     values.add(new ValueRange(low, range ? Optional.of(high) : Optional.empty()));
                 } while (r.nextInt(3) == 0);
@@ -219,16 +239,18 @@ public final class ProgramArbitraries {
             return v instanceof NumericValue n && oversizedNegative(pic, n.value());
         }
 
-        private Value conditionValue(boolean text) {
-            if (text) {
-                return switch (r.nextInt(4)) {
+        private Value conditionValue(NumericPic pic) {
+            if (pic == null) {
+                return switch (r.nextInt(5)) {
                     case 0 -> constantValue();
                     case 1 -> new FigurativeValue(r.nextBoolean() ? Figurative.ZERO : Figurative.SPACE);
+                    case 2 -> new StringValue(String.valueOf(r.nextInt(1000)));
                     default -> new StringValue(text(8));
                 };
             }
             return r.nextInt(5) == 0 ? new FigurativeValue(Figurative.ZERO)
-                    : new NumericValue(BigDecimal.valueOf(r.nextInt(2000) - 1000, r.nextInt(3)));
+                    : new NumericValue(r.nextBoolean() ? fitting(pic)
+                            : BigDecimal.valueOf(r.nextInt(2000) - 1000, r.nextInt(3)));
         }
 
         private Figurative constantKind() {
@@ -390,11 +412,10 @@ public final class ProgramArbitraries {
             return new Evaluate(subjects, branches, 0, 0, "");
         }
 
-        /** An EVALUATE that ends with an empty WHEN, or an EXIT, may not stand last in a WHEN (probes S5m, S11i). */
+        /** An EVALUATE that ends with an empty WHEN, or an EXIT, may not stand last in a WHEN (probes S5m, S5p, S11i). */
         private static List<Statement> behindEmptyWhen(List<Statement> statements) {
             if (!statements.isEmpty() && statements.get(statements.size() - 1) instanceof Exit
                     || !statements.isEmpty() && statements.get(statements.size() - 1) instanceof Evaluate e
-                    && !e.branches().get(e.branches().size() - 1).isOther()
                     && e.branches().get(e.branches().size() - 1).statements().isEmpty()) {
                 List<Statement> out = new ArrayList<>(statements);
                 out.add(new Continue(0, 0, ""));
@@ -438,9 +459,19 @@ public final class ProgramArbitraries {
 
         private Expression whenValue(Expression subject) {
             if (!isText(subject)) {
-                return conditionExpression(2);
+                return notConstant(subject, r.nextInt(3) == 0 ? conditionExpression(2) : valueFor(subject));
             }
             return subject instanceof Identifier && r.nextInt(4) == 0 ? constantOperand() : alnumComparand();
+        }
+
+        /** A literal; for an item, one that it can hold more often than not. */
+        private NumberLiteral valueFor(Expression subject) {
+            Optional<NumericPic> pic = numeric.stream().filter(i -> subject instanceof Identifier id
+                    && id.name().equals(i.name())).map(Item::numeric).findFirst();
+            if (pic.isEmpty() || r.nextInt(3) == 0) {
+                return numberLiteral();
+            }
+            return new NumberLiteral(fitting(pic.get()));
         }
 
         private boolean isText(Expression e) {
@@ -510,8 +541,8 @@ public final class ProgramArbitraries {
                         0, 0, "");
                 case 14, 15 -> display();
                 case 16 -> new Accept(new Identifier(acceptTarget().name()), 0, 0, "");
-                case 17 -> new StopRun(0, 0, "");
-                case 18 -> new Goback(0, 0, "");
+                case 17, 18 -> r.nextInt(3) > 0 ? display() // most programs should get past their first statements
+                        : kind == 17 ? new StopRun(0, 0, "") : new Goback(0, 0, "");
                 case 19 -> r.nextBoolean() ? new Exit(0, 0, "") : new Continue(0, 0, "");
                 case 21 -> conditionNames.isEmpty() ? move() : setTrue();
                 case 23 -> inSentence ? new NextSentence(0, 0, "") : display();
@@ -699,7 +730,7 @@ public final class ProgramArbitraries {
 
         private NumberLiteral numberLiteral() {
             int scale = r.nextInt(4);
-            long unscaled = r.nextInt(1_000_000);
+            long unscaled = r.nextInt(r.nextInt(4) == 0 ? 1_000 : 1_000_000);
             if (r.nextInt(3) == 0) {
                 unscaled = -unscaled;
             }
@@ -765,11 +796,31 @@ public final class ProgramArbitraries {
             if (depth >= MAX_COND_DEPTH || r.nextInt(2) == 0) {
                 return simpleCondition();
             }
-            return switch (r.nextInt(3)) {
+            return switch (r.nextInt(4)) {
+                case 3 -> valueList();
                 case 0 -> new And(condition(depth + 1), condition(depth + 1));
                 case 1 -> new Or(condition(depth + 1), condition(depth + 1));
                 default -> new Not(condition(depth + 1));
             };
+        }
+
+        /** {@code A = 1 OR A = 2}: one item and operator with several values, which COBOL can write as {@code A = (1 OR 2)}. */
+        private Condition valueList() {
+            boolean text = r.nextBoolean();
+            Identifier subject = text ? new Identifier(pick(alnum).name()) : numericRef();
+            List<Expression> values = new ArrayList<>();
+            for (int n = 2 + r.nextInt(3); n > 0; n--) {
+                values.add(text ? alnumComparand() : r.nextInt(4) == 0 ? numericRef() : valueFor(subject));
+            }
+            RelOp op = values.stream().anyMatch(v -> oversizedNegative(subject, v)) ? RelOp.EQ
+                    : RelOp.values()[r.nextInt(RelOp.values().length)];
+            boolean or = r.nextBoolean();
+            Condition out = new Relational(subject, op, values.get(0));
+            for (Expression value : values.subList(1, values.size())) {
+                Condition next = new Relational(subject, op, value);
+                out = or ? new Or(out, next) : new And(out, next);
+            }
+            return out;
         }
 
         private Condition simpleCondition() {
@@ -782,7 +833,10 @@ public final class ProgramArbitraries {
                             : new Relational(constantOperand(), op, new Identifier(pick(alnum).name()));
                     case 4 -> conditionNames.isEmpty() ? comparison(expression(1), op, expression(1))
                             : new ConditionNameTest(new Identifier(pick(conditionNames)));
-                    case 0 -> comparison(expression(1), op, expression(1));
+                    case 0 -> {
+                        Expression left = expression(1);
+                        yield comparison(left, op, r.nextBoolean() ? valueFor(left) : expression(1));
+                    }
                     case 1 -> new Relational(alnumComparand(), op, alnumComparand());
                     default -> new SignCondition(expression(1), Sign.values()[r.nextInt(3)], r.nextBoolean());
                 };
@@ -791,15 +845,24 @@ public final class ProgramArbitraries {
             }
         }
 
+        /** {@code right}, or an item when both are constants and one has decimals, which the Validator rejects (S22). */
+        private Expression notConstant(Expression left, Expression right) {
+            BigDecimal a = ConstantFolding.literal(left);
+            BigDecimal b = ConstantFolding.literal(right);
+            return a != null && b != null && Math.max(a.scale(), b.scale()) > 0 ? numericRef() : right;
+        }
+
         /** The Validator rejects an order comparison of an item with a longer negative literal (probe S15). */
-        private Relational comparison(Expression left, RelOp op, Expression right) {
+        private Relational comparison(Expression left, RelOp op, Expression other) {
+            Expression right = notConstant(left, other);
             boolean rejected = oversizedNegative(left, right) || oversizedNegative(right, left);
             return new Relational(left, rejected ? RelOp.EQ : op, right);
         }
 
         private boolean oversizedNegative(Expression item, Expression literal) {
-            return item instanceof Identifier id && literal instanceof NumberLiteral n && numeric.stream()
-                    .anyMatch(i -> i.name().equals(id.name()) && oversizedNegative(i.numeric(), n.value()));
+            BigDecimal value = ConstantFolding.literal(literal);
+            return item instanceof Identifier id && value != null && numeric.stream()
+                    .anyMatch(i -> i.name().equals(id.name()) && oversizedNegative(i.numeric(), value));
         }
 
         private static boolean oversizedNegative(NumericPic pic, BigDecimal v) {

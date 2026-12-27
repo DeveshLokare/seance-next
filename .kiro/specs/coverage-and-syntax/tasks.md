@@ -70,10 +70,11 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
 - [x] 7. `INITIALIZE`, `EXIT`, `END PROGRAM`
   - _Requirements: 9.1, 9.2, 9.5, 9.6_
 
-- [ ] 8. Verification
-  - [ ] 8.1 New cap for the constants (those from 88-levels came with task 4, those from `WHEN` with task 5); check that the v1 samples get the same inputs
+- [x] 8. Verification
+  - [x] 8.1 New cap for the constants (those from 88-levels came with task 4, those from `WHEN` with task 5); check that the v1 samples get the same inputs
+    - With more than 16 constants the first inputs go through them in order, because the higher cap alone dilutes the choice
     - _Requirements: 5.6, 6.7_
-  - [ ] 8.2 Extend `ProgramArbitraries` (tasks 4 to 6 added their own constructs) and `JavaMutator`; run Property 6 in the default and thorough tiers
+  - [x] 8.2 Extend `ProgramArbitraries` (tasks 4 to 6 added their own constructs) and `JavaMutator`; run Property 6 in the default and thorough tiers
     - _Requirements: 10.1–10.3_
 
 - [ ] 9. Sample and wrap-up

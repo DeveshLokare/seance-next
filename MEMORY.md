@@ -30,7 +30,7 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
 - Next version: batch COBOL-85 in six milestones (`docs/ROADMAP.md`). Spec `coverage-and-syntax` (milestone 1):
   task 1 done (probes S1 to S11, steering split into `semantics-*.md`); task 2 done except 2.6, the baseline on real
   programs, which needs programs from the user. Tasks 3 (source formats, separators), 4 (data entries, 88-levels, constants), 5 (abbreviated conditions,
-  EVALUATE, NEXT SENTENCE), 6 (ON SIZE ERROR, REMAINDER) and 7 (INITIALIZE, EXIT, END PROGRAM) done; next is task 8 (verification). A new AST node breaks the switches in `GeneratorSanityTest`, `SampleCoverageTest` and
+  EVALUATE, NEXT SENTENCE), 6 (ON SIZE ERROR, REMAINDER), 7 (INITIALIZE, EXIT, END PROGRAM) and 8 (verification) done; next is task 9 (the sample `ticket-pricing`). A new AST node breaks the switches in `GeneratorSanityTest`, `SampleCoverageTest` and
   `InputGeneratorProperties`; extend `ProgramArbitraries` in the same task.
   `Statement.blocks()` gives the nested statement lists of any statement; use it instead of a switch per block kind.
   `Evaluate.tests(phrase)` turns a WHEN into ordinary conditions for the Validator, the emitter and the `SchemaBuilder`.
@@ -43,6 +43,12 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   `INITIALIZE`: `DataItem.initializedItems()` and `Initialize.valueFor(item)` say which item gets what; the Validator (`movable`)
   and the emitter (`moveTo`) treat each pair as a MOVE. The Validator limits all INITIALIZEs of a program to 20,000 stores,
   because a short source can name a large group many times.
+  Inputs: the first cycle of input `k` uses constant `k` when a program has more than 16 numeric constants (`ItemConstants`). Programs with 16 or
+  fewer, without new range values, must keep their inputs byte for byte; compare with the last commit after any change to the generator.
+  `SpellingVariants` (tests) rewrites a printed program with the forms the printer does not know. A new spelling without an AST trace belongs there.
+  `JavaMutator`: a new operator needs a text in `OPERATOR_TEXT` (app.js) and changes which line a haunt seed picks. Never call `all` for a program from
+  outside: each mutant holds a whole source. The mutants of `fixtures/mutants` that do nothing are listed with their reason in `EquivalenceCheckerProperties`.
+  `ConstantFolding.literal` also decides which comparisons are between constants; those with decimals are rejected (S22).
   `EXIT` is accepted anywhere but directly in front of a WHEN (S11i), which the parser checks by token position. `END PROGRAM` leaves no trace in the AST.
   Generated Java must not contain unreachable statements: `SentenceFlow` decides what follows a NEXT SENTENCE.
   A coverage scan is the normal parser and Validator with a `CoverageCollector`; every new construct must keep

@@ -774,6 +774,9 @@ const OPERATOR_TEXT = {
   ARITHMETIC: 'an arithmetic operation was swapped',
   DECIMAL_LITERAL: 'a decimal constant was changed',
   COMPARISON: 'a comparison was inverted',
+  TEXT_LITERAL: 'a text value was changed',
+  FIGURATIVE: 'a constant for zero or spaces was changed',
+  SIZE_ERROR: 'a size-error check was changed',
 };
 
 /** The haunted line: the translation's original next to the mutated one, above the verdict. */

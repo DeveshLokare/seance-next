@@ -383,4 +383,95 @@ class InputGeneratorTest {
         assertThat(schema.sizeErrorRoles()).containsEntry("A", SizeErrorRole.DIVISOR)
                 .containsEntry("C", SizeErrorRole.OPERAND).doesNotContainKey("B");
     }
+
+    // ---- many constants and ranges ----
+
+    /** Items A, B (9(3)), Q (9(5)V9) and X (X(2)); A and B are read twice, Q and X once. */
+    private static InputSchema manyConstants(String... procedure) {
+        List<String> lines = new ArrayList<>(List.of("       IDENTIFICATION DIVISION.", "       PROGRAM-ID. MANY.",
+                "       DATA DIVISION.", "       WORKING-STORAGE SECTION.", "       77 A PIC 9(3).", "       77 B PIC 9(3).",
+                "       77 Q PIC 9(5)V9.", "       77 X PIC X(2).", "       77 C PIC 9(5).",
+                "       PROCEDURE DIVISION.", "       MAIN-PARA.", "           ACCEPT A. ACCEPT B. ACCEPT Q. ACCEPT X."));
+        for (String line : procedure) {
+            lines.add("           " + line);
+        }
+        lines.add("           STOP RUN.");
+        return new InputGenerator().schema(parse(lines.toArray(String[]::new)));
+    }
+
+    private static String[] menus(int size) {
+        List<String> lines = new ArrayList<>();
+        for (String[] menu : new String[][] {{"A", "100"}, {"B", "200"}, {"C", "10000"}}) {
+            lines.add("EVALUATE " + menu[0]);
+            for (int i = 0; i < size; i++) {
+                lines.add("  WHEN " + (Integer.parseInt(menu[1]) + i) + " CONTINUE");
+            }
+            lines.add("END-EVALUATE.");
+        }
+        return lines.toArray(String[]::new);
+    }
+
+    private static List<String> column(List<TestInput> inputs, int index) {
+        return inputs.stream().map(i -> i.lines().get(index)).toList();
+    }
+
+    @Test
+    void everyConstantOfSeveralLongMenusIsTriedInOneHundredRuns() {
+        InputSchema schema = manyConstants(menus(40));
+        for (long seed = 0; seed < 5; seed++) {
+            List<TestInput> inputs = new InputGenerator().generateAll(schema, seed, 100);
+            for (int i = 0; i < 40; i++) {
+                assertThat(inputs.get(i).lines().subList(0, 2)).containsExactly("" + (100 + i), "" + (200 + i));
+            }
+        }
+        // C is not read, so its constants may come from any target: every second input of Q, which has none of its own.
+        schema = manyConstants(menus(20));
+        List<TestInput> inputs = new InputGenerator().generateAll(schema, 3, 100);
+        for (int i = 0; i < 20; i++) {
+            assertThat(inputs.get(2 * i).lines().get(2)).isEqualTo("" + (10000 + i));
+        }
+        assertThat(column(inputs, 2)).anyMatch(l -> l.contains(".")).anyMatch("99999"::equals);
+    }
+
+    @Test
+    void upToSixteenConstantsKeepTheRandomChoice() {
+        InputSchema few = manyConstants(menus(5));
+        assertThat(few.constants()).hasSize(15);
+        assertThat(few.itemConstants()).isEmpty();
+        InputSchema plain = new InputSchema(few.entries(), few.constants());
+        assertThat(new InputGenerator().generateAll(few, 9, 100))
+                .isEqualTo(new InputGenerator().generateAll(plain, 9, 100));
+    }
+
+    @Test
+    void sizeErrorInputsDoNotSwallowConstants() {
+        List<String> lines = new ArrayList<>(List.of(menus(20)));
+        lines.add("ADD A TO B ON SIZE ERROR DISPLAY 'S'.");
+        List<TestInput> inputs = new InputGenerator().generateAll(manyConstants(lines.toArray(String[]::new)), 1, 100);
+        assertThat(inputs.get(2).lines().subList(0, 2)).containsExactly("999", "999");
+        assertThat(inputs.get(3).lines().subList(0, 2)).containsExactly("1", "1");
+        assertThat(column(inputs, 0)).contains(java.util.stream.IntStream.range(100, 120).mapToObj(String::valueOf)
+                .toArray(String[]::new));
+    }
+
+    @Test
+    void theTextJustOutsideARangeIsTriedAfterTheLiterals() {
+        InputSchema schema = manyConstants("IF X >= 'B' AND X <= 'DZ' DISPLAY 'IN'.");
+        List<TestInput> inputs = new InputGenerator().generateAll(schema, 1, 4);
+        assertThat(column(inputs, 3)).containsExactly("B", "DZ", "A~", "D[");
+    }
+
+    @Test
+    void theNextTextInTheOrderOfCharacters() {
+        assertThat(AlphanumericDomain.next("A", 1, true)).hasValue("B");
+        assertThat(AlphanumericDomain.next("A", 1, false)).hasValue("@");
+        assertThat(AlphanumericDomain.next("A ", 3, true)).hasValue("A !");
+        assertThat(AlphanumericDomain.next("A", 3, false)).hasValue("@~~");
+        assertThat(AlphanumericDomain.next("A~", 2, true)).hasValue("B ");
+        // An item cannot hold a longer literal: with its first characters it is still below.
+        assertThat(AlphanumericDomain.next("ABC", 2, false)).hasValue("AC");
+        assertThat(AlphanumericDomain.next("~~", 2, true)).isEmpty();
+        assertThat(AlphanumericDomain.next("", 2, false)).isEmpty();
+        assertThat(AlphanumericDomain.next("\u00e9", 2, true)).isEmpty();
+    }
 }

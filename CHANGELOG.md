@@ -6,6 +6,20 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (verification of the new syntax)
+- Verify: up to 64 numeric constants per program and 64 text literals per item steer the generated inputs (16 before). With more than 16 numeric constants the first inputs go through them one by one, so a menu with 60 codes has every branch run in 100 runs; it was 11 before. Several long menus in one program each get their own values.
+- Verify: for text compared by order (`WHEN 'B' THRU 'D'`, `X > 'M'`) the values just outside the range are tried too. The inputs of all other programs, and of the six samples, are unchanged for the same seed.
+- Haunt the Java can also change a text value, a constant for zero or spaces, a size-error check, and each comparison inside a longer condition.
+### Changed (verification of the new syntax)
+- The order comparison of an item with a negative constant that has more integer digits is also reported as unsupported when the constant is written as a sum, product or quotient of literals (`IF A < -80 - 4`).
+- Haunt the Java: a seed picks another line than before for `grade-calculator` (35 possible changes instead of 20), `payroll` (14, was 12), `savings-goal` (15, was 13) and `tax-calculator` (45, was 42). `compound-interest` and `simple-interest` are unchanged.
+### Fixed (verification of the new syntax)
+- `ACCEPT` into a numeric item: GnuCOBOL stops reading at the digit that fills the item, so `5-` or `4e` into `PIC 9(3)` is 5 or 4, and only `5-` into `PIC 9(3)V9` is zero. The Java gave zero for all of them. Tabs are skipped like spaces. The runtime jar changes, the generated Java does not.
+- `PERFORM ... UNTIL A = 1 OR 2` directly in front of `NOT ON SIZE ERROR` was rejected as a syntax error.
+- An `EVALUATE` that ends with an empty `WHEN OTHER`, directly in front of the `END-EVALUATE` of another one, is reported as unsupported. GnuCOBOL 3.2.0 skips the rest of the paragraph there, so verification failed; `CONTINUE` helps.
+- A comparison of two constants of which one has decimals (`IF 1.5 > 1.25`) is reported as unsupported. GnuCOBOL 3.2.0 gets some of them wrong (`1.23 = 12.3` is true), so verification failed.
+- Verify: a program that ends with 64 to 128 KB of output could be reported as different from its correct translation on a busy machine, because the COBOL side was judged before its output had been read to the end.
+- `POST /api/haunt` built every possible changed program in memory to pick one, up to several GB for a 50 KB source. It now builds only that one.
 ### Added (INITIALIZE, EXIT and END PROGRAM)
 - `INITIALIZE` of items and groups, with `REPLACING NUMERIC` and `ALPHANUMERIC`. The Java has one store per item, and a very large group is spread over several methods. `WITH FILLER`, `TO VALUE`, `TO DEFAULT` and other categories are reported as unsupported.
 - `EXIT`, which does nothing wherever it stands. Directly in front of the next `WHEN` it is reported as unsupported, because GnuCOBOL may then run a wrong branch. `EXIT PARAGRAPH`, `EXIT PERFORM CYCLE` and the others are now reported by their full name.

@@ -90,7 +90,7 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 4. WHEN `SET cond ... TO TRUE` runs, THE Generated_Program SHALL store the first value (the low end of a range) in each Conditional_Variable, in order.
 5. IF `SET cond TO FALSE` is used, THEN THE Front_End SHALL report it as unsupported.
 6. THE Input_Generator SHALL treat the values and range ends of a Condition_Name like literals compared with its Conditional_Variable.
-7. IF an item is compared by order with a negative literal that has more integer digits than the item, directly or through a Condition_Name range, THEN THE Validator SHALL report it as unsupported (S15).
+7. IF an item is compared by order with a negative literal, or a constant expression with a negative value (S15b), that has more integer digits than the item, directly or through a Condition_Name range, THEN THE Validator SHALL report it as unsupported (S15).
 
 ### Requirement 6: EVALUATE
 
@@ -100,7 +100,7 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 1. THE Front_End SHALL accept `EVALUATE` with one or more subjects joined by `ALSO`, where a subject is an expression, an item, a literal, `TRUE` or `FALSE`, ended by `END-EVALUATE`, a period, or the end of the IF or PERFORM around it.
 2. THE Front_End SHALL accept `WHEN` objects `ANY`, `[NOT] value`, `[NOT] value THRU value`, a condition, a partial condition (`> 10 AND < 20`, `POSITIVE`), `TRUE` and `FALSE`, and `WHEN OTHER` as the last branch, behind a `WHEN` that has statements (S5j, S5k). NOT applies to a whole range.
-3. WHEN several `WHEN` phrases precede one statement list, THE Generated_Program SHALL run the list if any of them matches; a last `WHEN` without statements SHALL do nothing (S5e). It SHALL be followed by `END-EVALUATE` or a period (S5n). IF such an `EVALUATE` is the last statement of another `WHEN`, THEN THE Front_End SHALL report it as unsupported (S5m).
+3. WHEN several `WHEN` phrases precede one statement list, THE Generated_Program SHALL run the list if any of them matches; a last `WHEN` without statements SHALL do nothing (S5e). It SHALL be followed by `END-EVALUATE` or a period (S5n). IF such an `EVALUATE` is the last statement of another `WHEN`, THEN THE Front_End SHALL report it as unsupported (S5m); with an empty `WHEN OTHER` only in front of the outer `END-EVALUATE` (S5p).
 4. THE Generated_Program SHALL test the branches in source order and run at most one statement list.
 5. IF the number of objects differs from the number of subjects, or the kinds do not match, THEN THE Front_End SHALL throw a ParseException: a value takes values and partial conditions, a condition takes `TRUE` and `FALSE`, and `TRUE` or `FALSE` takes conditions (S5g, S5h, S5i, S5l).
 6. THE rules for comparisons in a condition (division, mixed kinds, constants, S15) SHALL apply to every subject and object.
@@ -134,6 +134,7 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 3. THE Front_End SHALL accept `GREATER THAN OR EQUAL TO`, `LESS THAN OR EQUAL TO`, `<>` and `NEXT SENTENCE`.
 4. IF a name in an abbreviated condition is a Condition_Name, THEN THE Front_End SHALL read it as a condition of its own. It and a sign condition SHALL NOT change what a later abbreviation refers to; with nothing else before it, the abbreviation SHALL be a ParseException (S6b, S6e, S6f).
 5. IF `NOT` stands directly before a comparison that starts with `ZERO`, THEN THE Front_End SHALL report it as unsupported (S16).
+6. IF two constants are compared and one of them has decimals, THEN THE Validator SHALL report it as unsupported (S22).
 
 ### Requirement 9: INITIALIZE and other statements
 
@@ -157,5 +158,5 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 1. THE program generator for tests SHALL produce every construct of Requirements 5 to 9.
 2. THE differential property SHALL compare such programs with `cobc` and find no difference.
-3. THE `JavaMutator` SHALL offer mutants of Condition_Name values, `WHEN` values and the choice of size-error branch.
+3. THE `JavaMutator` SHALL offer mutants of Condition_Name values, `WHEN` values and the choice of size-error branch. FOR programs with these constructs, the tests SHALL name every undetected mutant with the reason.
 4. FOR the new bundled sample, every `WHEN` branch and both size-error branches SHALL be reached within 100 generated runs.

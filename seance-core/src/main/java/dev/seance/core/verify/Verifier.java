@@ -95,7 +95,7 @@ public final class Verifier {
     public VerificationReport verifyMutant(String cobolSource, VerifyOptions options, JavaMutator.Mutant mutant) {
         Objects.requireNonNull(mutant, "mutant");
         return verify(cobolSource, options, translation -> {
-            if (!JavaMutator.all(translation.javaSource()).contains(mutant)) {
+            if (!JavaMutator.isMutant(translation.javaSource(), mutant)) {
                 throw new IllegalArgumentException("not a mutant of this program's translation");
             }
             return mutant.source();

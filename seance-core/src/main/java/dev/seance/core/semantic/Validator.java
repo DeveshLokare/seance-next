@@ -637,6 +637,7 @@ public final class Validator {
                     constantComparison(r.right(), r.left());
                     oversizedNegative(r.left(), r.op(), r.right(), 0, 0);
                     oversizedNegative(r.right(), r.op(), r.left(), 0, 0);
+                    decimalConstants(r);
                     Kind left = comparand(r.left());
                     Kind right = comparand(r.right());
                     if (left == Kind.NUMERIC && right == Kind.ALPHANUMERIC
@@ -690,22 +691,42 @@ public final class Validator {
         }
 
         /**
+         * GnuCOBOL 3.2.0 compares two constants while compiling, and gets some wrong when one of them has decimals:
+         * {@code 131.47 >= 99.199} is false and {@code 1.23 = 12.3} true (probe S22). A sum or product of literals is a
+         * constant too.
+         */
+        private void decimalConstants(Relational r) {
+            BigDecimal left = ConstantFolding.literal(r.left());
+            BigDecimal right = ConstantFolding.literal(r.right());
+            if (left != null && right != null && Math.max(left.scale(), right.scale()) > 0) {
+                Identifier at = leftmost(r.left());
+                throw new UnsupportedFeatureException("Comparison of constants with decimals",
+                        "Comparing two constants, one of them with decimals, is not supported, because GnuCOBOL"
+                        + " gets some of these comparisons wrong; put one of them into an item",
+                        pos(at.line()), pos(at.column()));
+            }
+        }
+
+        /**
          * GnuCOBOL 3.2.0 ignores the sign of a literal with more integer digits than the item: {@code X < -84} is
-         * true for an {@code S9} item that holds 0 (probe S15). Only the order is wrong, not equality.
+         * true for an {@code S9} item that holds 0 (probe S15). Only the order is wrong, not equality. A sum or product
+         * of literals counts as the literal that GnuCOBOL makes of it (probe S15b).
          */
         private void oversizedNegative(Expression item, RelOp op, Expression literal, int line, int column) {
-            if (op == RelOp.EQ || op == RelOp.NE || !(item instanceof Identifier id)
-                    || !(literal instanceof NumberLiteral n) || n.value().signum() >= 0) {
+            BigDecimal value = ConstantFolding.literal(literal);
+            if (op == RelOp.EQ || op == RelOp.NE || !(item instanceof Identifier id) || value == null
+                    || value.signum() >= 0) {
                 return;
             }
             boolean oversized = symbols.dataItem(id.name()).flatMap(DataItem::pic).orElse(null) instanceof NumericPic pic
-                    && n.value().abs().compareTo(BigDecimal.TEN.pow(pic.intDigits())) >= 0;
+                    && value.abs().compareTo(BigDecimal.TEN.pow(pic.intDigits())) >= 0;
             if (oversized) {
+                Identifier at = leftmost(literal);
                 throw new UnsupportedFeatureException("Negative literal longer than the item",
-                        "Comparing " + (line == 0 ? id.name() : "an item") + " with " + n.value().toPlainString()
+                        "Comparing " + (line == 0 ? id.name() : "an item") + " with " + value.toPlainString()
                         + " is not supported: the literal has more integer digits than the item, and GnuCOBOL then"
                         + " ignores its sign. Give the item more digits, or write the minus sign with a space"
-                        + " after it.", pos(line == 0 ? n.line() : line), pos(line == 0 ? n.column() : column));
+                        + " after it.", pos(line == 0 ? at.line() : line), pos(line == 0 ? at.column() : column));
             }
         }
 

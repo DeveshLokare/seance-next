@@ -3,6 +3,7 @@ package dev.seance.core.verify;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.seance.core.CobcAvailability;
+import dev.seance.core.RepoPaths;
 import dev.seance.core.Seance;
 import dev.seance.core.TieredTries;
 import dev.seance.core.TranslationResult;
@@ -10,6 +11,7 @@ import dev.seance.core.ast.Accept;
 import dev.seance.core.ast.Display;
 import dev.seance.core.ast.Program;
 import dev.seance.core.gen.ProgramArbitraries;
+import dev.seance.core.gen.SpellingVariants;
 import dev.seance.core.print.CobolPrinter;
 import dev.seance.core.samples.SampleFiles;
 import dev.seance.core.verify.JavaMutator.Mutant;
@@ -20,7 +22,9 @@ import net.jqwik.api.Tag;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
@@ -153,14 +157,19 @@ class EquivalenceCheckerProperties {
                 && VerifySupport.hasStatement(p, Display.class));
     }
 
-    /** Feature: equivalence-checker, Property 2: Generated programs match GnuCOBOL. */
+    /**
+     * Feature: equivalence-checker, Property 2: Generated programs match GnuCOBOL.
+     * Feature: coverage-and-syntax, Property 6: Differential.
+     */
     @Property
     @TieredTries(10)
     @Tag("cobc")
     @Tag("slow")
     void generatedProgramsMatchGnuCobol(@ForAll("programsWithAcceptAndDisplay") Program program, @ForAll long seed) {
         CobcAvailability.assumeCobc();
-        String source = new CobolPrinter().print(program)
+        String printed = new CobolPrinter().print(program);
+        // Half of the programs use the spellings that the printer does not know, such as A = (1 OR 2).
+        String source = ((seed & 2) == 0 ? printed : SpellingVariants.vary(printed, new Random(seed)).source())
                 + (seed % 2 == 0 ? "       END PROGRAM " + program.programId() + ".\n" : "");
         VerificationReport report = new Verifier(VerifySupport.runtimeEntry(), Verifier.defaultCobc())
                 .verify(source, VerifySupport.propertyOptions().withSeed(seed));
@@ -189,6 +198,48 @@ class EquivalenceCheckerProperties {
         }
     }
 
+    /** What the checker made of the mutants of one pair. */
+    private record MutationResult(List<Mutant> mutants, int detected, List<Mutant> survivors, int invalid) {
+    }
+
+    /** Checks the mutants of a pair: all of them, or in the default tier only up to the first that is detected. */
+    private static MutationResult check(MutationPair pair) {
+        String source = SampleFiles.read(pair.sample());
+        TranslationResult translation = Seance.translate(source);
+        List<Mutant> mutants = JavaMutator.mutants(translation.javaSource(), pair.operator());
+        if (mutants.isEmpty()) {
+            System.out.println("MUTATION " + pair + ": no mutants");
+            return new MutationResult(mutants, 0, List.of(), 0);
+        }
+        boolean thorough = dev.seance.core.Tier.current().isThorough();
+        VerifyOptions options = VerifySupport.propertyOptions().withSeed(pair.seed());
+        int detected = 0;
+        int invalid = 0;
+        List<Mutant> survivors = new ArrayList<>();
+        try (VerifySupport.CompiledCobol cobol = new VerifySupport.CompiledCobol(source)) {
+            EquivalenceChecker checker = VerifySupport.checker(cobol, Duration.ZERO);
+            for (Mutant mutant : mutants) {
+                VerificationReport report = checker.check(source, translation.className(), mutant.source(), options,
+                        pair.seed());
+                if (report.verdict() == Verdict.FAILED && !report.failures().isEmpty()) {
+                    detected++;
+                    if (!thorough) {
+                        break;
+                    }
+                } else if (report.verdict() == Verdict.PASSED) {
+                    survivors.add(mutant);
+                } else {
+                    invalid++;
+                }
+            }
+        }
+        survivors.forEach(m -> System.out.println("MUTATION " + pair + ": PASSED mutant, line " + m.line() + ": "
+                + m.description()));
+        System.out.println("MUTATION " + pair + ": " + detected + " detected, " + survivors.size() + " passed, "
+                + invalid + " other of " + mutants.size() + " mutants");
+        return new MutationResult(mutants, detected, survivors, invalid);
+    }
+
     @Provide
     Arbitrary<MutationPair> mutationPairs() {
         List<MutationPair> pairs = new ArrayList<>();
@@ -206,38 +257,82 @@ class EquivalenceCheckerProperties {
     @Tag("slow")
     void theCheckerDetectsMutants(@ForAll("mutationPairs") MutationPair pair) {
         CobcAvailability.assumeCobc();
-        String source = SampleFiles.read(pair.sample());
-        TranslationResult translation = Seance.translate(source);
-        List<Mutant> mutants = JavaMutator.mutants(translation.javaSource(), pair.operator());
-        if (mutants.isEmpty()) {
-            System.out.println("MUTATION " + pair + ": no mutants");
+        MutationResult result = check(pair);
+        if (!result.mutants().isEmpty()) {
+            assertThat(result.detected()).as("%s: no mutant was detected; PASSED mutants: %s", pair, result.survivors())
+                    .isPositive();
+        }
+    }
+
+    // ---- the same for programs with level-88 names, EVALUATE and size errors ----
+
+    private static final String NEVER_TESTED = "no statement tests this condition name, so its method is never called";
+
+    /**
+     * The mutants of the fixtures that do the same as the translation, each with the reason. The key is the program and
+     * the description of the mutant. All others must be detected, if not by the first 100 inputs then by more of them.
+     */
+    private static final Map<String, String> EQUIVALENT = Map.of(
+            "menu.cbl: if (wsWeight.value().compareTo(CobolMath.decimal(\"-20.5\")) < 0) {  =>  -20.6",
+            "they differ only for -20.6, and a line for S9(3)V9 is cut to four characters",
+            "names.cbl: return wsLevel.value().compareTo(CobolMath.decimal(\"7\")) == 0;  =>  8", NEVER_TESTED,
+            "names.cbl: return wsLevel.value().compareTo(CobolMath.decimal(\"7\")) == 0;  =>  !=", NEVER_TESTED,
+            "names.cbl: return CobolAlphanumeric.compare(wsFlag.value(), \"Y\") == 0;  =>  !=", NEVER_TESTED,
+            "names.cbl: return CobolAlphanumeric.compare(wsFlag.value(), \"Y\") == 0;  =>  Z", NEVER_TESTED);
+
+    private static final int MORE_SEEDS = 12;
+
+    @Provide
+    Arbitrary<MutationPair> newSyntaxPairs() {
+        List<MutationPair> pairs = new ArrayList<>();
+        for (String name : List.of("menu", "names", "size-errors")) {
+            Path file = RepoPaths.root().resolve("seance-core/src/test/resources/fixtures/mutants/" + name + ".cbl");
+            for (Operator operator : Operator.values()) {
+                pairs.add(new MutationPair(file, operator));
+            }
+        }
+        return Arbitraries.of(pairs);
+    }
+
+    /** Feature: coverage-and-syntax, Requirement 10.3: mutants of the new syntax are detected. */
+    @Property(generation = GenerationMode.EXHAUSTIVE)
+    @Tag("cobc")
+    @Tag("slow")
+    void mutantsOfTheNewSyntaxAreDetected(@ForAll("newSyntaxPairs") MutationPair pair) {
+        CobcAvailability.assumeCobc();
+        MutationResult result = check(pair);
+        assertThat(result.invalid()).as("%s: mutants that do not compile or run", pair).isZero();
+        if (!dev.seance.core.Tier.current().isThorough()) {
+            assertThat(result.detected() > 0 || result.mutants().isEmpty()).as(pair.toString()).isTrue();
             return;
         }
-        boolean thorough = dev.seance.core.Tier.current().isThorough();
-        VerifyOptions options = VerifySupport.propertyOptions().withSeed(pair.seed());
-        int detected = 0;
-        int invalid = 0;
-        List<String> survivors = new ArrayList<>();
+        // A mutant that the first inputs miss is either equivalent, and then listed, or found by other inputs.
+        List<String> undetected = result.survivors().stream().filter(m -> !detectedByMoreInputs(pair, m))
+                .map(m -> name(pair, m)).toList();
+        List<String> equivalent = result.mutants().stream().map(m -> name(pair, m)).filter(EQUIVALENT::containsKey)
+                .toList();
+        assertThat(undetected).as(pair.toString()).containsExactlyElementsOf(equivalent);
+    }
+
+    private static String name(MutationPair pair, Mutant mutant) {
+        return pair.sample().getFileName() + ": " + mutant.description();
+    }
+
+    private static boolean detectedByMoreInputs(MutationPair pair, Mutant mutant) {
+        String source = SampleFiles.read(pair.sample());
+        String className = Seance.translate(source).className();
         try (VerifySupport.CompiledCobol cobol = new VerifySupport.CompiledCobol(source)) {
             EquivalenceChecker checker = VerifySupport.checker(cobol, Duration.ZERO);
-            for (Mutant mutant : mutants) {
-                VerificationReport report = checker.check(source, translation.className(), mutant.source(), options,
-                        pair.seed());
-                if (report.verdict() == Verdict.FAILED && !report.failures().isEmpty()) {
-                    detected++;
-                    if (!thorough) {
-                        break;
-                    }
-                } else if (report.verdict() == Verdict.PASSED) {
-                    survivors.add("line " + mutant.line() + ": " + mutant.description());
-                } else {
-                    invalid++;
+            for (int k = 1; k <= MORE_SEEDS; k++) {
+                long seed = pair.seed() + k;
+                if (checker.check(source, className, mutant.source(),
+                        VerifySupport.propertyOptions().withRuns(200).withSeed(seed), seed).verdict() == Verdict.FAILED) {
+                    System.out.println("MUTATION " + pair + ": detected with seed " + k + " of more inputs, line "
+                            + mutant.line() + ": " + mutant.description());
+                    return true;
                 }
             }
         }
-        survivors.forEach(s -> System.out.println("MUTATION " + pair + ": PASSED mutant, " + s));
-        System.out.println("MUTATION " + pair + ": " + detected + " detected, " + survivors.size() + " passed, "
-                + invalid + " other of " + mutants.size() + " mutants");
-        assertThat(detected).as("%s: no mutant was detected; PASSED mutants: %s", pair, survivors).isPositive();
+        return false;
     }
 }

@@ -126,11 +126,25 @@ if (sizeError) { ... } else { ... }
 
 ## Input generation
 
-`SchemaBuilder` collects constants from three more places: Condition_Name values, `WHEN` values and range ends. For ranges it also adds the values just outside. The caps of 16 per program (numeric) and per item (alphanumeric) rise to 64, because one `EVALUATE` can use up 16.
+`SchemaBuilder` collects constants from three more places: Condition_Name values, `WHEN` values and range ends. For ranges it also adds the values just outside: numbers had them already as the neighbours of every constant, but the line of an item with decimals can be too short for a neighbour (`500.01` in `9(3)V99`), so a `THRU` also adds the closest number that fits. The caps of 16 per program (numeric) and per item (alphanumeric) rise to 64, because one `EVALUATE` can use up 16.
+
+A higher cap alone dilutes the random choice: a menu of 60 codes reached 16 branches in 100 runs instead of 11, and a program that adds two inputs reached fewer than before. With more than 16 constants each numeric target therefore gets its own share (`ItemConstants`), and the first inputs go through it in order, as they do for text literals. All 60 codes are reached.
 
 For items in a statement with a Size_Error_Phrase it records whether they are part of a divisor (`SizeErrorRole`). Inputs 1 to 3 then use zero divisors, large operands and ones; a zero is also allowed at random.
 
-**Consequence:** inputs for a given seed change for programs with more than 16 constants. The six v1 samples have fewer, so their inputs stay the same.
+**Consequence:** inputs for a given seed change for programs with more than 16 constants, with text compared by order, or with a `THRU` whose neighbour does not fit. All others, and with them the six v1 samples, keep their inputs.
+
+## Mutants
+
+`JavaMutator` changes one site inside one line. `COMPARISON` also finds comparisons inside longer conditions, and `DECIMAL_LITERAL` already covered numeric values of level-88 names, `WHEN` and `SET`. New operators:
+
+| Operator | Site | Mutant |
+|---|---|---|
+| `TEXT_LITERAL` | text in `CobolAlphanumeric.compare` and `store` | last character replaced by the next one |
+| `FIGURATIVE` | `CobolMath.ZERO`, `fill('0')`, `fill(' ')` | 1, `'1'`, `'X'` |
+| `SIZE_ERROR` | `if (sizeError)`, `if (a.tryStore(...))`, both also negated; `= !a.tryStore`; `= true` in the catch; `\|=` | test turned round; `false`; `=`, which forgets an earlier failure |
+
+The text of `DISPLAY` and `VALUE`, and the `!` in front of a level-88 method or a parenthesis, are no sites. A mutant holds a whole source, so Haunt the Java builds only the one it needs (`count`, `mutant`, `isMutant`).
 
 ## Correctness properties
 
@@ -139,7 +153,9 @@ For items in a statement with a Size_Error_Phrase it records whether they are pa
 3. **Formats are equivalent.** A program printed in fixed format, with random continuation breaks, and in free format parses to equal ASTs. *4.1 to 4.5*
 4. **Abbreviations expand correctly.** An abbreviated condition and its written-out form evaluate alike in `cobc` and in Java. *8.1, 8.2*
 5. **Size errors match an oracle.** For random operands and PICs, `tryStore` refuses exactly the values whose rounded integer part exceeds the PIC. *7.2, 7.4*
-6. **Differential.** Random programs with the new constructs match `cobc`. *10.2*
+6. **Differential.** Random programs with the new constructs match `cobc`. The AST generator covers the constructs, and `SpellingVariants` writes half of the programs with the forms that leave no trace in the AST: abbreviations, lists of values, word operators, `END-` words, the other order of the phrases. *10.2*
+
+Mutants of the new syntax are checked on three fixtures (`fixtures/mutants`): the thorough tier verifies every mutant, and the test names each undetected one with its reason. *10.3*
 
 ## Error handling
 

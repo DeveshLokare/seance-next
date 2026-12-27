@@ -43,7 +43,7 @@ class ProbeTranslationTest {
             "S11e-second-program", "S11g-nested-program", "S11i-exit-before-when",
             "S9b-high-to-numeric",
             "S15-negative-literal", "S6c-abbreviation-parentheses", "S6h-not-unequal-list", "S16-not-zero",
-            "S5m-empty-when-nested", "S17-constant-overflow", "S19b-constant-quotient");
+            "S5m-empty-when-nested", "S5p-empty-other-nested", "S22-constant-comparison", "S15b-negative-constant", "S17-constant-overflow", "S19b-constant-quotient");
 
     static List<Path> probes() {
         return ProbeFiles.cblFiles();
