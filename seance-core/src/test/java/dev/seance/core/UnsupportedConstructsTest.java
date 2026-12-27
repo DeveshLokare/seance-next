@@ -109,9 +109,9 @@ class UnsupportedConstructsTest {
                 new Case("PROCEDURE DIVISION RETURNING", join(List.of("IDENTIFICATION DIVISION.", "PROGRAM-ID. T.",
                         "PROCEDURE DIVISION RETURNING N.")), 3, 27, "RETURNING"),
                 // statements and phrases
-                proc("ON SIZE ERROR", "ADD 1 TO N ON SIZE ERROR CONTINUE.", "ON", "ON SIZE ERROR"),
-                proc("NOT ON SIZE ERROR", "ADD 1 TO N NOT ON SIZE ERROR CONTINUE.", "NOT", "NOT ON SIZE ERROR"),
-                proc("REMAINDER", "DIVIDE 2 INTO N GIVING N REMAINDER N.", "REMAINDER", "REMAINDER"),
+                proc("REMAINDER ROUNDED", "DIVIDE 2 INTO N GIVING N REMAINDER N ROUNDED.", "ROUNDED", "ROUNDED after REMAINDER"),
+                proc("** 0 with ON SIZE ERROR", "COMPUTE N = N ** 0 ON SIZE ERROR CONTINUE.", "N ** 0", "exponent 0"),
+                proc("in a size error branch", "ADD 1 TO N ON SIZE ERROR GO TO P1.", "GO", "GO TO"),
                 proc("FUNCTION", "COMPUTE N = FUNCTION ABS(N).", "FUNCTION", "FUNCTION"),
                 proc("abbreviation after a parenthesis", "IF (N = 1) OR 2 CONTINUE END-IF.", "2 ", "Abbreviated"),
                 proc("values in parentheses", "IF N = (1 OR 2) CONTINUE END-IF.", "(1", "Abbreviated"),

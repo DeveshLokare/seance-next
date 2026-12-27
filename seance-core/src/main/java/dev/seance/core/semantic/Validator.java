@@ -19,6 +19,7 @@ import dev.seance.core.ast.AddGiving;
 import dev.seance.core.ast.AddTo;
 import dev.seance.core.ast.AlphanumericPic;
 import dev.seance.core.ast.And;
+import dev.seance.core.ast.Arithmetic;
 import dev.seance.core.ast.BinOp;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
@@ -173,6 +174,10 @@ public final class Validator {
                     whenPhrases(x).forEach(p -> check(() -> whenPhrase(x, p)));
                     x.blocks().forEach(b -> b.forEach(this::scan));
                 }
+                case Arithmetic x -> {
+                    check(() -> operands(x));
+                    x.blocks().forEach(b -> b.forEach(this::scan));
+                }
                 case Sentence x -> x.statements().forEach(this::scan);
                 case Perform x -> {
                     check(() -> performTarget(x));
@@ -301,6 +306,38 @@ public final class Validator {
             at(s);
             switch (s) {
                 case Move m -> move(m);
+                case Arithmetic x -> {
+                    operands(x);
+                    x.blocks().forEach(b -> b.forEach(this::statement));
+                }
+                case If x -> {
+                    condition(x.condition());
+                    x.blocks().forEach(b -> b.forEach(this::statement));
+                }
+                case Evaluate x -> {
+                    x.subjects().forEach(this::subject);
+                    whenPhrases(x).forEach(p -> whenPhrase(x, p));
+                    x.blocks().forEach(b -> b.forEach(this::statement));
+                }
+                case Sentence x -> x.statements().forEach(this::statement);
+                case NextSentence x -> {
+                }
+                case Perform x -> perform(x);
+                case Display x -> x.operands().forEach(this::displayOperand);
+                case Accept x -> elementary(x.target(), "ACCEPT");
+                case StopRun x -> {
+                }
+                case Goback x -> {
+                }
+                case Continue x -> {
+                }
+                case SetTrue x -> x.names().forEach(this::conditionName);
+            }
+        }
+
+        /** The items and the expression of an arithmetic statement, without the statements in its size-error phrase. */
+        private void operands(Arithmetic statement) {
+            switch (statement) {
                 case AddTo a -> {
                     a.addends().forEach(this::numericOperand);
                     a.targets().forEach(this::numericTarget);
@@ -335,39 +372,44 @@ public final class Validator {
                     numericOperand(x.divisor());
                     numericOperand(x.dividend());
                     numericTarget(x.giving());
+                    x.remainder().ifPresent(id -> numericItem(id, "arithmetic"));
                 }
                 case DivideByGiving x -> {
                     numericOperand(x.dividend());
                     numericOperand(x.divisor());
                     numericTarget(x.giving());
+                    x.remainder().ifPresent(id -> numericItem(id, "arithmetic"));
                 }
                 case Compute x -> {
                     numericItem(x.target(), "COMPUTE");
                     arithmetic(x.expr());
                     constantValue(x.expr());
+                    if (x.sizeError().isPresent()) {
+                        zeroPower(x.expr());
+                    }
                 }
-                case If x -> {
-                    condition(x.condition());
-                    x.blocks().forEach(b -> b.forEach(this::statement));
+            }
+        }
+
+        /** GnuCOBOL takes the size error branch for 0 ** 0, although it stores the result 1 (probe S1i). */
+        private static void zeroPower(Expression e) {
+            switch (e) {
+                case BinaryOp b -> {
+                    zeroPower(b.left());
+                    zeroPower(b.right());
+                    BigDecimal base = ConstantFolding.literal(b.left());
+                    boolean never = base != null && (base.signum() != 0 || base.scale() <= 0);
+                    if (b.op() == BinOp.POW && !never && b.right() instanceof NumberLiteral n && n.value().signum() == 0) {
+                        Identifier at = leftmost(b);
+                        throw new UnsupportedFeatureException("** 0 with ON SIZE ERROR",
+                                "A power with the exponent 0 in a statement with ON SIZE ERROR is not supported, because"
+                                + " GnuCOBOL runs the size error branch for 0 ** 0 and still stores 1; write 1 instead",
+                                pos(at.line()), pos(at.column()));
+                    }
                 }
-                case Evaluate x -> {
-                    x.subjects().forEach(this::subject);
-                    whenPhrases(x).forEach(p -> whenPhrase(x, p));
-                    x.blocks().forEach(b -> b.forEach(this::statement));
+                case UnaryMinus u -> zeroPower(u.operand());
+                default -> {
                 }
-                case Sentence x -> x.statements().forEach(this::statement);
-                case NextSentence x -> {
-                }
-                case Perform x -> perform(x);
-                case Display x -> x.operands().forEach(this::displayOperand);
-                case Accept x -> elementary(x.target(), "ACCEPT");
-                case StopRun x -> {
-                }
-                case Goback x -> {
-                }
-                case Continue x -> {
-                }
-                case SetTrue x -> x.names().forEach(this::conditionName);
             }
         }
 
@@ -678,6 +720,10 @@ public final class Validator {
                 case BinaryOp b -> {
                     BigDecimal l = constantValue(b.left());
                     BigDecimal r = constantValue(b.right());
+                    foldedOverflow(b);
+                    if (ConstantFolding.isTimesZero(b)) {
+                        yield BigDecimal.ZERO;
+                    }
                     if (l == null || r == null) {
                         yield null;
                     }
@@ -685,22 +731,40 @@ public final class Validator {
                         case ADD -> l.add(r);
                         case SUB -> l.subtract(r);
                         case MUL -> l.multiply(r);
-                        case DIV -> null;
+                        case DIV -> ConstantFolding.literal(b);
                         // A power wraps too, and the emitter reproduces that (probe N18d).
                         case POW -> l.scale() > 0 ? null : l.abs().compareTo(BigDecimal.ONE) <= 0 ? l
                                 : r.compareTo(BigDecimal.valueOf(63)) > 0 ? LONG_MAX
                                 : l.pow(r.intValue()).min(LONG_MAX).max(LONG_MAX.negate());
                     };
-                    if (v != null && new BigDecimal(v.unscaledValue()).abs().compareTo(LONG_MAX) > 0) {
-                        Identifier at = leftmost(b);
-                        throw new UnsupportedFeatureException("Constant expression over 64 bits",
-                                "A sum or product of literals with more than 18 digits is not supported, because GnuCOBOL"
-                                + " computes it in 64 bits and gets a wrong result; compute it in steps, in items",
-                                pos(at.line()), pos(at.column()));
-                    }
+                    checkedConstant(b, v);
                     yield v;
                 }
             };
+        }
+
+        /** The same check for what GnuCOBOL folds, where a power may have wrapped around before (probe S19). */
+        private static void foldedOverflow(BinaryOp b) {
+            BigDecimal l = ConstantFolding.literal(b.left());
+            BigDecimal r = ConstantFolding.literal(b.right());
+            if (l != null && r != null) {
+                checkedConstant(b, switch (b.op()) {
+                    case ADD -> l.add(r);
+                    case SUB -> l.subtract(r);
+                    case MUL -> l.multiply(r);
+                    case DIV, POW -> null;
+                });
+            }
+        }
+
+        private static void checkedConstant(BinaryOp b, BigDecimal value) {
+            if (value != null && new BigDecimal(value.unscaledValue()).abs().compareTo(LONG_MAX) > 0) {
+                Identifier at = leftmost(b);
+                throw new UnsupportedFeatureException("Constant expression over 64 bits",
+                        "A sum or product of literals with more than 18 digits is not supported, because GnuCOBOL"
+                        + " computes it in 64 bits and gets a wrong result; compute it in steps, in items",
+                        pos(at.line()), pos(at.column()));
+            }
         }
 
         /** Leftmost leaf of an expression, as a positioned identifier, for error locations. */

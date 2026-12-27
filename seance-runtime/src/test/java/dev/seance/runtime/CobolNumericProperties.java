@@ -14,6 +14,8 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.Tuple;
+import net.jqwik.api.constraints.IntRange;
+import net.jqwik.api.statistics.Statistics;
 
 /**
  * Feature: java-translator. Properties P1 to P5 for {@link CobolNumeric}: store invariants, an
@@ -169,5 +171,57 @@ class CobolNumericProperties {
         assertThat(new BigDecimal(shown.startsWith("+") ? shown.substring(1) : shown))
                 .isEqualByComparingTo(n.value());
         assertThat(n.digits()).hasSize(pic.i());
+    }
+
+    // Size errors ----------------------------------------------------------------------------------
+
+    /** A value next to the limit of a PIC, where rounding decides. */
+    private static BigDecimal nearLimit(Pic pic, int units, int fourths) {
+        BigDecimal unit = BigDecimal.ONE.movePointLeft(pic.d());
+        return BigDecimal.TEN.pow(pic.i()).add(unit.multiply(BigDecimal.valueOf(units)))
+                .add(unit.multiply(BigDecimal.valueOf(fourths)).multiply(new BigDecimal("0.25")));
+    }
+
+    /**
+     * Feature: coverage-and-syntax, Property 5: tryStore refuses exactly the values whose rounded integer part exceeds
+     * the PIC and then changes nothing; every other value is stored as by the string-based oracle.
+     */
+    @Property
+    void tryStoreRefusesExactlyWhatDoesNotFit(@ForAll("pics") Pic pic, @ForAll("values") BigDecimal any,
+            @ForAll("values") BigDecimal before, @ForAll boolean rounded, @ForAll boolean near,
+            @ForAll @IntRange(min = -3, max = 3) int units, @ForAll @IntRange(min = -3, max = 3) int fourths,
+            @ForAll boolean negative) {
+        BigDecimal limit = nearLimit(pic, units, fourths);
+        BigDecimal x = !near ? any : negative ? limit.negate() : limit;
+        CobolNumeric n = new CobolNumeric(pic.i(), pic.d(), pic.signed(), before);
+        String old = n.value().toPlainString();
+
+        boolean stored = rounded ? n.tryStoreRounded(x) : n.tryStore(x);
+
+        boolean overflows = ReferenceStore.overflows(x.toPlainString(), pic.i(), pic.d(), rounded);
+        assertThat(stored).as("%s into %s, rounded %s", x.toPlainString(), pic, rounded).isEqualTo(!overflows);
+        assertThat(n.value().toPlainString()).isEqualTo(overflows ? old
+                : ReferenceStore.fit(x.toPlainString(), pic.i(), pic.d(), pic.signed(), rounded));
+        Statistics.label("outcome").collect(stored ? "stored" : "size error", near ? "near the limit" : "any");
+    }
+
+    @Example
+    void tryStoreMatchesTheProbes() {
+        // S1, S1f
+        CobolNumeric e = new CobolNumeric(1, 1, false, "1");
+        assertThat(e.tryStoreRounded(new BigDecimal("9.96"))).isFalse();
+        assertThat(e.display()).isEqualTo("1.0");
+        assertThat(e.tryStoreRounded(new BigDecimal("9.94"))).isTrue();
+        assertThat(e.display()).isEqualTo("9.9");
+        assertThat(e.tryStore(new BigDecimal("9.99"))).isTrue();
+        CobolNumeric unsigned = new CobolNumeric(2, 0, false);
+        assertThat(unsigned.tryStore(new BigDecimal("-10"))).isTrue();
+        assertThat(unsigned.display()).isEqualTo("10");
+        assertThat(unsigned.tryStore(new BigDecimal("-190"))).isFalse();
+        assertThat(unsigned.display()).isEqualTo("10");
+        CobolNumeric fraction = new CobolNumeric(0, 2, true, "-.50");
+        assertThat(fraction.tryStore(new BigDecimal("-1"))).isFalse();
+        assertThat(fraction.tryStore(new BigDecimal("-.999"))).isTrue();
+        assertThat(fraction.display()).isEqualTo("-.99");
     }
 }

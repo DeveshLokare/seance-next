@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import dev.seance.core.ast.Arithmetic;
 import dev.seance.core.ast.Condition;
 import dev.seance.core.ast.Evaluate;
 import dev.seance.core.ast.If;
@@ -38,6 +39,7 @@ final class SentenceFlow {
             case NextSentence n -> atEnd.add(n);
             case If i -> i.blocks().forEach(this::markEnd);
             case Evaluate e -> e.blocks().forEach(this::markEnd);
+            case Arithmetic a -> a.blocks().forEach(this::markEnd);
             default -> {
                 // A PERFORM would run its body again.
             }
@@ -68,6 +70,9 @@ final class SentenceFlow {
                 List<Arm> arms = arms(e);
                 yield arms.get(arms.size() - 1).always() && arms.stream().allMatch(a -> alwaysJumps(a.branch().statements()));
             }
+            // One of the two branches always runs; without a phrase, or with an empty branch, it goes on.
+            case Arithmetic a -> a.sizeError()
+                    .map(p -> alwaysJumps(p.onError()) && alwaysJumps(p.notOnError())).orElse(false);
             default -> false;
         };
     }

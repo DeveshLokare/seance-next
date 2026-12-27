@@ -6,6 +6,15 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (size errors and REMAINDER)
+- `ON SIZE ERROR` and `NOT ON SIZE ERROR` on `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` and `COMPUTE`, and the words `END-ADD` to `END-COMPUTE`. A result that does not fit leaves its item unchanged, and the Java reads `if (total.tryStore(...)) { ... } else { ... }`. `seance-runtime`: `CobolNumeric.tryStore` and `tryStoreRounded`.
+- `DIVIDE ... GIVING q [ROUNDED] REMAINDER r`, with `INTO` and `BY`. `seance-runtime`: `CobolMath.remainder`.
+- Verify: for programs with a size-error phrase, the generated inputs contain zero divisors and large and small operands, so that both branches run. The inputs of all other programs are unchanged.
+### Fixed (arithmetic)
+- `ADD A B TO A C` summed the addends again for every receiving item. GnuCOBOL does that only for a single addend, so `C` got a wrong value.
+- A quotient kept 38 significant digits instead of 38 decimals, so the last decimals of a very large quotient were wrong.
+- `COMPUTE X = 1 / Z * 0` with Z = 0 left X unchanged. GnuCOBOL stores 0.
+- Powers of constant expressions follow GnuCOBOL's 64-bit arithmetic in more cases: `(6 / 3) ** 64` is 0, and `(- 2) ** 64` is exact. A constant quotient in a product of literals that does not fit 64 bits (`6 / 3 * 900000000000000000 * 10`) is reported as unsupported.
 ### Added (conditions and EVALUATE)
 - `EVALUATE` with any number of subjects (`ALSO`), values, `THRU` ranges, `ANY`, conditions, partial conditions (`WHEN > 10`), `TRUE`/`FALSE`, stacked `WHEN`s and `WHEN OTHER`. It becomes an `if / else if / else` chain, and its values steer the generated inputs.
 - Abbreviated conditions (`A = 1 OR 2`, `A > 1 AND NOT > 5`), `<>`, and `GREATER` / `LESS THAN OR EQUAL TO`.

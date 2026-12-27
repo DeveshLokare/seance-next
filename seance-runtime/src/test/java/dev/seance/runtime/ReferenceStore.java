@@ -53,4 +53,14 @@ final class ReferenceStore {
         String text = intText + (d > 0 ? "." + keptFrac : "");
         return negative && signed && !allZero ? "-" + text : text;
     }
+
+    /**
+     * Whether a store with a size-error phrase refuses the value: some digit other than 0 is left of the {@code i}
+     * integer digits, after rounding. Works on the digit string like {@link #fit}, with room for every digit.
+     */
+    static boolean overflows(String plain, int i, int d, boolean rounded) {
+        String all = fit(plain, plain.length() + 1, d, false, rounded);
+        String integer = d > 0 ? all.substring(0, all.indexOf('.')) : all;
+        return integer.length() > i && !integer.substring(0, integer.length() - i).chars().allMatch(c -> c == '0');
+    }
 }

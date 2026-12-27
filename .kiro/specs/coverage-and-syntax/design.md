@@ -9,8 +9,13 @@ The new syntax fits the v1 architecture: each construct becomes a new AST record
 | Probe | Checks |
 |---|---|
 | S1 | size error per verb; several receivers; ROUNDED; signed and unsigned; negative into unsigned with a Size_Error_Phrase |
+| S1b to S1e | order and nesting of the phrases, `END-` words; malformed forms |
+| S1f, S1i | limits, signs, large intermediate results, zero divisors in expressions; `0 ** 0` |
+| S1g, S1h, S10c | an empty WHEN and NEXT SENTENCE in a phrase |
 | S2 | only `NOT ON SIZE ERROR` present, on overflow and on zero divisor |
 | S3 | `REMAINDER` with truncated, rounded and decimal quotients; negative operands; size error of the quotient only and of the remainder only |
+| S3b to S3e | `REMAINDER` with shared items, 18 digits, `ROUNDED`; malformed forms |
+| S18, S19, S20 | decimals of a quotient; constant folding; `ADD` with several addends and receivers |
 | S4 | 88-level lookup: lists, ranges, alphanumeric padding, figurative values; reversed range; `SET` with several names |
 | S5 | `EVALUATE`: `ALSO`, `ANY`, `NOT`, `THRU`, `TRUE`/`FALSE`, stacked `WHEN`, partial conditions; a branch that changes the subject |
 | S5f to S5o | more EVALUATE forms, compared for eight values; malformed WHENs; an empty WHEN at the end of another WHEN |
@@ -78,7 +83,7 @@ The implementation differs from the first draft of this section, which had a `Di
 | condition-name use | `ConditionNameTest(Identifier)`, a `Condition` |
 | `SET ... TO TRUE` | `SetTrue(List<Identifier>)` |
 | `EVALUATE` | `Evaluate(subjects, List<WhenBranch>)`; a `WhenBranch` has its `WhenPhrase`s and statements, and none of the former for `WHEN OTHER`; sealed `EvaluateSubject` and `WhenObject` |
-| Size_Error_Phrase | `Optional<SizeErrorPhrase>` on the ten arithmetic records |
+| Size_Error_Phrase | `Optional<SizeErrorPhrase>` on the ten arithmetic records, which share the sealed interface `Arithmetic`; `blocks()` gives both branches. An `END-` word alone leaves no trace |
 | `REMAINDER` | `Optional<Identifier> remainder` on the two `DIVIDE ... GIVING` records |
 | `INITIALIZE` | `Initialize(targets, replacing)` |
 | `NEXT SENTENCE` | `NextSentence()`, always inside a `Sentence(statements)`; other sentences leave no trace in the AST |
@@ -100,7 +105,7 @@ private boolean isMidGrade() {
 A Condition_Name expands to ordinary relations (`ConditionName.test`), so the emitter, the comparison rules and the `SchemaBuilder` need nothing of their own for it.
 
 - **EVALUATE** becomes `if / else if / else`. A subject that is an arithmetic expression or a condition is computed once into a local. A Java `switch` is not used: ranges, `ALSO` and padding rules do not fit it. `Evaluate.tests` turns a WHEN phrase into ordinary conditions, and the Validator, the emitter and the `SchemaBuilder` work on those. The chain itself cannot be split over methods: large branches move to helpers, and a chain of more than 60,000 characters is a TranslationException.
-- **Size errors** use a new runtime method and a flag:
+- **Size errors** use a new runtime method. A single receiver that cannot divide by zero is tried in the `if` itself (`if (wsA.tryStore(...)) { ... } else { ... }`); otherwise there is a flag:
 
 ```java
 boolean sizeError = !wsA.tryStore(wsA.value().add(CobolMath.decimal("10")));
@@ -109,12 +114,16 @@ if (sizeError) { ... } else { ... }
 ```
 
   `tryStore` and `tryStoreRounded` return false and leave the field unchanged when the rounded value needs more than `i` integer digits. A zero divisor still raises `SizeError`; the statement catches it and sets the flag. Statements without the phrase keep using `store`.
+- **REMAINDER** is computed first, by `CobolMath.remainder(dividend, divisor, wsQ.decimalDigits())`, into a local, because storing the quotient may change the operands. **ADD** needs a local for the sum when a receiver that is also one of several addends is followed by another receiver (S20).
+- **Constant folding** (`ConstantFolding`, S19) decides which products are the literal 0 and which powers wrap around.
 - **NEXT SENTENCE** needs sentence boundaries. The parser keeps a sentence together as a `Sentence` only when it contains NEXT SENTENCE, and the printer gives it its own period. The emitter wraps it in a labelled block and emits `break sentence;`. At the end of a sentence (`ELSE NEXT SENTENCE.`) no jump is needed. Java rejects unreachable statements, so what a NEXT SENTENCE always skips is left out, with a comment (`SentenceFlow`). A helper method that contains a jump returns `true`, and its caller jumps on.
 - **Figurative constants** other than zero and spaces are filled to the length of the other operand.
 
 ## Input generation
 
 `SchemaBuilder` collects constants from three more places: Condition_Name values, `WHEN` values and range ends. For ranges it also adds the values just outside. The caps of 16 per program (numeric) and per item (alphanumeric) rise to 64, because one `EVALUATE` can use up 16.
+
+For items in a statement with a Size_Error_Phrase it records whether they are part of a divisor (`SizeErrorRole`). Inputs 1 to 3 then use zero divisors, large operands and ones; a zero is also allowed at random.
 
 **Consequence:** inputs for a given seed change for programs with more than 16 constants. The six v1 samples have fewer, so their inputs stay the same.
 

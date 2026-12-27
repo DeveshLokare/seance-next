@@ -59,12 +59,12 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
   - [x] 5.4 `NEXT SENTENCE`
     - _Requirements: 8.3_
 
-- [ ] 6. Arithmetic
-  - [ ] 6.1 `tryStore` and `tryStoreRounded` in the runtime, with Property 5
+- [x] 6. Arithmetic
+  - [x] 6.1 `tryStore` and `tryStoreRounded` in the runtime, with Property 5
     - _Requirements: 7.2_
-  - [ ] 6.2 Size_Error_Phrase on all arithmetic statements and the `END-` terminators
-    - _Requirements: 7.1–7.6_
-  - [ ] 6.3 `REMAINDER`
+  - [x] 6.2 Size_Error_Phrase on all arithmetic statements and the `END-` terminators
+    - _Requirements: 7.1–7.6, 7.8–7.10_
+  - [x] 6.3 `REMAINDER`
     - _Requirements: 7.7_
 
 - [ ] 7. `INITIALIZE`, `EXIT`, `END PROGRAM`
@@ -73,7 +73,7 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
 - [ ] 8. Verification
   - [ ] 8.1 New cap for the constants (those from 88-levels came with task 4, those from `WHEN` with task 5); check that the v1 samples get the same inputs
     - _Requirements: 5.6, 6.7_
-  - [ ] 8.2 Extend `ProgramArbitraries` (tasks 4 and 5 added their own constructs) and `JavaMutator`; run Property 6 in the default and thorough tiers
+  - [ ] 8.2 Extend `ProgramArbitraries` (tasks 4 to 6 added their own constructs) and `JavaMutator`; run Property 6 in the default and thorough tiers
     - _Requirements: 10.1–10.3_
 
 - [ ] 9. Sample and wrap-up

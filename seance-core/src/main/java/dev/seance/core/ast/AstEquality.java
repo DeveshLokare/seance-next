@@ -55,39 +55,51 @@ public final class AstEquality {
                     && list(x.targets(), y.targets(), AstEquality::equal);
             case AddTo x -> b instanceof AddTo y
                     && list(x.addends(), y.addends(), AstEquality::equal)
-                    && list(x.targets(), y.targets(), AstEquality::equal);
+                    && list(x.targets(), y.targets(), AstEquality::equal)
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case AddGiving x -> b instanceof AddGiving y
                     && list(x.addends(), y.addends(), AstEquality::equal)
-                    && equal(x.giving(), y.giving());
+                    && equal(x.giving(), y.giving())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case SubtractFrom x -> b instanceof SubtractFrom y
                     && list(x.subtrahends(), y.subtrahends(), AstEquality::equal)
-                    && equal(x.target(), y.target());
+                    && equal(x.target(), y.target())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case SubtractGiving x -> b instanceof SubtractGiving y
                     && list(x.subtrahends(), y.subtrahends(), AstEquality::equal)
                     && equal(x.minuend(), y.minuend())
-                    && equal(x.giving(), y.giving());
+                    && equal(x.giving(), y.giving())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case MultiplyBy x -> b instanceof MultiplyBy y
                     && equal(x.multiplier(), y.multiplier())
-                    && equal(x.target(), y.target());
+                    && equal(x.target(), y.target())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case MultiplyGiving x -> b instanceof MultiplyGiving y
                     && equal(x.a(), y.a())
                     && equal(x.b(), y.b())
-                    && equal(x.giving(), y.giving());
+                    && equal(x.giving(), y.giving())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case DivideInto x -> b instanceof DivideInto y
                     && equal(x.divisor(), y.divisor())
-                    && equal(x.target(), y.target());
+                    && equal(x.target(), y.target())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case DivideIntoGiving x -> b instanceof DivideIntoGiving y
                     && equal(x.divisor(), y.divisor())
                     && equal(x.dividend(), y.dividend())
-                    && equal(x.giving(), y.giving());
+                    && equal(x.giving(), y.giving())
+                    && optional(x.remainder(), y.remainder(), AstEquality::equal)
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case DivideByGiving x -> b instanceof DivideByGiving y
                     && equal(x.dividend(), y.dividend())
                     && equal(x.divisor(), y.divisor())
-                    && equal(x.giving(), y.giving());
+                    && equal(x.giving(), y.giving())
+                    && optional(x.remainder(), y.remainder(), AstEquality::equal)
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case Compute x -> b instanceof Compute y
                     && equal(x.target(), y.target())
                     && x.rounded() == y.rounded()
-                    && equal(x.expr(), y.expr());
+                    && equal(x.expr(), y.expr())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case If x -> b instanceof If y
                     && equal(x.condition(), y.condition())
                     && list(x.thenBranch(), y.thenBranch(), AstEquality::equal)
@@ -110,6 +122,11 @@ public final class AstEquality {
             case NextSentence x -> b instanceof NextSentence;
             case Sentence x -> b instanceof Sentence y && list(x.statements(), y.statements(), AstEquality::equal);
         };
+    }
+
+    private static boolean equal(SizeErrorPhrase a, SizeErrorPhrase b) {
+        return list(a.onError(), b.onError(), AstEquality::equal)
+                && list(a.notOnError(), b.notOnError(), AstEquality::equal);
     }
 
     private static boolean equal(WhenBranch a, WhenBranch b) {

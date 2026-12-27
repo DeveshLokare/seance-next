@@ -48,6 +48,30 @@ public final class CobolNumeric implements Comparable<CobolNumeric> {
     }
 
     /**
+     * The store of a statement with ON SIZE ERROR or NOT ON SIZE ERROR: like {@link #store}, but a value with too
+     * many integer digits is a size error and leaves the field as it was (probes S1, S2, S1f).
+     *
+     * @return false after a size error
+     */
+    public boolean tryStore(BigDecimal x) {
+        return tryStore(x, false);
+    }
+
+    /** {@link #tryStore} with ROUNDED. The rounded value has to fit: {@code 9.96} into {@code 9V9} does not. */
+    public boolean tryStoreRounded(BigDecimal x) {
+        return tryStore(x, true);
+    }
+
+    private boolean tryStore(BigDecimal x, boolean rounded) {
+        BigDecimal kept = x.setScale(decimalDigits, rounded ? RoundingMode.HALF_UP : RoundingMode.DOWN);
+        if (kept.abs().compareTo(BigDecimal.TEN.pow(integerDigits)) >= 0) {
+            return false;
+        }
+        value = fit(kept, integerDigits, decimalDigits, signed, false);
+        return true;
+    }
+
+    /**
      * The pure store function.
      *
      * <p>Rounding happens before the high-order digits are dropped, so {@code 9.995} ROUNDED into

@@ -23,6 +23,7 @@ import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.StringLiteral;
 import dev.seance.core.ast.UnaryMinus;
+import dev.seance.core.semantic.ConstantFolding;
 
 /**
  * Turns expressions and conditions into Java expression text. Every numeric value is a method-call chain
@@ -84,70 +85,31 @@ final class ExpressionEmitter {
     }
 
     private String binary(BinaryOp b) {
+        if (ConstantFolding.changesDecimals(b)) {
+            return decimal(ConstantFolding.literal(b));
+        }
         return switch (b.op()) {
             case ADD -> number(b.left()) + ".add(" + number(b.right()) + ")";
             case SUB -> number(b.left()) + ".subtract(" + number(b.right()) + ")";
-            case MUL -> number(b.left()) + ".multiply(" + number(b.right()) + ")";
+            // GnuCOBOL drops the other factor of "* 0", with any division by zero in it (probe S19).
+            case MUL -> ConstantFolding.isTimesZero(b) ? "CobolMath.ZERO"
+                    : number(b.left()) + ".multiply(" + number(b.right()) + ")";
             case DIV -> "CobolMath.divide(" + number(b.left()) + ", " + number(b.right()) + ")";
             case POW -> power(b);
         };
     }
 
     /**
-     * {@code a ** n}. GnuCOBOL folds a power of integer literals at compile time in signed 64-bit
-     * arithmetic that wraps (probes N18d, N18e); everything else is exact.
+     * {@code a ** n}, exact. {@link ConstantFolding} has taken the powers of whole literals, which GnuCOBOL computes
+     * at compile time in signed 64-bit arithmetic that wraps (probes N18d, N18e, S19).
      */
     private String power(BinaryOp b) {
         BigDecimal exponent = ((NumberLiteral) b.right()).value();
-        long n;
         try {
-            n = exponent.toBigIntegerExact().longValueExact();
+            return "CobolMath.power(" + number(b.left()) + ", " + exponent.toBigIntegerExact().longValueExact() + "L)";
         } catch (ArithmeticException e) {
             throw new IllegalStateException("exponent is not a small non-negative integer: " + exponent, e);
         }
-        Long base = constantInteger(b.left());
-        if (base != null) {
-            return decimal(BigDecimal.valueOf(wrappedPower(base, n)));
-        }
-        return "CobolMath.power(" + number(b.left()) + ", " + n + "L)";
-    }
-
-    static long wrappedPower(long base, long exponent) {
-        long result = 1;
-        long b = base;
-        for (long e = exponent; e > 0; e >>= 1) {
-            if ((e & 1) == 1) {
-                result *= b;
-            }
-            b *= b;
-        }
-        return result;
-    }
-
-    /** The value of an expression built only from integer literals with + - * (wrapping), else null. */
-    static Long constantInteger(Expression e) {
-        return switch (e) {
-            case NumberLiteral n -> n.value().scale() <= 0 && n.value().precision() <= 18
-                    ? Long.valueOf(n.value().longValueExact()) : null;
-            case UnaryMinus u -> {
-                Long v = constantInteger(u.operand());
-                yield v == null ? null : Long.valueOf(-v);
-            }
-            case BinaryOp b -> {
-                Long l = constantInteger(b.left());
-                Long r = l == null ? null : constantInteger(b.right());
-                if (l == null || r == null) {
-                    yield null;
-                }
-                yield switch (b.op()) {
-                    case ADD -> Long.valueOf(l + r);
-                    case SUB -> Long.valueOf(l - r);
-                    case MUL -> Long.valueOf(l * r);
-                    case DIV, POW -> null;
-                };
-            }
-            default -> null;
-        };
     }
 
     // ------------------------------------------------------------------ division by zero
@@ -155,6 +117,7 @@ final class ExpressionEmitter {
     /** True when the expression divides by anything other than a non-zero literal. */
     static boolean hasUnsafeDivision(Expression e) {
         return switch (e) {
+            case BinaryOp b when ConstantFolding.isTimesZero(b) -> false;
             case BinaryOp b -> (b.op() == dev.seance.core.ast.BinOp.DIV && !isNonZeroLiteral(b.right()))
                     || hasUnsafeDivision(b.left()) || hasUnsafeDivision(b.right());
             case UnaryMinus u -> hasUnsafeDivision(u.operand());

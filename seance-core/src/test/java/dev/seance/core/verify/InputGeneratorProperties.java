@@ -6,6 +6,7 @@ import dev.seance.core.RepoPaths;
 import dev.seance.core.ast.Accept;
 import dev.seance.core.ast.AlphanumericPic;
 import dev.seance.core.ast.And;
+import dev.seance.core.ast.Arithmetic;
 import dev.seance.core.ast.BinOp;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
@@ -87,6 +88,9 @@ class InputGeneratorProperties {
             e.branches().forEach(b -> out.addAll(b.statements()));
         } else if (s instanceof Sentence x) {
             out.addAll(x.statements());
+        } else if (s instanceof Arithmetic a && a.sizeError().isPresent()) {
+            out.addAll(a.sizeError().get().onError());
+            out.addAll(a.sizeError().get().notOnError());
         }
         return out;
     }
@@ -99,7 +103,10 @@ class InputGeneratorProperties {
                 case Perform p -> p.paragraph().ifPresent(id -> performed.add(id.name()));
                 default -> { }
             }
-            divisorsOf(s, divisors);
+            Set<String> own = new HashSet<>();
+            divisorsOf(s, own);
+            // The key "SHOWN" + name: a size-error phrase shows what a zero does, so the item may be zero everywhere.
+            own.forEach(n -> divisors.add(s instanceof Arithmetic a && a.sizeError().isPresent() ? "SHOWN " + n : n));
             collect(children(s), inInline || (s instanceof Perform p && p.isInline()), out, performed, divisors);
         }
     }
@@ -223,7 +230,8 @@ class InputGeneratorProperties {
             assertThat(entry.pic()).isEqualTo(pics.get(ref.name()));
             assertThat(entry.repeatable()).as("repeatable " + ref.name()).isEqualTo(
                     ref.inInlineLoop() || inPerformedParagraph);
-            assertThat(entry.divisorTarget()).as("divisor " + ref.name()).isEqualTo(divisors.contains(ref.name()));
+            assertThat(entry.divisorTarget()).as("divisor " + ref.name()).isEqualTo(
+                    divisors.contains(ref.name()) && !divisors.contains("SHOWN " + ref.name()));
             assertThat(entry.fractionOnly()).isEqualTo(entry.pic() instanceof NumericPic n && n.intDigits() == 0);
         }
         assertThat(schema.hasRepeatable()).isEqualTo(schema.entries().stream().anyMatch(SchemaEntry::repeatable));

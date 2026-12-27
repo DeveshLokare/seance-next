@@ -330,4 +330,57 @@ class InputGeneratorTest {
         // A run misses both with a chance of about (1/2)^11 without the ordinary draws that hit.
         assertThat(answered).isGreaterThanOrEqualTo(198);
     }
+
+    // ---- size-error phrases ----
+
+    @Test
+    void aSizeErrorPhraseLetsTheFirstInputsReachBothBranches() {
+        String[] start = {"       IDENTIFICATION DIVISION.", "       PROGRAM-ID. SIZES.",
+                "       DATA DIVISION.", "       WORKING-STORAGE SECTION.",
+                "       77 A PIC S9(3)V9.", "       77 B PIC 9(3)V99.", "       77 C PIC 9(4).", "       77 R PIC 9(3).",
+                "       PROCEDURE DIVISION.", "       MAIN-PARA.", "           ACCEPT A.", "           ACCEPT B.",
+                "           ACCEPT C.", "           DIVIDE A BY B GIVING R"};
+        String[] with = java.util.Arrays.copyOf(start, start.length + 1);
+        with[start.length] = "             ON SIZE ERROR DISPLAY 'S'.";
+        String[] without = java.util.Arrays.copyOf(start, start.length + 1);
+        without[start.length] = "           .";
+        InputGenerator generator = new InputGenerator();
+        InputSchema plain = generator.schema(parse(without));
+        InputSchema schema = generator.schema(parse(with));
+
+        assertThat(plain.sizeErrorRoles()).isEmpty();
+        assertThat(plain.entries().get(1).divisorTarget()).isTrue();
+        assertThat(schema.sizeErrorRoles()).containsOnly(Map.entry("A", SizeErrorRole.OPERAND),
+                Map.entry("B", SizeErrorRole.DIVISOR), Map.entry("R", SizeErrorRole.OPERAND));
+        assertThat(schema.entries().get(1).divisorTarget()).isFalse();
+
+        for (long seed = 0; seed < 20; seed++) {
+            List<TestInput> inputs = generator.generateAll(schema, seed, 5);
+            assertThat(inputs.get(1).lines().get(1)).isEqualTo("0");
+            assertThat(inputs.get(2).lines().subList(0, 2)).containsExactly("999", ".01");
+            assertThat(inputs.get(3).lines().subList(0, 2)).containsExactly("1", "1");
+            // C is in no such statement and keeps its random lines.
+            InputSchema none = new InputSchema(schema.entries(), schema.constants(), schema.literals());
+            List<TestInput> random = generator.generateAll(none, seed, 5);
+            for (int k = 0; k < 5; k++) {
+                assertThat(inputs.get(k).lines().get(2)).isEqualTo(random.get(k).lines().get(2));
+            }
+            assertThat(inputs.get(0)).isEqualTo(random.get(0));
+            assertThat(inputs.get(4)).isEqualTo(random.get(4));
+        }
+    }
+
+    @Test
+    void anItemThatDividesInTwoStatementsMayBeZeroWhenOneOfThemShowsIt() {
+        Program p = parse("       IDENTIFICATION DIVISION.", "       PROGRAM-ID. TWO.",
+                "       DATA DIVISION.", "       WORKING-STORAGE SECTION.",
+                "       77 A PIC 9.", "       77 B PIC 9.", "       77 C PIC 9.", "       77 R PIC 9(3)V9.",
+                "       PROCEDURE DIVISION.", "       MAIN-PARA.", "           ACCEPT A.", "           ACCEPT B.",
+                "           ACCEPT C.", "           DIVIDE A INTO R.", "           DIVIDE B INTO R.",
+                "           COMPUTE R = 5 / (A + 1) * C NOT SIZE ERROR DISPLAY R.");
+        InputSchema schema = new InputGenerator().schema(p);
+        assertThat(schema.entries().stream().map(SchemaEntry::divisorTarget).toList()).containsExactly(false, true, false);
+        assertThat(schema.sizeErrorRoles()).containsEntry("A", SizeErrorRole.DIVISOR)
+                .containsEntry("C", SizeErrorRole.OPERAND).doesNotContainKey("B");
+    }
 }

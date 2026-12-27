@@ -1,0 +1,14 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S1C-DUPLICATE-PHRASE.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 A PIC 99 VALUE 95.
+       01 B PIC 999 VALUE 95.
+       01 C PIC 9 VALUE 1.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           ADD 10 TO A
+               ON SIZE ERROR DISPLAY 'S1'
+               ON SIZE ERROR DISPLAY 'S2'
+           END-ADD
+           STOP RUN.

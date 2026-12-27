@@ -112,13 +112,16 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 #### Acceptance Criteria
 
-1. THE Front_End SHALL accept a Size_Error_Phrase on `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` and `COMPUTE`, and their `END-` terminators.
+1. THE Front_End SHALL accept a Size_Error_Phrase on `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` and `COMPUTE`, and their `END-` terminators, also without a phrase. The two parts may come in either order, each at most once and with at least one statement; a phrase and an `END-` word belong to the innermost open arithmetic statement that can take them (S1b to S1e).
 2. WHEN a statement has a Size_Error_Phrase and a result does not fit the integer digits of a receiver after rounding, THE Generated_Program SHALL leave that receiver unchanged and still store the other receivers.
 3. WHEN at least one receiver had a size error, THE Generated_Program SHALL run the `ON SIZE ERROR` statements once, after all receivers; otherwise it SHALL run the `NOT ON SIZE ERROR` statements.
 4. WHEN a divisor is zero, THE Generated_Program SHALL treat it as a size error of every receiver of the statement.
 5. WHEN a statement has only `NOT ON SIZE ERROR`, THE Generated_Program SHALL still leave an overflowing receiver unchanged (S2).
 6. WHEN a statement has no Size_Error_Phrase, THE Generated_Program SHALL behave exactly as in v1.
-7. THE Front_End SHALL accept `DIVIDE ... GIVING q [ROUNDED] REMAINDER r`, and THE Generated_Program SHALL compute the remainder from the exact quotient truncated to the decimal places of `q`, neither rounded nor cut to its integer digits, with operands read before any store and separate size errors for `q` and `r` (S3).
+7. THE Front_End SHALL accept `DIVIDE ... GIVING q [ROUNDED] REMAINDER r`, and THE Generated_Program SHALL compute the remainder from the exact quotient truncated to the decimal places of `q`, neither rounded nor cut to its integer digits, with operands read before any store and separate size errors for `q` and `r` (S3, S3b). IF `ROUNDED` follows `r`, THEN THE Front_End SHALL report it as unsupported, because GnuCOBOL ignores it (S3c).
+8. IF an `EVALUATE` that ends with an empty `WHEN` closes a Size_Error_Phrase without its `END-` word directly before a `WHEN` or `END-EVALUATE`, THEN THE Front_End SHALL report it as unsupported (S1h). IF a `COMPUTE` with a Size_Error_Phrase has the exponent 0 and its base is not a literal, THEN THE Validator SHALL report it as unsupported (S1i).
+9. A quotient SHALL have 38 decimals, plus those that the dividend has more than the divisor (S18). A product with the literal 0 SHALL be 0, whatever its first factor (S19). `ADD` with several addends SHALL sum them once for all receivers (S20). These three also apply without a Size_Error_Phrase, where v1 differed from GnuCOBOL.
+10. WHERE a statement has a Size_Error_Phrase, THE Input_Generator SHALL produce inputs with zero divisors and with large and small operands. Inputs of programs without a Size_Error_Phrase SHALL not change.
 
 ### Requirement 8: Conditions
 

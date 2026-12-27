@@ -53,6 +53,8 @@ class GeneratorSanityTest {
                 "Evaluate", "Sentence", "NextSentence", "WHEN", "stacked WHEN", "WHEN OTHER",
                 "subject Of", "subject Test", "subject Truth",
                 "object Any", "object Range", "object Partial", "object Test", "object Truth",
+                "ON SIZE ERROR", "NOT ON SIZE ERROR", "both size-error phrases", "REMAINDER",
+                "size error in size error", "NEXT SENTENCE in size error",
                 "group", "level 77", "NumericValue", "StringValue", "FigurativeValue");
     }
 
@@ -94,7 +96,28 @@ class GeneratorSanityTest {
                 forms.add("Perform " + (p.isInline() ? "inline " : "out ") + p.kind().getClass().getSimpleName());
                 p.inlineBody().forEach(this::statement);
             }
-            case dev.seance.core.ast.Compute c -> expression(c.expr());
+            case dev.seance.core.ast.Arithmetic a -> {
+                switch (a) {
+                    case dev.seance.core.ast.Compute c -> expression(c.expr());
+                    case dev.seance.core.ast.DivideIntoGiving d -> d.remainder().ifPresent(x -> forms.add("REMAINDER"));
+                    case dev.seance.core.ast.DivideByGiving d -> d.remainder().ifPresent(x -> forms.add("REMAINDER"));
+                    default -> {
+                    }
+                }
+                a.sizeError().ifPresent(p -> {
+                    forms.add(p.notOnError().isEmpty() ? "ON SIZE ERROR"
+                            : p.onError().isEmpty() ? "NOT ON SIZE ERROR" : "both size-error phrases");
+                    a.blocks().forEach(b -> b.forEach(inner -> {
+                        if (inner instanceof dev.seance.core.ast.Arithmetic i && i.sizeError().isPresent()) {
+                            forms.add("size error in size error");
+                        }
+                        if (inner instanceof dev.seance.core.ast.NextSentence) {
+                            forms.add("NEXT SENTENCE in size error");
+                        }
+                    }));
+                });
+                a.blocks().forEach(b -> b.forEach(this::statement));
+            }
             default -> {
             }
         }

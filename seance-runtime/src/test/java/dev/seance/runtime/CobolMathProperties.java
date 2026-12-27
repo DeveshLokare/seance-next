@@ -11,6 +11,7 @@ import net.jqwik.api.Combinators;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.constraints.IntRange;
 
 /** Feature: java-translator, Property 12: division precision. */
 class CobolMathProperties {
@@ -29,43 +30,42 @@ class CobolMathProperties {
         return decimals().filter(d -> d.signum() != 0);
     }
 
-    /** Feature: java-translator, Property 12: the quotient is the exact quotient cut to 38 digits. */
+    /**
+     * Feature: java-translator, Property 12: the quotient is the exact quotient cut to 38 decimals, plus the decimals
+     * that the dividend has more than the divisor (probe S18; it was 38 significant digits before).
+     */
     @Property
-    void divideIsLongDivisionTruncatedTo38Digits(
+    void divideIsLongDivisionTruncatedTo38Decimals(
             @ForAll("decimals") BigDecimal a, @ForAll("nonZeroDecimals") BigDecimal b) {
-        assertThat(CobolMath.divide(a, b)).isEqualByComparingTo(new BigDecimal(longDivision(a, b, 38)));
+        int decimals = 38 + Math.max(0, a.scale() - b.scale());
+        assertThat(CobolMath.divide(a, b)).isEqualByComparingTo(new BigDecimal(longDivision(a, b, decimals)));
     }
 
-    /**
-     * Test-side long division on integers: scale both operands to integers, then produce decimal
-     * digits one at a time until 38 significant digits have been written.
-     */
-    static String longDivision(BigDecimal a, BigDecimal b, int significant) {
+    /** Feature: coverage-and-syntax: dividend = quotient * divisor + remainder, for the quotient cut on its digits. */
+    @Property
+    void remainderBelongsToTheTruncatedQuotient(@ForAll("decimals") BigDecimal a, @ForAll("nonZeroDecimals") BigDecimal b,
+            @ForAll @IntRange(max = 18) int quotientDecimals) {
+        BigDecimal quotient = new BigDecimal(longDivision(a, b, quotientDecimals));
+        BigDecimal remainder = CobolMath.remainder(a, b, quotientDecimals);
+        assertThat(quotient.multiply(b).add(remainder)).isEqualByComparingTo(a);
+        assertThat(remainder.signum()).isIn(0, a.signum());
+        assertThat(remainder.abs()).isLessThan(b.abs().movePointLeft(quotientDecimals));
+    }
+
+    /** Test-side long division on integers: scale both operands to integers, then produce decimals one at a time. */
+    static String longDivision(BigDecimal a, BigDecimal b, int decimals) {
         int shift = Math.max(a.scale(), b.scale());
         BigInteger num = a.movePointRight(shift).toBigIntegerExact().abs();
         BigInteger den = b.movePointRight(shift).toBigIntegerExact().abs();
         boolean negative = (a.signum() * b.signum()) < 0;
         BigInteger[] qr = num.divideAndRemainder(den);
-        String whole = qr[0].toString();
+        StringBuilder text = new StringBuilder(negative ? "-" : "").append(qr[0]);
         BigInteger rem = qr[1];
-        StringBuilder frac = new StringBuilder();
-        int digits = qr[0].signum() == 0 ? 0 : whole.length();
-        boolean leading = qr[0].signum() == 0;
-        // Fractional digits until the significant digit budget is used up.
-        while (rem.signum() != 0 && digits < significant) {
-            rem = rem.multiply(BigInteger.TEN);
-            BigInteger[] step = rem.divideAndRemainder(den);
-            char c = (char) ('0' + step[0].intValue());
-            frac.append(c);
+        for (int k = 0; k < decimals; k++) {
+            BigInteger[] step = rem.multiply(BigInteger.TEN).divideAndRemainder(den);
+            text.append(k == 0 ? "." : "").append(step[0]);
             rem = step[1];
-            if (leading && c == '0') {
-                continue;
-            }
-            leading = false;
-            digits++;
         }
-        boolean zero = qr[0].signum() == 0 && frac.chars().allMatch(c -> c == '0');
-        String text = whole + (frac.length() > 0 ? "." + frac : "");
-        return negative && !zero ? "-" + text : text;
+        return text.toString();
     }
 }

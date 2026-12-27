@@ -667,20 +667,6 @@ class ParserTest {
         }
 
         @Test
-        void sizeErrorAndRemainderAreUnsupported() {
-            UnsupportedFeatureException on = error(proc("ADD 1 TO A ON SIZE ERROR DISPLAY 'X'."),
-                    UnsupportedFeatureException.class, P, 19);
-            assertThat(on.getMessage()).contains("ON SIZE ERROR");
-            error(proc("COMPUTE A = 1 SIZE ERROR DISPLAY 'X'."), UnsupportedFeatureException.class, P, 22);
-            UnsupportedFeatureException not = error(proc("MULTIPLY 2 BY A NOT ON SIZE ERROR CONTINUE."),
-                    UnsupportedFeatureException.class, P, 24);
-            assertThat(not.getMessage()).contains("NOT ON SIZE ERROR");
-            UnsupportedFeatureException rem = error(proc("DIVIDE A INTO B GIVING C REMAINDER R."),
-                    UnsupportedFeatureException.class, P, 33);
-            assertThat(rem.getMessage()).contains("REMAINDER");
-        }
-
-        @Test
         void missingKeywordsOrOperands() {
             error(proc("MOVE A B."), ParseException.class, P, 15);
             error(proc("ADD A B."), ParseException.class, P, 15);

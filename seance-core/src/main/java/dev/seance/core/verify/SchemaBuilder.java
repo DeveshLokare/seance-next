@@ -1,8 +1,11 @@
 package dev.seance.core.verify;
 
 import dev.seance.core.ast.Accept;
+import dev.seance.core.ast.AddGiving;
+import dev.seance.core.ast.AddTo;
 import dev.seance.core.ast.AlphanumericPic;
 import dev.seance.core.ast.And;
+import dev.seance.core.ast.Arithmetic;
 import dev.seance.core.ast.BinOp;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
@@ -16,6 +19,8 @@ import dev.seance.core.ast.Evaluate;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
+import dev.seance.core.ast.MultiplyBy;
+import dev.seance.core.ast.MultiplyGiving;
 import dev.seance.core.ast.Not;
 import dev.seance.core.ast.NumberLiteral;
 import dev.seance.core.ast.Operand;
@@ -26,9 +31,12 @@ import dev.seance.core.ast.PerformUntil;
 import dev.seance.core.ast.PerformVarying;
 import dev.seance.core.ast.Program;
 import dev.seance.core.ast.Relational;
+import dev.seance.core.ast.RoundTarget;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StringLiteral;
+import dev.seance.core.ast.SubtractFrom;
+import dev.seance.core.ast.SubtractGiving;
 import dev.seance.core.ast.TypedPic;
 import dev.seance.core.ast.UnaryMinus;
 import dev.seance.core.semantic.SymbolTable;
@@ -59,6 +67,7 @@ final class SchemaBuilder {
     private final List<SchemaEntry> entries = new ArrayList<>();
     private final Set<BigDecimal> constants = new LinkedHashSet<>();
     private final Map<String, Set<String>> literals = new LinkedHashMap<>();
+    private final Map<String, SizeErrorRole> sizeErrorRoles = new LinkedHashMap<>();
     private boolean inCondition;
 
     private SchemaBuilder(Program program) {
@@ -74,15 +83,22 @@ final class SchemaBuilder {
         }
         Map<String, List<String>> literals = new LinkedHashMap<>();
         builder.literals.forEach((name, values) -> literals.put(name, List.copyOf(values)));
-        return new InputSchema(builder.entries, builder.constants.stream().limit(MAX_CONSTANTS).toList(), literals);
+        return new InputSchema(builder.entries, builder.constants.stream().limit(MAX_CONSTANTS).toList(), literals,
+                builder.sizeErrorRoles);
     }
 
-    // ---- first pass: divisor names and PERFORMed paragraphs ----
+    // ---- first pass: divisor names, size-error phrases and PERFORMed paragraphs ----
 
     private void collect(Program program) {
         Consumer<Statement> visitor = this::collectFrom;
         forEach(program.leadingStatements(), visitor);
         program.paragraphs().forEach(p -> forEach(p.statements(), visitor));
+        // A size-error phrase makes a zero divisor visible, so the item may be zero, also in other statements.
+        sizeErrorRoles.forEach((name, role) -> {
+            if (role == SizeErrorRole.DIVISOR) {
+                divisorNames.remove(name);
+            }
+        });
     }
 
     private static void forEach(List<Statement> statements, Consumer<Statement> visitor) {
@@ -93,6 +109,9 @@ final class SchemaBuilder {
     }
 
     private void collectFrom(Statement s) {
+        if (s instanceof Arithmetic a && a.sizeError().isPresent()) {
+            sizeErrorRoles(a);
+        }
         switch (s) {
             case DivideInto d -> addName(d.divisor());
             case DivideIntoGiving d -> addName(d.divisor());
@@ -112,6 +131,88 @@ final class SchemaBuilder {
             }
             default -> { }
         }
+    }
+
+    private void sizeErrorRoles(Arithmetic statement) {
+        switch (statement) {
+            case AddTo x -> {
+                roles(x.addends());
+                x.targets().forEach(this::role);
+            }
+            case AddGiving x -> {
+                roles(x.addends());
+                role(x.giving());
+            }
+            case SubtractFrom x -> {
+                roles(x.subtrahends());
+                role(x.target());
+            }
+            case SubtractGiving x -> {
+                roles(x.subtrahends());
+                roles(List.of(x.minuend()));
+                role(x.giving());
+            }
+            case MultiplyBy x -> {
+                roles(List.of(x.multiplier()));
+                role(x.target());
+            }
+            case MultiplyGiving x -> {
+                roles(List.of(x.a(), x.b()));
+                role(x.giving());
+            }
+            case DivideInto x -> {
+                divisorRole(x.divisor());
+                role(x.target());
+            }
+            case DivideIntoGiving x -> {
+                divisorRole(x.divisor());
+                roles(List.of(x.dividend()));
+                role(x.giving());
+            }
+            case DivideByGiving x -> {
+                divisorRole(x.divisor());
+                roles(List.of(x.dividend()));
+                role(x.giving());
+            }
+            case Compute x -> {
+                roles(x.expr(), SizeErrorRole.OPERAND);
+                role(x.target().name(), SizeErrorRole.OPERAND);
+            }
+        }
+    }
+
+    private void roles(List<Operand> operands) {
+        for (Operand o : operands) {
+            if (o instanceof Identifier id) {
+                role(id.name(), SizeErrorRole.OPERAND);
+            }
+        }
+    }
+
+    private void divisorRole(Operand divisor) {
+        if (divisor instanceof Identifier id) {
+            role(id.name(), SizeErrorRole.DIVISOR);
+        }
+    }
+
+    private void roles(Expression e, SizeErrorRole role) {
+        switch (e) {
+            case Identifier id -> role(id.name(), role);
+            case BinaryOp b -> {
+                roles(b.left(), role);
+                roles(b.right(), b.op() == BinOp.DIV ? SizeErrorRole.DIVISOR : role);
+            }
+            case UnaryMinus m -> roles(m.operand(), role);
+            default -> { }
+        }
+    }
+
+    private void role(RoundTarget receiver) {
+        role(receiver.name(), SizeErrorRole.OPERAND);
+    }
+
+    private void role(String item, SizeErrorRole role) {
+        sizeErrorRoles.merge(item, role, (a, b) -> a == SizeErrorRole.DIVISOR ? a : b);
     }
 
     private void addName(Operand operand) {

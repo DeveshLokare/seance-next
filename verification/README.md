@@ -4,7 +4,8 @@ Small COBOL programs that show what GnuCOBOL really does. Their recorded output 
 for `seance-runtime` and the translator (`.kiro/steering/semantics-verified.md`).
 
 - **GnuCOBOL version:** 3.2.0 (Docker dev image `seance-cobc-dev`, built from `Dockerfile.dev`:
-  `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04; probes S1 to S15 on 2026-12-26.
+  `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04; probes S1 to S17 on 2026-12-26; S1b to S1i, S3b to
+  S3e, S10c and S18 to S20 on 2026-12-27.
 - Each probe prints every value between `[` `]` so trailing spaces are visible.
 - `<probe>.in` is the stdin file (absent means empty stdin). `<probe>.expected` is the exact stdout
   from the Docker image, or the single line `COMPILE ERROR` when `cobc` rejected the program.
@@ -88,7 +89,14 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `N26-empty-literal` | Zero-length literal in DISPLAY, MOVE and a comparison | N26 |
 | `N22-control-flow` | fall-through, PERFORM return, GOBACK | N22 |
 | `S1-size-error`, `S2-not-size-error` | ON SIZE ERROR and NOT ON SIZE ERROR for every verb | S1, S2 |
+| `S1b-size-error-forms` | which statement a phrase or END- word belongs to | S1b |
+| `S1c-duplicate-phrase`, `S1d-empty-phrase`, `S1e-wrong-end-word` | malformed size-error phrases | S1c–S1e |
+| `S1f-size-error-values` | limits, signs, large intermediate results, zero divisors in expressions | S1f |
+| `S1g-size-error-empty-when`, `S1h-size-error-empty-when-open` | an EVALUATE that ends with an empty WHEN inside a phrase, with and without END-ADD | S1g, S1h |
+| `S1i-zero-power-zero` | `0 ** 0` with ON SIZE ERROR | S1i |
 | `S3-remainder` | DIVIDE ... REMAINDER, signs, decimals, size errors | S3 |
+| `S3b-remainder-more` | REMAINDER with shared items, 18 digits and ROUNDED quotients, with and without a phrase | S3b |
+| `S3c-remainder-rounded`, `S3d-remainder-no-giving`, `S3e-remainder-two-quotients` | REMAINDER forms that are ignored or rejected | S3c–S3e |
 | `S4-condition-names` ... `S4d-value-too-long` | 88-levels, SET TO TRUE, reversed range, wrong kind, values that do not fit | S4–S4d |
 | `S5-evaluate` ... `S5e-empty-when` | EVALUATE forms, partial condition, malformed WHEN | S5–S5e |
 | `S5f-evaluate-more` | 30 EVALUATE forms, each for eight values | S5f |
@@ -105,6 +113,10 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S13-data-entries` ... `S13e-set-data-item` | FILLER, unnamed items, levels, 88-level values and misuse | S13–S13e |
 | `S14-all-literal` | ALL literal in VALUE, MOVE, DISPLAY and comparisons | S14 |
 | `S15-negative-literal` | order comparison with a negative literal longer than the item | S15 |
+| `S10c-next-sentence-size-error` | NEXT SENTENCE in the branches of a size-error phrase | S10c |
 | `S16-not-zero` | NOT in front of a comparison that starts with ZERO | S16 |
 | `S17-constant-overflow` | sums and products of literals beyond 64 bits | S17 |
+| `S18-division-precision` | how many decimals a quotient keeps | S18 |
+| `S19-constant-folding`, `S19b-constant-quotient` | what cobc computes while compiling; `x * 0` with a zero divisor in x | S19, S19b |
+| `S20-add-sum-once` | ADD with receivers that are also addends | S20 |
 | `S11-structure` | levels, FILLER, EXIT paragraph, END PROGRAM | S11 |

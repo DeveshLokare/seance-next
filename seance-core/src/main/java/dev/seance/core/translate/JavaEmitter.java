@@ -14,6 +14,7 @@ import dev.seance.core.ast.AddGiving;
 import dev.seance.core.ast.AddTo;
 import dev.seance.core.ast.AlphanumericPic;
 import dev.seance.core.ast.And;
+import dev.seance.core.ast.Arithmetic;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
@@ -54,6 +55,7 @@ import dev.seance.core.ast.Program;
 import dev.seance.core.ast.RoundTarget;
 import dev.seance.core.ast.Sentence;
 import dev.seance.core.ast.SetTrue;
+import dev.seance.core.ast.SizeErrorPhrase;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
 import dev.seance.core.ast.StringLiteral;
@@ -438,6 +440,8 @@ public final class JavaEmitter {
                     160 + 6L * p.statementText().length() + capped(p.inlineBody());
             case Evaluate e -> evaluateHeaderWeight(e) + Math.min(branchesWeight(e), MethodSplitter.LIMIT);
             case Sentence x -> 60 + capped(x.statements());
+            case Arithmetic a when a.sizeError().isPresent() -> arithmeticHeaderWeight(a)
+                    + capped(a.sizeError().get().onError()) + capped(a.sizeError().get().notOnError());
             default -> leafWeight(s);
         };
     }
@@ -462,6 +466,10 @@ public final class JavaEmitter {
     /** A chain of tests cannot be cut, so it has to fit into one method. */
     private long evaluateHeaderWeight(Evaluate e) {
         return measured(e, 2 * MethodSplitter.LIMIT, () -> evaluateStatement(e, false));
+    }
+
+    private long arithmeticHeaderWeight(Arithmetic a) {
+        return measured(a, MethodSplitter.LIMIT, () -> arithmetic(a, false));
     }
 
     private long leafWeight(Statement s) {
@@ -519,27 +527,7 @@ public final class JavaEmitter {
             case Move m -> move(m);
             case Display d -> display(d);
             case Accept a -> w.line("CobolIO.acceptInto(" + names.field(a.target().name()) + ");");
-            case AddTo a -> addTo(a);
-            case AddGiving a -> store(a.giving(), sum(a.addends()), false);
-            case SubtractFrom sf -> store(sf.target(),
-                    field(sf.target()) + ".value().subtract(" + sum(sf.subtrahends()) + ")", false);
-            case SubtractGiving sg -> store(sg.giving(),
-                    expr.number(sg.minuend()) + ".subtract(" + sum(sg.subtrahends()) + ")", false);
-            case MultiplyBy mb -> store(mb.target(),
-                    expr.number(mb.multiplier()) + ".multiply(" + field(mb.target()) + ".value())", false);
-            case MultiplyGiving mg -> store(mg.giving(),
-                    expr.number(mg.a()) + ".multiply(" + expr.number(mg.b()) + ")", false);
-            case DivideInto d -> store(d.target(),
-                    "CobolMath.divide(" + field(d.target()) + ".value(), " + expr.number(d.divisor()) + ")",
-                    !ExpressionEmitter.isNonZeroLiteral(d.divisor()));
-            case DivideIntoGiving d -> store(d.giving(),
-                    "CobolMath.divide(" + expr.number(d.dividend()) + ", " + expr.number(d.divisor()) + ")",
-                    !ExpressionEmitter.isNonZeroLiteral(d.divisor()));
-            case DivideByGiving d -> store(d.giving(),
-                    "CobolMath.divide(" + expr.number(d.dividend()) + ", " + expr.number(d.divisor()) + ")",
-                    !ExpressionEmitter.isNonZeroLiteral(d.divisor()));
-            case Compute c -> store(new RoundTarget(c.target().name(), c.rounded()), expr.number(c.expr()),
-                    ExpressionEmitter.hasUnsafeDivision(c.expr()));
+            case Arithmetic a -> arithmetic(a, true);
             case If i -> ifStatement(i);
             case Perform p -> perform(p);
             case Evaluate e -> evaluateStatement(e, true);
@@ -563,22 +551,194 @@ public final class JavaEmitter {
         }
     }
 
-    private String field(RoundTarget t) {
-        return names.field(t.name());
+    // ------------------------------------------------------------------ arithmetic
+
+    /** One receiving field and the value it gets, as Java text. */
+    private record Store(RoundTarget target, String value) {
     }
 
-    /** {@code target.store(value);}, wrapped in the size-error handler when the value divides by a maybe-zero. */
-    private void store(RoundTarget target, String value, boolean guarded) {
-        String call = field(target) + (target.rounded() ? ".storeRounded(" : ".store(") + value + ");";
-        if (!guarded) {
-            w.line(call);
+    /**
+     * The receiving fields of a statement in order, with their values. Each value is computed when it is stored: a
+     * single addend of ADD is read again for every receiving field (probe N6).
+     *
+     * @param before lines to write first
+     * @param locals the local variables they declare
+     */
+    private List<Store> stores(Arithmetic statement, List<String> before, List<String> locals) {
+        return switch (statement) {
+            // The addends are summed before they are added (probe N6b).
+            case AddTo a -> {
+                String sum = sum(a.addends());
+                if (changesItsSum(a)) {
+                    String local = names.locals().temporary("sum");
+                    locals.add(local);
+                    before.add("var " + local + " = " + sum + ";");
+                    sum = local;
+                }
+                String added = sum;
+                yield a.targets().stream().map(t -> new Store(t, field(t) + ".value().add(" + added + ")")).toList();
+            }
+            case AddGiving a -> List.of(new Store(a.giving(), sum(a.addends())));
+            case SubtractFrom x -> List.of(new Store(x.target(),
+                    field(x.target()) + ".value().subtract(" + sum(x.subtrahends()) + ")"));
+            case SubtractGiving x -> List.of(new Store(x.giving(),
+                    expr.number(x.minuend()) + ".subtract(" + sum(x.subtrahends()) + ")"));
+            case MultiplyBy x -> List.of(new Store(x.target(),
+                    expr.number(x.multiplier()) + ".multiply(" + field(x.target()) + ".value())"));
+            case MultiplyGiving x -> List.of(new Store(x.giving(),
+                    expr.number(x.a()) + ".multiply(" + expr.number(x.b()) + ")"));
+            case DivideInto x -> List.of(new Store(x.target(),
+                    "CobolMath.divide(" + field(x.target()) + ".value(), " + expr.number(x.divisor()) + ")"));
+            case DivideIntoGiving x -> List.of(new Store(x.giving(), quotient(x.dividend(), x.divisor())));
+            case DivideByGiving x -> List.of(new Store(x.giving(), quotient(x.dividend(), x.divisor())));
+            case Compute x -> List.of(new Store(new RoundTarget(x.target().name(), x.rounded()), expr.number(x.expr())));
+        };
+    }
+
+    /**
+     * Whether a receiving field is also an addend, and another one follows it. GnuCOBOL computes the sum of several
+     * addends only once, and drops the literal 0 behind the others first (probe S20).
+     */
+    private static boolean changesItsSum(AddTo a) {
+        List<RoundTarget> targets = a.targets();
+        int addends = a.addends().size();
+        while (addends > 1 && a.addends().get(addends - 1) instanceof NumberLiteral n && n.value().signum() == 0
+                && n.value().scale() <= 0) {
+            addends--;
+        }
+        return addends > 1 && targets.subList(0, targets.size() - 1).stream().anyMatch(t ->
+                a.addends().stream().anyMatch(o -> o instanceof Identifier id && id.name().equals(t.name())));
+    }
+
+    private String quotient(Operand dividend, Operand divisor) {
+        return "CobolMath.divide(" + expr.number(dividend) + ", " + expr.number(divisor) + ")";
+    }
+
+    /** Whether the statement divides by anything but a literal other than zero. */
+    private static boolean mayDivideByZero(Arithmetic statement) {
+        return switch (statement) {
+            case DivideInto x -> !ExpressionEmitter.isNonZeroLiteral(x.divisor());
+            case DivideIntoGiving x -> !ExpressionEmitter.isNonZeroLiteral(x.divisor());
+            case DivideByGiving x -> !ExpressionEmitter.isNonZeroLiteral(x.divisor());
+            case Compute x -> ExpressionEmitter.hasUnsafeDivision(x.expr());
+            default -> false;
+        };
+    }
+
+    /**
+     * @param complete false to write only the arithmetic, without the statements of its size-error phrase
+     */
+    private void arithmetic(Arithmetic statement, boolean complete) {
+        List<String> locals = new ArrayList<>();
+        List<String> before = new ArrayList<>();
+        List<Store> stores = new ArrayList<>(stores(statement, before, locals));
+        switch (statement) {
+            case DivideIntoGiving x -> x.remainder().ifPresent(r ->
+                    remainder(x.dividend(), x.divisor(), x.giving(), r, stores, before, locals));
+            case DivideByGiving x -> x.remainder().ifPresent(r ->
+                    remainder(x.dividend(), x.divisor(), x.giving(), r, stores, before, locals));
+            default -> {
+            }
+        }
+        if (statement.sizeError().isEmpty()) {
+            withoutPhrase(stores, before, mayDivideByZero(statement));
+        } else {
+            withPhrase(statement.sizeError().get(), stores, before, mayDivideByZero(statement), locals, complete);
+        }
+        if (complete && !dry) {
+            methodLocals.addAll(locals);
+        } else {
+            locals.forEach(names.locals()::release);
+        }
+    }
+
+    /** The remainder is computed before the quotient is stored, which may change the operands (probe S3). */
+    private void remainder(Operand dividend, Operand divisor, RoundTarget quotient, Identifier target,
+            List<Store> stores, List<String> before, List<String> locals) {
+        String local = names.locals().temporary("remainder");
+        locals.add(local);
+        before.add("var " + local + " = CobolMath.remainder(" + expr.number(dividend) + ", " + expr.number(divisor)
+                + ", " + field(quotient) + ".decimalDigits());");
+        stores.add(new Store(new RoundTarget(target.name(), false), local));
+    }
+
+    private void withoutPhrase(List<Store> stores, List<String> before, boolean guarded) {
+        if (guarded) {
+            w.open("try");
+        }
+        before.forEach(w::line);
+        for (Store s : stores) {
+            w.line(field(s.target()) + (s.target().rounded() ? ".storeRounded(" : ".store(") + s.value() + ");");
+        }
+        if (guarded) {
+            w.closeAndOpen("catch (SizeError ignored)");
+            List<String> kept = stores.stream().map(s -> s.target().name()).distinct().toList();
+            w.line("// Division by zero: " + SourceWriter.comment(String.join(" and ", kept))
+                    + (kept.size() == 1 ? " keeps its value" : " keep their values") + ", as in GnuCOBOL.");
+            w.close();
+        }
+    }
+
+    /**
+     * Every receiving field is tried, and a zero divisor is a size error of all of them; then one of the branches runs.
+     * A single store that cannot divide by zero is tried in the {@code if} itself.
+     */
+    private void withPhrase(SizeErrorPhrase phrase, List<Store> stores, List<String> before, boolean guarded,
+            List<String> locals, boolean complete) {
+        if (stores.size() == 1 && !guarded) {
+            String stored = tryStore(stores.get(0));
+            branches(stored, phrase.notOnError(), "NOT ON SIZE ERROR", "!" + stored, phrase.onError(), "ON SIZE ERROR",
+                    complete);
             return;
         }
-        w.open("try");
-        w.line(call);
-        w.closeAndOpen("catch (SizeError ignored)");
-        w.line("// Division by zero: " + SourceWriter.comment(target.name()) + " keeps its value, as in GnuCOBOL.");
+        String flag = names.locals().temporary("sizeError");
+        locals.add(flag);
+        if (guarded) {
+            w.line("boolean " + flag + ";");
+            w.open("try");
+        }
+        before.forEach(w::line);
+        for (int k = 0; k < stores.size(); k++) {
+            w.line((k > 0 ? flag + " |= !" : (guarded ? "" : "boolean ") + flag + " = !") + tryStore(stores.get(k)) + ";");
+        }
+        if (guarded) {
+            w.closeAndOpen("catch (SizeError ignored)");
+            w.line(flag + " = true;");
+            w.close();
+        }
+        branches(flag, phrase.onError(), "ON SIZE ERROR", "!" + flag, phrase.notOnError(), "NOT ON SIZE ERROR", complete);
+    }
+
+    private String tryStore(Store s) {
+        return field(s.target()) + (s.target().rounded() ? ".tryStoreRounded(" : ".tryStore(") + s.value() + ")";
+    }
+
+    /** {@code if (test) first else second}; without {@code first}, {@code if (negated) second}. */
+    private void branches(String test, List<Statement> first, String firstPhrase, String negated,
+            List<Statement> second, String secondPhrase, boolean complete) {
+        if (first.isEmpty()) {
+            w.open("if (" + negated + ")");
+            branch(second, secondPhrase, complete);
+        } else {
+            w.open("if (" + test + ")");
+            branch(first, firstPhrase, complete);
+            if (!second.isEmpty()) {
+                w.closeAndOpen("else");
+                branch(second, secondPhrase, complete);
+            }
+        }
         w.close();
+    }
+
+    private void branch(List<Statement> statements, String phrase, boolean complete) {
+        w.line("// " + phrase);
+        if (complete) {
+            block(statements);
+        }
+    }
+
+    private String field(RoundTarget t) {
+        return names.field(t.name());
     }
 
     /** The sum of sending operands: {@code a.add(b).add(c)}. */
@@ -588,16 +748,6 @@ public final class JavaEmitter {
             sb.append(".add(").append(expr.number(operands.get(k))).append(')');
         }
         return sb.toString();
-    }
-
-    /**
-     * {@code ADD a b TO c d}: for each receiving field in order the addends are read again and summed
-     * before they are added (probes N6 and N6b), so {@code ADD P TO P Q} adds the new P to Q.
-     */
-    private void addTo(AddTo a) {
-        for (RoundTarget t : a.targets()) {
-            store(t, field(t) + ".value().add(" + sum(a.addends()) + ")", false);
-        }
     }
 
     private void move(Move m) {

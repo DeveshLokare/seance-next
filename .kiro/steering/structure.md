@@ -10,10 +10,10 @@ seance/
 ├── pom.xml                        # parent POM (packaging pom), Java 21, dependency management
 ├── seance-runtime/                # tiny zero-dependency library used BY GENERATED Java
 │   └── src/main/java/dev/seance/runtime/
-│       ├── CobolNumeric.java      # PIC [S]9(i)[V9(d)] field: BigDecimal + digits/scale/signed; truncates on store
+│       ├── CobolNumeric.java      # PIC [S]9(i)[V9(d)] field: BigDecimal + digits/scale/signed; truncates on store; tryStore for size-error phrases
 │       ├── CobolAlphanumeric.java # PIC X(n) field: fixed length, space-padded
 │       ├── CobolIO.java           # display(...) and accept(...) on stdout/stdin
-│       ├── CobolMath.java         # divide (38 digits, SizeError on zero), power, decimal literals, TIMES count
+│       ├── CobolMath.java         # divide (38 decimals, SizeError on zero), remainder, power, decimal literals, TIMES count
 │       ├── SizeError.java         # unchecked exception for a zero divisor, caught at the statement
 │       └── StopRun.java           # unchecked exception implementing STOP RUN
 │       ├── BatchHarness.java, HarnessProtocol.java  # child JVM main + frame codec (java.* only); RunClassLoader, CappedOutputStream are package-private helpers
@@ -23,12 +23,12 @@ seance/
 │       ├── lexer/                 # Token, TokenType, Lexer
 │       ├── ast/                   # sealed interfaces + records: Program, DataItem, Paragraph, Statement, Expression, Condition
 │       ├── parser/                # Parser (recursive descent)
-│       ├── semantic/              # SymbolTable, Validator (unknown names, type misuse, unsupported features, recursive PERFORM)
+│       ├── semantic/              # SymbolTable, ConstantFolding (what cobc computes while compiling), Validator (unknown names, type misuse, unsupported features, recursive PERFORM)
 │       ├── Seance.java, TranslationResult.java, TranslationException.java   # translate(String) facade, result record, error type
 │       ├── coverage/              # CoverageCollector, CoverageReport, Finding (Seance.coverage), CoverageMain (scripts/coverage)
 │       ├── translate/             # NameMapper, JavaNames, LocalScope, JavaEmitter, ExpressionEmitter, SourceWriter, MethodSplitter, SentenceFlow (NEXT SENTENCE, reachable branches),
 │       │                          # JavaCompilation, CompilationResult, CompilerDiagnostic
-│       ├── verify/                # ProcessLauncher, BoundedCapture, VerificationContext, CobcLookup, CobcRunner, CobcStatus, CobolSession, ProcessRun, HarnessUnavailableException, JavaRunner, JavaSession, HarnessFrames, ProtocolException, InputGenerator (SchemaBuilder, SchemaEntry, InputSchema, LineValidity, NumericDomain, AlphanumericDomain), RunComparator, Verdicts, Shrinker, Verifier, CobolPreparer, JavaPreparer, EquivalenceChecker, VerificationReport (Verdict, ComparisonKind, RunComparison, FailureDetail, ShrunkFailure, Timings, RunRecord; RunRecords applies the size limits), VerifyOptions; OutcomeKind, RunOutcome, TestInput, Preparation, RunSession; JavaMutator (single-site mutants of generated Java: the mutation properties and Verifier.verifyMutant)
+│       ├── verify/                # ProcessLauncher, BoundedCapture, VerificationContext, CobcLookup, CobcRunner, CobcStatus, CobolSession, ProcessRun, HarnessUnavailableException, JavaRunner, JavaSession, HarnessFrames, ProtocolException, InputGenerator (SchemaBuilder, SchemaEntry, InputSchema, SizeErrorRole, LineValidity, NumericDomain, AlphanumericDomain), RunComparator, Verdicts, Shrinker, Verifier, CobolPreparer, JavaPreparer, EquivalenceChecker, VerificationReport (Verdict, ComparisonKind, RunComparison, FailureDetail, ShrunkFailure, Timings, RunRecord; RunRecords applies the size limits), VerifyOptions; OutcomeKind, RunOutcome, TestInput, Preparation, RunSession; JavaMutator (single-site mutants of generated Java: the mutation properties and Verifier.verifyMutant)
 │       └── explain/               # ExplanationService interface, Explanation record, ExplanationRequest, ExplanationResult
 │                                  # (sealed: Explained, Unavailable, DailyLimitReached), NoOpExplanationService
 ├── seance-web/                    # Spring Boot application

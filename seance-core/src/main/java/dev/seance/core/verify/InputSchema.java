@@ -14,8 +14,10 @@ import java.util.Map;
  *
  * @param literals alphanumeric item name to the literals its conditions compare it with: source order, exact
  *                 case, no duplicates, at most {@link SchemaBuilder#MAX_LITERALS_PER_ITEM} per item
+ * @param sizeErrorRoles name of each item in a statement with a size-error phrase to what it does there
  */
-public record InputSchema(List<SchemaEntry> entries, List<BigDecimal> constants, Map<String, List<String>> literals) {
+public record InputSchema(List<SchemaEntry> entries, List<BigDecimal> constants, Map<String, List<String>> literals,
+                          Map<String, SizeErrorRole> sizeErrorRoles) {
 
     public InputSchema {
         entries = List.copyOf(entries);
@@ -23,6 +25,11 @@ public record InputSchema(List<SchemaEntry> entries, List<BigDecimal> constants,
         Map<String, List<String>> copy = new LinkedHashMap<>();
         literals.forEach((name, values) -> copy.put(name, List.copyOf(values)));
         literals = Collections.unmodifiableMap(copy);
+        sizeErrorRoles = Map.copyOf(sizeErrorRoles);
+    }
+
+    public InputSchema(List<SchemaEntry> entries, List<BigDecimal> constants, Map<String, List<String>> literals) {
+        this(entries, constants, literals, Map.of());
     }
 
     public InputSchema(List<SchemaEntry> entries, List<BigDecimal> constants) {

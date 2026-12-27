@@ -69,7 +69,12 @@ public final class InputGenerator {
             // literals every literal appears in some run.
             int forced = cycle == 0 ? runIndex : -1;
             for (int e = 0; e < entries.size(); e++) {
-                lines.add(line(entries.get(e), domains.get(e), random, literalRandom, forced));
+                String line = line(entries.get(e), domains.get(e), random, literalRandom, forced);
+                SizeErrorRole role = schema.sizeErrorRoles().get(entries.get(e).targetName());
+                if (role != null && domains.get(e) instanceof NumericDomain n) {
+                    line = n.sizeErrorLine(role, forced).orElse(line);
+                }
+                lines.add(line);
             }
         }
         return new TestInput(lines);

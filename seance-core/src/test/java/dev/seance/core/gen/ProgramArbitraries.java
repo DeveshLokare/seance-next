@@ -62,6 +62,7 @@ import dev.seance.core.ast.Sentence;
 import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.Sign;
 import dev.seance.core.ast.SignCondition;
+import dev.seance.core.ast.SizeErrorPhrase;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
 import dev.seance.core.ast.StringLiteral;
@@ -124,6 +125,8 @@ public final class ProgramArbitraries {
         private int nameCounter;
 
         private boolean inCondition;
+        /** In a statement with a size-error phrase, where the Validator rejects {@code ** 0} (probe S1i). */
+        private boolean withoutZeroPower;
         /** Whether the statements being generated belong to a {@link Sentence}. */
         private boolean inSentence;
 
@@ -465,16 +468,25 @@ public final class ProgramArbitraries {
             boolean canPerform = firstTarget < paragraphNames.size();
             return switch (kind) {
                 case 0 -> move();
-                case 1 -> new AddTo(numericOperands(), roundTargets(), 0, 0, "");
-                case 2 -> new AddGiving(numericOperands(), roundTarget(), 0, 0, "");
-                case 3 -> new SubtractFrom(numericOperands(), roundTarget(), 0, 0, "");
-                case 4 -> new SubtractGiving(numericOperands(), numericOperand(), roundTarget(), 0, 0, "");
-                case 5 -> new MultiplyBy(numericOperand(), roundTarget(), 0, 0, "");
-                case 6 -> new MultiplyGiving(numericOperand(), numericOperand(), roundTarget(), 0, 0, "");
-                case 7 -> new DivideInto(numericOperand(), roundTarget(), 0, 0, "");
-                case 8 -> new DivideIntoGiving(numericOperand(), numericOperand(), roundTarget(), 0, 0, "");
-                case 9 -> new DivideByGiving(numericOperand(), numericOperand(), roundTarget(), 0, 0, "");
-                case 10 -> new Compute(numericRef(), r.nextBoolean(), expression(0), 0, 0, "");
+                case 1 -> new AddTo(numericOperands(), roundTargets(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 2 -> new AddGiving(numericOperands(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 3 -> new SubtractFrom(numericOperands(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 4 -> new SubtractGiving(numericOperands(), numericOperand(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 5 -> new MultiplyBy(numericOperand(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 6 -> new MultiplyGiving(numericOperand(), numericOperand(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 7 -> new DivideInto(numericOperand(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 8 -> new DivideIntoGiving(numericOperand(), numericOperand(), roundTarget(), remainder(),
+                        sizeError(depth, firstTarget), 0, 0, "");
+                case 9 -> new DivideByGiving(numericOperand(), numericOperand(), roundTarget(), remainder(),
+                        sizeError(depth, firstTarget), 0, 0, "");
+                case 10 -> compute(r.nextBoolean(), 0, sizeError(depth, firstTarget));
                 case 11 -> ifStatement(depth, firstTarget);
                 case 12 -> canPerform
                         ? new Perform(Optional.of(new Identifier(paragraphNames.get(
@@ -491,9 +503,38 @@ public final class ProgramArbitraries {
                 case 21 -> conditionNames.isEmpty() ? move() : setTrue();
                 case 23 -> inSentence ? new NextSentence(0, 0, "") : display();
                 case 24, 25 -> evaluate(depth, firstTarget);
-                case 20 -> new Compute(numericRef(), false, expression(MAX_EXPR_DEPTH - 1), 0, 0, "");
+                case 20 -> compute(false, MAX_EXPR_DEPTH - 1, sizeError(depth, firstTarget));
                 default -> move();
             };
+        }
+
+        private Statement compute(boolean rounded, int depth, Optional<SizeErrorPhrase> phrase) {
+            withoutZeroPower = phrase.isPresent();
+            try {
+                return new Compute(numericRef(), rounded, expression(depth), phrase, 0, 0, "");
+            } finally {
+                withoutZeroPower = false;
+            }
+        }
+
+        private Optional<Identifier> remainder() {
+            return r.nextInt(3) == 0 ? Optional.of(numericRef()) : Optional.empty();
+        }
+
+        /** One or both phrases of a third of the arithmetic statements; no phrase is without a statement. */
+        private Optional<SizeErrorPhrase> sizeError(int depth, int firstTarget) {
+            if (depth >= MAX_STATEMENT_DEPTH || r.nextInt(3) > 0) {
+                return Optional.empty();
+            }
+            int kind = r.nextInt(4);
+            return Optional.of(new SizeErrorPhrase(
+                    kind == 0 ? List.of() : sizeErrorBranch(depth, firstTarget),
+                    kind == 1 ? List.of() : sizeErrorBranch(depth, firstTarget)));
+        }
+
+        private List<Statement> sizeErrorBranch(int depth, int firstTarget) {
+            List<Statement> statements = statements(depth + 1, firstTarget, 2);
+            return statements.isEmpty() ? List.of(display()) : statements;
         }
 
         private Statement setTrue() {
@@ -644,7 +685,7 @@ public final class ProgramArbitraries {
             return literalDigits(e) > 18 ? numericRef() : e;
         }
 
-        /** At most how many digits a sum or product of literals has; 0 for other expressions (probe S17). */
+        /** At most how many digits an expression that GnuCOBOL folds to a literal has; 0 for others (S17, S19). */
         private static int literalDigits(Expression e) {
             return switch (e) {
                 case NumberLiteral n -> Math.max(n.value().precision(), n.value().scale());
@@ -653,11 +694,14 @@ public final class ProgramArbitraries {
                 case BinaryOp b -> {
                     int left = literalDigits(b.left());
                     int right = b.op() == BinOp.POW ? 1 : literalDigits(b.right());
+                    if (b.op() == BinOp.MUL && right > 0 && left == 0) {
+                        yield right; // x * 0 is the literal 0; other products are not folded, which is no harm
+                    }
                     yield left == 0 || right == 0 ? 0 : switch (b.op()) {
                         case ADD, SUB -> Math.max(left, right) + 4; // the scales differ by at most 3
                         case MUL -> left + right;
                         case POW -> left * Math.max(1, ((NumberLiteral) b.right()).value().intValue());
-                        case DIV -> 0;
+                        case DIV -> left + 3;
                     };
                 }
                 default -> 0;
@@ -674,7 +718,7 @@ public final class ProgramArbitraries {
                         ? new BinaryOp(BinOp.DIV, expression(depth + 1), new NumberLiteral(BigDecimal.valueOf(1 + r.nextInt(9))))
                         : new BinaryOp(BinOp.DIV, expression(depth + 1), expression(depth + 1));
                 case 4 -> new BinaryOp(BinOp.POW, expression(depth + 1),
-                        new NumberLiteral(BigDecimal.valueOf(r.nextInt(4))));
+                        new NumberLiteral(BigDecimal.valueOf(withoutZeroPower ? 1 + r.nextInt(3) : r.nextInt(4))));
                 default -> new UnaryMinus(expression(depth + 1));
             };
         }

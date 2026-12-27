@@ -3,12 +3,14 @@ package dev.seance.core.print;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import dev.seance.core.ast.Accept;
 import dev.seance.core.ast.AddGiving;
 import dev.seance.core.ast.AddTo;
 import dev.seance.core.ast.AlphanumericPic;
 import dev.seance.core.ast.And;
+import dev.seance.core.ast.Arithmetic;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
@@ -56,6 +58,7 @@ import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
+import dev.seance.core.ast.SizeErrorPhrase;
 import dev.seance.core.ast.StringLiteral;
 import dev.seance.core.ast.StringValue;
 import dev.seance.core.ast.SubtractFrom;
@@ -74,7 +77,7 @@ import dev.seance.core.ast.WhenPhrase;
  * <ul>
  *   <li>Every line is six spaces (sequence area), a blank indicator, and at most 65 code characters, so
  *       code never passes column 72. Long statements wrap between tokens; a literal is never split.</li>
- *   <li>Every IF, EVALUATE and inline PERFORM ends with its scope terminator, so the statements of a paragraph
+ *   <li>Every IF, EVALUATE, inline PERFORM and size-error phrase ends with its scope terminator, so the statements of a paragraph
  *       can form one sentence that ends with a single period. Only a {@link Sentence}, whose NEXT SENTENCE
  *       depends on the periods around it, is printed as a sentence of its own.</li>
  *   <li>Parentheses are added only where needed to keep the AST's evaluation order.</li>
@@ -222,7 +225,27 @@ public final class CobolPrinter {
                 out.line(indent, List.of("END-PERFORM"));
             }
             case Evaluate x -> evaluate(out, x, depth);
+            case Arithmetic x when x.sizeError().isPresent() -> {
+                List<String> header = simpleStatement(x);
+                out.line(indent, header);
+                SizeErrorPhrase phrase = x.sizeError().get();
+                sizeErrorBranch(out, List.of("ON", "SIZE", "ERROR"), phrase.onError(), depth + 1);
+                sizeErrorBranch(out, List.of("NOT", "ON", "SIZE", "ERROR"), phrase.notOnError(), depth + 1);
+                out.line(indent, List.of("END-" + header.get(0)));
+            }
             default -> out.line(indent, simpleStatement(s));
+        }
+    }
+
+    private static void sizeErrorBranch(Out out, List<String> phrase, List<Statement> statements, int depth) {
+        if (statements.isEmpty()) {
+            return;
+        }
+        out.line(indent(depth), phrase);
+        statements.forEach(s -> statement(out, s, depth + 1));
+        if (statements.get(statements.size() - 1) instanceof Arithmetic last && last.sizeError().isEmpty()) {
+            // It would take the next phrase or END- word of the statement around it.
+            out.line(indent(depth + 1), List.of("END-" + simpleStatement(last).get(0)));
         }
     }
 
@@ -367,6 +390,7 @@ public final class CobolPrinter {
                 t.add(operand(x.dividend()));
                 t.add("GIVING");
                 roundTarget(x.giving(), t);
+                remainder(x.remainder(), t);
             }
             case DivideByGiving x -> {
                 t.add("DIVIDE");
@@ -375,6 +399,7 @@ public final class CobolPrinter {
                 t.add(operand(x.divisor()));
                 t.add("GIVING");
                 roundTarget(x.giving(), t);
+                remainder(x.remainder(), t);
             }
             case Compute x -> {
                 t.add("COMPUTE");
@@ -449,6 +474,13 @@ public final class CobolPrinter {
                 condition(k.until(), t, CondLevel.OR);
             }
         }
+    }
+
+    private static void remainder(Optional<Identifier> target, List<String> t) {
+        target.ifPresent(id -> {
+            t.add("REMAINDER");
+            t.add(id.name());
+        });
     }
 
     private static void roundTarget(RoundTarget r, List<String> t) {

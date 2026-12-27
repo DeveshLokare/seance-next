@@ -98,7 +98,7 @@ class CoverageTest {
                 "        WHEN OTHER CONTINUE",
                 "    END-EVALUATE.",
                 "1000-READ.",
-                "    ADD 1 TO WS-TOTAL ON SIZE ERROR DISPLAY 'BIG'",      // 47
+                "    ADD 1 TO WS-TOTAL ON SIZE ERROR DISPLAY 'BIG'",
                 "        NOT ON SIZE ERROR DISPLAY 'FINE' END-ADD.",
                 "1000-EXIT.",
                 "    EXIT."));                                            // 50
@@ -106,8 +106,8 @@ class CoverageTest {
         assertThat(found(r)).containsExactly("4 INPUT-OUTPUT SECTION", "8 FILE SECTION", "12 USAGE COMP-3",
                 "18 OCCURS", "20 Edited PIC", "23 PROCEDURE DIVISION section", "25 OPEN",
                 "26 PERFORM ... THRU", "28 READ", "35 Subscript or reference modification",
-                "38 PROCEDURE DIVISION section", "47 ON SIZE ERROR", "50 EXIT");
-        assertThat(r.statements() - r.supported()).isEqualTo(6);
+                "38 PROCEDURE DIVISION section", "50 EXIT");
+        assertThat(r.statements() - r.supported()).isEqualTo(5);
     }
 
     @Test

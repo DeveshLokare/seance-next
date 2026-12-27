@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 
 /**
@@ -180,6 +181,23 @@ final class NumericDomain {
             return boundary.get(random.nextInt(boundary.size())).text(random);
         }
         return uniform(random);
+    }
+
+    /**
+     * The line for an item in a statement with a size-error phrase, for the first inputs, so that both branches of
+     * the phrase run: input 1 has zero divisors, input 2 the largest operands and the smallest divisors, input 3 only
+     * ones. Empty for the other inputs, which keep their random line.
+     */
+    Optional<String> sizeErrorLine(SizeErrorRole role, int run) {
+        boolean divisor = role == SizeErrorRole.DIVISOR;
+        BigDecimal value = switch (run) {
+            case 1 -> divisor ? BigDecimal.ZERO : null;
+            case 2 -> strata.stream().filter(s -> !s.negative()).map(divisor ? Stratum::smallest : Stratum::largest)
+                    .reduce(divisor ? BigDecimal::min : BigDecimal::max).orElse(null);
+            case 3 -> BigDecimal.ONE;
+            default -> null;
+        };
+        return Optional.ofNullable(value).filter(this::expressible).map(NumericDomain::canonical);
     }
 
     // ---- boundary set ----

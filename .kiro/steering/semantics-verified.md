@@ -9,7 +9,7 @@ Part of the rules in `cobol-semantics.md`, which is always loaded. GnuCOBOL wins
 
 ## Verified against GnuCOBOL
 Checked with **GnuCOBOL 3.2.0** in the Docker dev image (`Dockerfile.dev`: `eclipse-temurin:21-jdk`, apt package `gnucobol3`; `cobc -x`, default dialect, fixed format) on 2026-12-04, with the probes in `verification/` (`scripts/run-probes`). The spec assumed Ubuntu would give 3.1.2; the image actually gives 3.2.0. The local MSYS2 build is also 3.2.0 and differs only where noted. **The Docker result is the one the runtime follows.** Row ids are the probe names in `verification/`.
-Rows S1 to S17 were recorded on 2026-12-26 in the same image, for `coverage-and-syntax`.
+Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S10c and S18 to S20 on 2026-12-27 in the same image, for `coverage-and-syntax`.
 
 | Row | Behaviour | Probe output (Docker, GnuCOBOL 3.2.0) | Status |
 |---|---|---|---|
@@ -61,8 +61,17 @@ Rows S1 to S17 were recorded on 2026-12-26 in the same image, for `coverage-and-
 | N25 | NOT before a negated condition | `NOT A NOT = B`, `NOT A NOT > B`, `NOT A IS NOT NEGATIVE` are compile errors (invalid expression); `NOT (A NOT = B)`, `NOT A <= B` and `NOT NOT A = B` compile. The parser rejects the first group | VERIFIED (3.2.0, both builds) |
 | N26 | Zero-length literal | `DISPLAY 'A' '' 'B'` shows `A B`; `DISPLAY '[' '' ']'` shows `[ ]`; `MOVE '' TO X` fills with spaces; `X = ''` compares with spaces. cobc warns and assumes one space | VERIFIED (3.2.0, Docker) |
 | S1 | size error, `ADD 10 TO A B`, A `99` = 95, B `999` = 95 | `ADD SE`, A `95`, B `105`; same with the receivers swapped. `9.96` ROUNDED into `9V9`: size error, unchanged; `9.99` truncated: `9.9`, no size error; 5 - 9 into unsigned: `04`, no size error; zero divisor: size error | VERIFIED |
+| S1b | which statement a phrase and an END- word belong to, for three sets of values | see the probe; NOT before ON, no ON, and a comment between the words are accepted | VERIFIED |
+| S1c, S1d, S1e | the same phrase twice; a phrase without a statement; `ADD ... END-SUBTRACT` | syntax errors | VERIFIED: COMPILE ERROR |
+| S1f | 47 statements at the limits of their receivers | -10 into unsigned `99`: stored as 10; -190: size error; `X ** 50 / X ** 49` with 18-digit X: right; every zero divisor, also deep in an expression: size error | VERIFIED |
+| S1g | empty WHEN at the end of a phrase that ends with END-ADD | right | VERIFIED |
+| S1h | the same without END-ADD, in front of a WHEN | WHEN OTHER runs too, and the program ends at the wrong place | VERIFIED: GnuCOBOL bug -> rejected |
+| S1i | `Z ** 0` with Z = 0 and a phrase | the ON branch runs, and 1 is stored; `0 ** 0` in literals: the NOT branch | VERIFIED: GnuCOBOL bug -> rejected |
 | S2 | only `NOT ON SIZE ERROR` | overflow and zero divisor: receiver unchanged, no branch runs; `ADD 90 TO F END-ADD` (43) without a phrase: `33` | VERIFIED |
 | S3 | REMAINDER | 17 / 5: `+03`, `+02`; -17 / 5: `-03`, `-02`; 17 / -5: `-03`, `+02`; 17 / 7 into `9V9`: `2.4`, `+0.200`; 8 / 3 ROUNDED into `9`: `3`, `+02`; 1000 / 3 into `S99`: `+33`, `+01`, with ON SIZE ERROR: unchanged, `+01`; remainder 29 into `S9`: size error, unchanged, quotient stored; receiver Q also the divisor: `+03`, `+02` | VERIFIED, **corrected**: the spec expected the quotient cut to its full PIC |
+| S3b | 22 REMAINDER statements, with and without a phrase | the same item as quotient and remainder keeps the remainder; `7 / 4` into `V9`: `.7` (size error with a phrase), remainder 0.20 | VERIFIED |
+| S3c | `REMAINDER R ROUNDED`, remainder 0.049 | `0.04`: ROUNDED is ignored | VERIFIED: GnuCOBOL bug -> rejected |
+| S3d, S3e | REMAINDER without GIVING; with two quotients | "unexpected REMAINDER" | VERIFIED: COMPILE ERROR |
 | S4 | 88-level lists, ranges, `SET` | see the probe; `SET` of a range stores its low end | VERIFIED |
 | S4b | `VALUE 20 THRU 10` | compiles; never true | VERIFIED, **corrected**: the spec expected an error |
 | S4c | `VALUE 'AB'` under `PIC 99` | "literal type does not match numeric data type" | VERIFIED: COMPILE ERROR |
@@ -96,6 +105,7 @@ Rows S1 to S17 were recorded on 2026-12-26 in the same image, for `coverage-and-
 | S9b | `MOVE HIGH-VALUES` to `9(4)` | accepted by cobc, content not numeric | VERIFIED: rejected by Séance |
 | S10 | NEXT SENTENCE and CONTINUE | NEXT SENTENCE also leaves an inline PERFORM (`LOOP 1`, then `S6 2`) | VERIFIED |
 | S10b | NEXT SENTENCE in EVALUATE, ELSE, nested loops, at the end, in front of statements | see the probe | VERIFIED |
+| S10c | NEXT SENTENCE in one or both size-error branches, in a loop, in front of a period | see the probe | VERIFIED |
 | S12 | commas and semicolons | spaces, also without a space next to them and after a PIC string; `DISPLAY 1,5`: `15`; `A., DISPLAY B.DISPLAY X.` is three sentences | VERIFIED |
 | S12b | `(1 +, 2)` | "unexpected comma delimiter" | VERIFIED: COMPILE ERROR |
 | S13 | FILLER with level 88, unnamed items, every kind of 88 value | see the probe | VERIFIED |
@@ -107,4 +117,8 @@ Rows S1 to S17 were recorded on 2026-12-26 in the same image, for `coverage-and-
 | S15 | `S9` item 0 against negative literals | `< -9` false, `< -10` **true**, `< - 10` false, `= -10` false; 88 range `-84 THRU 5` does not match | VERIFIED: GnuCOBOL bug -> rejected |
 | S16 | `NOT ZERO` before an operator | `B = 2 AND NOT ZERO < A` is true for A > 0; `A = 1 OR NOT ZERO = A` is always true; `IF NOT ZERO = A` crashes cobc (N24 has the same cause) | VERIFIED: GnuCOBOL bug -> rejected |
 | S17 | sums and products of literals beyond 64 bits | `5000000 * 5000000 * 5000000 * T` into `S9(18)` → `-127208515966861312`; `99999.99999 * 99999.99999` → `776627961`; the unscaled digits wrap around in signed 64 bits. `T * 5000000 * ...` and `3037000499 * 3037000499` are right | VERIFIED: GnuCOBOL bug -> rejected |
+| S18 | large and small quotients, and quotients in expressions | a quotient keeps 38 decimals, or more when the dividend has more decimals than the divisor | VERIFIED, **corrected**: v1 kept 38 significant digits |
+| S19 | constant folding, zero divisors times 0, powers of folded constants | `1 / Z * 0` is 0 and no size error, `0 * (1 / Z)` and `1 / Z * 0.0` are size errors; `(6 / 3) ** 64` and `(2 ** 32) ** 2` are 0, `(- 2) ** 64` is exact | VERIFIED, **corrected**: v1 differed in all of these |
+| S19b | `6 / 3 * 900000000000000000 * 10` | `-446744073709551616` (like S17) | VERIFIED: GnuCOBOL bug -> rejected |
+| S20 | `ADD ... TO A B C` where A is an addend | one addend is read again for each receiver, several are summed once; literal zeros behind an addend do not count | VERIFIED, **corrected**: v1 always read them again |
 | S11 | levels 02 and 03, FILLER, unnamed item, EXIT paragraph, END PROGRAM | `[A][D]` | VERIFIED |

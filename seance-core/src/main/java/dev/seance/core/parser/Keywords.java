@@ -43,7 +43,7 @@ final class Keywords {
             "OCCURS", "REDEFINES", "RENAMES", "JUSTIFIED", "JUST", "BLANK", "SIGN", "SYNCHRONIZED", "SYNC",
             "EXTERNAL", "GLOBAL", "BASED", "ANY");
 
-    /** Arithmetic scope terminators, only meaningful with ON SIZE ERROR. */
+    /** Arithmetic scope terminators; they are optional. */
     static final Set<String> ARITHMETIC_END_WORDS = Set.of(
             "END-ADD", "END-SUBTRACT", "END-MULTIPLY", "END-DIVIDE", "END-COMPUTE");
 

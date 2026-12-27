@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import dev.seance.core.ParseException;
@@ -11,6 +12,7 @@ import dev.seance.core.UnsupportedFeatureException;
 import dev.seance.core.ast.Accept;
 import dev.seance.core.ast.AddGiving;
 import dev.seance.core.ast.AddTo;
+import dev.seance.core.ast.Arithmetic;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
 import dev.seance.core.ast.Continue;
@@ -44,6 +46,7 @@ import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
 import dev.seance.core.ast.Sentence;
 import dev.seance.core.ast.SetTrue;
+import dev.seance.core.ast.SizeErrorPhrase;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
 import dev.seance.core.ast.StringLiteral;
@@ -59,10 +62,11 @@ import dev.seance.core.lexer.TokenType;
  * PROCEDURE DIVISION body: sentences, paragraphs and every supported statement (Reqs 10, 11, 13-16).
  *
  * <p>Scope handling follows the open-block rules of the design: a sentence period closes every open
- * IF and EVALUATE; END-IF closes the innermost IF, and WHEN or END-EVALUATE every IF inside the EVALUATE;
- * an inline PERFORM is closed only by END-PERFORM, so a period inside one is an error. The open blocks are
- * the Java call stack of {@link #parseIf}, {@link #parseEvaluate} and {@link #parsePerform}; the counters
- * below give precise error messages.
+ * IF, EVALUATE and arithmetic statement; END-IF closes the innermost IF, and WHEN or END-EVALUATE every IF inside the EVALUATE;
+ * an inline PERFORM is closed only by END-PERFORM, so a period inside one is an error. A size-error phrase or an
+ * END- word belongs to the innermost open arithmetic statement that can take it, and closes the blocks inside it.
+ * The open blocks are the Java call stack of {@link #parseIf}, {@link #parseEvaluate}, {@link #parsePerform} and
+ * {@link #parseArithmetic}; the counters below tell which words can end a statement list.
  */
 final class ProcedureParser {
 
@@ -74,6 +78,7 @@ final class ProcedureParser {
     private int openIfs;
     private int openInlinePerforms;
     private int openEvaluates;
+    private int openArithmetic;
     private int blockDepth;
     private boolean nextSentence;
     /** Where the last EVALUATE that ends with an empty WHEN was closed, as a token position. */
@@ -198,10 +203,15 @@ final class ProcedureParser {
         }
     }
 
-    /** Whether {@code t} ends a statement list: a period, ELSE, WHEN, a scope terminator or the end of the source. */
+    /**
+     * Whether {@code t}, the current token, ends a statement list: a period, ELSE, WHEN, a size-error phrase, a scope
+     * terminator or the end of the source.
+     */
     private boolean endsList(Token t) {
         return t.type() == TokenType.PERIOD || t.type() == TokenType.EOF
                 || t.isWord("ELSE") || t.isWord("END-IF") || t.isWord("END-PERFORM")
+                || openArithmetic > 0 && (atSizeError()
+                        || t.type() == TokenType.WORD && Keywords.ARITHMETIC_END_WORDS.contains(t.text()))
                 || openEvaluates > 0 && (t.isWord("WHEN") && !searchOpen || t.isWord("END-EVALUATE"));
     }
 
@@ -334,11 +344,11 @@ final class ProcedureParser {
         int start = c.position();
         return switch (t.text()) {
             case "MOVE" -> parseMove(start);
-            case "ADD" -> parseAdd(start);
-            case "SUBTRACT" -> parseSubtract(start);
-            case "MULTIPLY" -> parseMultiply(start);
-            case "DIVIDE" -> parseDivide(start);
-            case "COMPUTE" -> parseCompute(start);
+            case "ADD" -> parseArithmetic(start, this::addOperands);
+            case "SUBTRACT" -> parseArithmetic(start, this::subtractOperands);
+            case "MULTIPLY" -> parseArithmetic(start, this::multiplyOperands);
+            case "DIVIDE" -> parseArithmetic(start, this::divideOperands);
+            case "COMPUTE" -> parseArithmetic(start, this::computeOperands);
             case "IF" -> parseIf(start);
             case "PERFORM" -> parsePerform(start);
             case "DISPLAY" -> parseDisplay(start);
@@ -374,8 +384,16 @@ final class ProcedureParser {
             case "WHEN", "END-EVALUATE" -> throw new ParseException(t.text() + " without a matching EVALUATE",
                     t.line(), t.column());
             default -> {
+                if (atSizeError()) {
+                    throw new ParseException((t.isWord("NOT") ? "NOT ON" : "ON") + " SIZE ERROR without a matching"
+                            + " arithmetic statement (or the statement already has one)", t.line(), t.column());
+                }
                 if (StatementSupport.atExec(c)) {
                     throw TokenCursor.unsupported(t, "EXEC " + c.peek(1).text());
+                }
+                if (Keywords.ARITHMETIC_END_WORDS.contains(t.text())) {
+                    throw new ParseException(t.text() + " without a matching " + t.text().substring("END-".length()),
+                            t.line(), t.column());
                 }
                 if (Keywords.UNSUPPORTED_VERBS.contains(t.text())) {
                     throw TokenCursor.unsupported(t, t.text(), "The " + t.text() + " statement");
@@ -411,8 +429,29 @@ final class ProcedureParser {
         return new Move(source, targets, verb.line(), verb.column(), text(start));
     }
 
-    private Statement parseAdd(int start) {
+    /** An arithmetic statement whose operands have been read, but not its size-error phrase. */
+    private interface Operands {
+        Arithmetic with(Optional<SizeErrorPhrase> phrase, String text);
+    }
+
+    /** Any arithmetic statement: its operands, an optional size-error phrase and an optional END- word. */
+    private Statement parseArithmetic(int start, Function<Token, Operands> operands) {
         Token verb = c.advance();
+        openArithmetic++;
+        try {
+            Operands read = header(verb, start, () -> operands.apply(verb), (phrase, text) ->
+                    new AddTo(List.of(), List.of(), phrase, verb.line(), verb.column(), text));
+            String header = text(start);
+            Optional<SizeErrorPhrase> phrase = sizeErrorPhrase();
+            c.acceptWord("END-" + verb.text());
+            // The next word of a statement around it, or a period, closes it too (probe S1b).
+            return read.with(phrase, header);
+        } finally {
+            openArithmetic--;
+        }
+    }
+
+    private Operands addOperands(Token verb) {
         rejectCorresponding();
         List<Operand> addends = operands("ADD");
         if (c.atWord("TO")) {
@@ -425,21 +464,18 @@ final class ProcedureParser {
             if (c.atWord("GIVING")) {
                 throw TokenCursor.unsupported(c.peek(), "ADD ... TO ... GIVING");
             }
-            rejectSizeError();
-            return new AddTo(addends, targets, verb.line(), verb.column(), text(start));
+            return (phrase, text) -> new AddTo(addends, targets, phrase, verb.line(), verb.column(), text);
         }
         if (c.atWord("GIVING")) {
             c.advance();
             RoundTarget giving = roundTarget();
             rejectExtraReceivers("ADD ... GIVING");
-            rejectSizeError();
-            return new AddGiving(addends, giving, verb.line(), verb.column(), text(start));
+            return (phrase, text) -> new AddGiving(addends, giving, phrase, verb.line(), verb.column(), text);
         }
         throw c.expected("TO or GIVING in ADD");
     }
 
-    private Statement parseSubtract(int start) {
-        Token verb = c.advance();
+    private Operands subtractOperands(Token verb) {
         rejectCorresponding();
         List<Operand> subtrahends = operands("SUBTRACT");
         c.expectWord("FROM", "FROM in SUBTRACT");
@@ -449,17 +485,15 @@ final class ProcedureParser {
             c.advance();
             RoundTarget giving = roundTarget();
             rejectExtraReceivers("SUBTRACT ... GIVING");
-            rejectSizeError();
-            return new SubtractGiving(subtrahends, minuend, giving, verb.line(), verb.column(), text(start));
+            return (phrase, text) ->
+                    new SubtractGiving(subtrahends, minuend, giving, phrase, verb.line(), verb.column(), text);
         }
         RoundTarget target = receiving(minuend, minuendToken);
         rejectExtraReceivers("SUBTRACT ... FROM with several receiving fields");
-        rejectSizeError();
-        return new SubtractFrom(subtrahends, target, verb.line(), verb.column(), text(start));
+        return (phrase, text) -> new SubtractFrom(subtrahends, target, phrase, verb.line(), verb.column(), text);
     }
 
-    private Statement parseMultiply(int start) {
-        Token verb = c.advance();
+    private Operands multiplyOperands(Token verb) {
         Operand a = operand("the multiplier");
         c.expectWord("BY", "BY in MULTIPLY");
         Token bToken = c.peek();
@@ -468,17 +502,14 @@ final class ProcedureParser {
             c.advance();
             RoundTarget giving = roundTarget();
             rejectExtraReceivers("MULTIPLY ... GIVING");
-            rejectSizeError();
-            return new MultiplyGiving(a, b, giving, verb.line(), verb.column(), text(start));
+            return (phrase, text) -> new MultiplyGiving(a, b, giving, phrase, verb.line(), verb.column(), text);
         }
         RoundTarget target = receiving(b, bToken);
         rejectExtraReceivers("MULTIPLY ... BY with several receiving fields");
-        rejectSizeError();
-        return new MultiplyBy(a, target, verb.line(), verb.column(), text(start));
+        return (phrase, text) -> new MultiplyBy(a, target, phrase, verb.line(), verb.column(), text);
     }
 
-    private Statement parseDivide(int start) {
-        Token verb = c.advance();
+    private Operands divideOperands(Token verb) {
         Operand first = operand("the first DIVIDE operand");
         if (c.atWord("INTO")) {
             c.advance();
@@ -487,32 +518,45 @@ final class ProcedureParser {
             if (c.atWord("GIVING")) {
                 c.advance();
                 RoundTarget giving = roundTarget();
-                rejectRemainder();
                 rejectExtraReceivers("DIVIDE ... GIVING");
-                rejectSizeError();
-                return new DivideIntoGiving(first, second, giving, verb.line(), verb.column(), text(start));
+                Optional<Identifier> remainder = remainder();
+                return (phrase, text) -> new DivideIntoGiving(first, second, giving, remainder, phrase,
+                        verb.line(), verb.column(), text);
             }
             RoundTarget target = receiving(second, secondToken);
-            rejectRemainder();
+            if (c.atWord("REMAINDER")) {
+                throw c.expected("GIVING before REMAINDER"); // probe S3d
+            }
             rejectExtraReceivers("DIVIDE ... INTO with several receiving fields");
-            rejectSizeError();
-            return new DivideInto(first, target, verb.line(), verb.column(), text(start));
+            return (phrase, text) -> new DivideInto(first, target, phrase, verb.line(), verb.column(), text);
         }
         if (c.atWord("BY")) {
             c.advance();
             Operand divisor = operand("the divisor");
             c.expectWord("GIVING", "GIVING in DIVIDE ... BY");
             RoundTarget giving = roundTarget();
-            rejectRemainder();
             rejectExtraReceivers("DIVIDE ... GIVING");
-            rejectSizeError();
-            return new DivideByGiving(first, divisor, giving, verb.line(), verb.column(), text(start));
+            Optional<Identifier> remainder = remainder();
+            return (phrase, text) -> new DivideByGiving(first, divisor, giving, remainder, phrase,
+                    verb.line(), verb.column(), text);
         }
         throw c.expected("INTO or BY in DIVIDE");
     }
 
-    private Statement parseCompute(int start) {
-        Token verb = c.advance();
+    private Optional<Identifier> remainder() {
+        if (!c.acceptWord("REMAINDER")) {
+            return Optional.empty();
+        }
+        Identifier target = StatementSupport.identifier(c);
+        if (c.atWord("ROUNDED")) {
+            // GnuCOBOL compiles it and does not round (probe S3c).
+            throw TokenCursor.unsupported(c.peek(), "ROUNDED after REMAINDER",
+                    "ROUNDED after REMAINDER, which GnuCOBOL ignores,");
+        }
+        return Optional.of(target);
+    }
+
+    private Operands computeOperands(Token verb) {
         Identifier target = StatementSupport.identifier(c);
         boolean rounded = c.acceptWord("ROUNDED");
         if (StatementSupport.atIdentifier(c)) {
@@ -526,8 +570,50 @@ final class ProcedureParser {
         }
         c.advance();
         Expression e = expr.expression();
-        rejectSizeError();
-        return new Compute(target, rounded, e, verb.line(), verb.column(), text(start));
+        return (phrase, text) -> new Compute(target, rounded, e, phrase, verb.line(), verb.column(), text);
+    }
+
+    /**
+     * {@code [ON] SIZE ERROR} and {@code NOT [ON] SIZE ERROR}, each at most once, in either order. A second one of
+     * the same kind belongs to the arithmetic statement around this one (probe S1b).
+     */
+    private Optional<SizeErrorPhrase> sizeErrorPhrase() {
+        List<Statement> onError = List.of();
+        List<Statement> notOnError = List.of();
+        while (atSizeError() && (c.atWord("NOT") ? notOnError : onError).isEmpty()) {
+            Token first = c.peek();
+            boolean not = c.acceptWord("NOT");
+            String phrase = not ? "NOT ON SIZE ERROR" : "ON SIZE ERROR";
+            c.acceptWord("ON");
+            c.expectWord("SIZE", "SIZE ERROR");
+            c.expectWord("ERROR", "ERROR after SIZE");
+            enterBlock(first);
+            List<Statement> statements;
+            try {
+                statements = statementList();
+            } finally {
+                blockDepth--;
+            }
+            if (statements.isEmpty()) {
+                throw c.expected("a statement after " + phrase);
+            }
+            if (not) {
+                notOnError = statements;
+            } else {
+                onError = statements;
+            }
+        }
+        return onError.isEmpty() && notOnError.isEmpty() ? Optional.empty()
+                : Optional.of(new SizeErrorPhrase(onError, notOnError));
+    }
+
+    /** Whether {@code [NOT] [ON] SIZE ERROR} comes next. */
+    private boolean atSizeError() {
+        int k = c.peek(0).isWord("NOT") ? 1 : 0;
+        if (c.peek(k).isWord("ON")) {
+            k++;
+        }
+        return c.peek(k).isWord("SIZE") && c.peek(k + 1).isWord("ERROR");
     }
 
     /** A sending operand list: at least one identifier or numeric literal. */
@@ -627,22 +713,6 @@ final class ProcedureParser {
     private void rejectCorresponding() {
         if (c.atWord("CORRESPONDING") || c.atWord("CORR")) {
             throw TokenCursor.unsupported(c.peek(), "CORRESPONDING");
-        }
-    }
-
-    private void rejectRemainder() {
-        if (c.atWord("REMAINDER")) {
-            throw TokenCursor.unsupported(c.peek(), "DIVIDE ... REMAINDER");
-        }
-    }
-
-    private void rejectSizeError() {
-        Token t = c.peek();
-        if (t.isWord("ON") && c.peek(1).isWord("SIZE") || t.isWord("SIZE")) {
-            throw TokenCursor.unsupported(t, "ON SIZE ERROR");
-        }
-        if (t.isWord("NOT") && (c.peek(1).isWord("ON") || c.peek(1).isWord("SIZE"))) {
-            throw TokenCursor.unsupported(t, "ON SIZE ERROR", "NOT ON SIZE ERROR");
         }
     }
 
@@ -990,7 +1060,7 @@ final class ProcedureParser {
 
     private void enterBlock(Token at) {
         if (blockDepth >= MAX_BLOCK_DEPTH) {
-            throw new ParseException("IF, EVALUATE and PERFORM statements are nested more than " + MAX_BLOCK_DEPTH
+            throw new ParseException("IF, EVALUATE, PERFORM and ON SIZE ERROR are nested more than " + MAX_BLOCK_DEPTH
                     + " levels deep", at.line(), at.column());
         }
         blockDepth++;
