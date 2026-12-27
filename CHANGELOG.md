@@ -7,7 +7,7 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 
 ## [Unreleased]
 ### Added (verification of the new syntax)
-- Verify: up to 64 numeric constants per program and 64 text literals per item steer the generated inputs (16 before). With more than 16 numeric constants the first inputs go through them one by one, so a menu with 60 codes has every branch run in 100 runs; it was 11 before. Several long menus in one program each get their own values.
+- Verify: up to 64 numeric constants per program and 64 text literals per item steer the generated inputs (16 before). With more than 6 numeric constants the first inputs go through them one by one, and later inputs combine them with random values of the other items, so a menu with 60 codes has every branch run in 100 runs; it was 11 before. Several long menus in one program each get their own values.
 - Verify: for text compared by order (`WHEN 'B' THRU 'D'`, `X > 'M'`) the values just outside the range are tried too. The inputs of all other programs, and of the six samples, are unchanged for the same seed.
 - Haunt the Java can also change a text value, a constant for zero or spaces, a size-error check, and each comparison inside a longer condition.
 ### Changed (verification of the new syntax)

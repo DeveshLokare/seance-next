@@ -434,13 +434,46 @@ class InputGeneratorTest {
     }
 
     @Test
-    void upToSixteenConstantsKeepTheRandomChoice() {
-        InputSchema few = manyConstants(menus(5));
-        assertThat(few.constants()).hasSize(15);
+    void upToSixConstantsKeepTheRandomChoice() {
+        InputSchema few = manyConstants(menus(2));
+        assertThat(few.constants()).hasSize(SchemaBuilder.FEW_CONSTANTS);
         assertThat(few.itemConstants()).isEmpty();
         InputSchema plain = new InputSchema(few.entries(), few.constants());
         assertThat(new InputGenerator().generateAll(few, 9, 100))
                 .isEqualTo(new InputGenerator().generateAll(plain, 9, 100));
+    }
+
+    @Test
+    void everyCodeOfAShortMenuIsTried() {
+        List<String> lines = new ArrayList<>(List.of("EVALUATE A"));
+        for (int i = 0; i <= SchemaBuilder.FEW_CONSTANTS; i++) {
+            lines.add("  WHEN " + (300 + i) + " CONTINUE");
+        }
+        lines.add("END-EVALUATE.");
+        InputSchema schema = manyConstants(lines.toArray(String[]::new));
+        for (long seed = 0; seed < 5; seed++) {
+            assertThat(column(new InputGenerator().generateAll(schema, seed, 7), 0))
+                    .containsExactly("300", "301", "302", "303", "304", "305", "306");
+        }
+    }
+
+    /** A and B get their constants in step at first, which never makes "A = 100 AND B > 203" true. */
+    @Test
+    void theConstantsComeBackWhileTheOtherTargetIsRandom() {
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            lines.add("IF A = " + (100 + i) + " AND B = " + (200 + i) + " DISPLAY 'BOTH' END-IF.");
+        }
+        InputSchema schema = manyConstants(lines.toArray(String[]::new));
+        List<TestInput> inputs = new InputGenerator().generateAll(schema, 7, 100);
+        for (int k = 0; k < 4; k++) {
+            assertThat(inputs.get(k).lines().subList(0, 2)).containsExactly("" + (100 + k), "" + (200 + k));
+        }
+        for (int k = 0; k < 8; k++) {
+            assertThat(inputs.get(4 + 2 * k).lines().get(0)).isEqualTo("" + (100 + k % 4));
+            assertThat(inputs.get(5 + 2 * k).lines().get(1)).isEqualTo("" + (200 + k % 4));
+        }
+        assertThat(column(inputs.subList(4, 20), 1).stream().distinct().count()).isGreaterThan(6);
     }
 
     @Test

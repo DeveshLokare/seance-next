@@ -67,7 +67,7 @@ final class SchemaBuilder {
     static final int MAX_OUTSIDE_PER_ITEM = 32;
     private static final int MAX_OWN_CONSTANTS = MAX_LITERALS_PER_ITEM + MAX_OUTSIDE_PER_ITEM;
     /** With more constants than this a random choice among all of them reaches too few: see {@link ItemConstants}. */
-    static final int FEW_CONSTANTS = 16;
+    static final int FEW_CONSTANTS = 6;
 
     private final SymbolTable symbols;
     private final Set<String> divisorNames = new HashSet<>();

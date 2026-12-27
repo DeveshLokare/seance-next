@@ -72,7 +72,7 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
 
 - [x] 8. Verification
   - [x] 8.1 New cap for the constants (those from 88-levels came with task 4, those from `WHEN` with task 5); check that the v1 samples get the same inputs
-    - With more than 16 constants the first inputs go through them in order, because the higher cap alone dilutes the choice
+    - With more than 6 constants the first inputs go through them in order, because the higher cap alone dilutes the choice
     - _Requirements: 5.6, 6.7_
   - [x] 8.2 Extend `ProgramArbitraries` (tasks 4 to 6 added their own constructs) and `JavaMutator`; run Property 6 in the default and thorough tiers
     - _Requirements: 10.1–10.3_

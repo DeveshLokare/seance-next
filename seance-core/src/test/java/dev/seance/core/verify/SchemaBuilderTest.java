@@ -218,9 +218,9 @@ class SchemaBuilderTest {
     @Test
     void aProgramWithFewConstantsHasNoSharesOfThem() {
         List<String> procedure = new ArrayList<>(List.of("MAIN-PARA.", "    ACCEPT I."));
-        procedure.addAll(menu("I", 1, 16));
+        procedure.addAll(menu("I", 1, SchemaBuilder.FEW_CONSTANTS));
         assertThat(schema(procedure.toArray(String[]::new)).itemConstants()).isEmpty();
-        procedure.add("    IF I = 17 CONTINUE.");
+        procedure.add("    IF I = 7 CONTINUE.");
         assertThat(schema(procedure.toArray(String[]::new)).itemConstants()).containsOnlyKeys("I");
     }
 

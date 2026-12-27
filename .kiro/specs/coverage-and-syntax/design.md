@@ -128,11 +128,11 @@ if (sizeError) { ... } else { ... }
 
 `SchemaBuilder` collects constants from three more places: Condition_Name values, `WHEN` values and range ends. For ranges it also adds the values just outside: numbers had them already as the neighbours of every constant, but the line of an item with decimals can be too short for a neighbour (`500.01` in `9(3)V99`), so a `THRU` also adds the closest number that fits. The caps of 16 per program (numeric) and per item (alphanumeric) rise to 64, because one `EVALUATE` can use up 16.
 
-A higher cap alone dilutes the random choice: a menu of 60 codes reached 16 branches in 100 runs instead of 11, and a program that adds two inputs reached fewer than before. With more than 16 constants each numeric target therefore gets its own share (`ItemConstants`), and the first inputs go through it in order, as they do for text literals. All 60 codes are reached.
+A higher cap alone dilutes the random choice: a menu of 60 codes reached 16 branches in 100 runs instead of 11, and a program that adds two inputs reached fewer than before. With more than 6 constants each numeric target therefore gets its own share (`ItemConstants`), and the first inputs go through it in order, as they do for text literals. All 60 codes are reached. Behind that the constants come twice more, in every second input and with the targets taking turns, because `A = 5 AND B > 9` needs a constant of A together with another B. The limit is 6 because that is the most any v1 sample has.
 
 For items in a statement with a Size_Error_Phrase it records whether they are part of a divisor (`SizeErrorRole`). Inputs 1 to 3 then use zero divisors, large operands and ones; a zero is also allowed at random.
 
-**Consequence:** inputs for a given seed change for programs with more than 16 constants, with text compared by order, or with a `THRU` whose neighbour does not fit. All others, and with them the six v1 samples, keep their inputs.
+**Consequence:** inputs for a given seed change for programs with more than 6 constants, with text compared by order, or with a `THRU` whose neighbour does not fit. All others, and with them the six v1 samples, keep their inputs.
 
 ## Mutants
 

@@ -59,6 +59,8 @@ final class NumericDomain {
     private final BigInteger totalWeight;
     private final List<Item> boundary;
     private final List<BigDecimal> constants;
+    /** How often the own constants come back; more often would leave too few random values. */
+    private static final int MORE_ROUNDS = 2;
     /** Of {@link ItemConstants}, those that are valid for this target; empty in a program with few constants. */
     private final List<BigDecimal> own;
     private final List<BigDecimal> other;
@@ -243,12 +245,21 @@ final class NumericDomain {
 
     /**
      * The constant that input {@code run} must have in a program with many constants, or empty: the target's own
-     * constants one after the other, then one of the others in every second input.
+     * constants one after the other, then one of the others in every second input. After that the own ones come
+     * {@value #MORE_ROUNDS} times more, in every second input. There the targets take turns by {@code entry}, their
+     * place in the schema: with {@code A = 5 AND B > 9} a constant of A must also meet a B that is not one.
      */
-    Optional<String> constantLine(int run) {
+    Optional<String> constantLine(int run, int entry) {
         int rest = run - own.size();
-        BigDecimal value = run < 0 ? null : rest < 0 ? own.get(run)
-                : rest % 2 == 0 && rest / 2 < other.size() ? other.get(rest / 2) : null;
+        int more = rest - 2 * other.size() - entry % 2;
+        BigDecimal value = null;
+        if (run >= 0 && rest < 0) {
+            value = own.get(run);
+        } else if (rest >= 0 && rest < 2 * other.size()) {
+            value = rest % 2 == 0 ? other.get(rest / 2) : null;
+        } else if (more >= 0 && more % 2 == 0 && more / 2 < MORE_ROUNDS * own.size()) {
+            value = own.get(more / 2 % own.size());
+        }
         return Optional.ofNullable(value).map(NumericDomain::canonical);
     }
 

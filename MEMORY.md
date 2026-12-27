@@ -43,7 +43,7 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   `INITIALIZE`: `DataItem.initializedItems()` and `Initialize.valueFor(item)` say which item gets what; the Validator (`movable`)
   and the emitter (`moveTo`) treat each pair as a MOVE. The Validator limits all INITIALIZEs of a program to 20,000 stores,
   because a short source can name a large group many times.
-  Inputs: the first cycle of input `k` uses constant `k` when a program has more than 16 numeric constants (`ItemConstants`). Programs with 16 or
+  Inputs: the first cycle of input `k` uses constant `k` when a program has more than 6 numeric constants (`ItemConstants`). Programs with 6 or
   fewer, without new range values, must keep their inputs byte for byte; compare with the last commit after any change to the generator.
   `SpellingVariants` (tests) rewrites a printed program with the forms the printer does not know. A new spelling without an AST trace belongs there.
   `JavaMutator`: a new operator needs a text in `OPERATOR_TEXT` (app.js) and changes which line a haunt seed picks. Never call `all` for a program from

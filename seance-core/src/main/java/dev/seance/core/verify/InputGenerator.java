@@ -73,7 +73,7 @@ public final class InputGenerator {
                 SizeErrorRole role = schema.sizeErrorRoles().get(entries.get(e).targetName());
                 if (domains.get(e) instanceof NumericDomain n) {
                     // Inputs 1 to 3 belong to the size errors, so the constants go on behind them.
-                    line = n.constantLine(role == null || forced == 0 ? forced : forced - 3).orElse(line);
+                    line = n.constantLine(role == null || forced == 0 ? forced : forced - 3, e).orElse(line);
                     if (role != null) {
                         line = n.sizeErrorLine(role, forced).orElse(line);
                     }
