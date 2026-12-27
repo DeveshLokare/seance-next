@@ -129,7 +129,7 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 #### Acceptance Criteria
 
-1. THE Front_End SHALL accept abbreviated combined conditions with an omitted subject, or an omitted subject and operator, and SHALL expand them to full relations in the AST. IF an abbreviation refers across a parenthesis, or its values stand in parentheses (`A = (1 OR 2)`), THEN THE Front_End SHALL report it as unsupported (S6c, S6d).
+1. THE Front_End SHALL accept abbreviated combined conditions with an omitted subject, or an omitted subject and operator, and SHALL expand them to full relations in the AST. A list of values in parentheses behind the operator (`A = (1 OR 2)`) SHALL be expanded too (S6g). IF an abbreviation refers across a parenthesis, or such a list contains anything but values joined by AND and OR (`A = (1 OR > 3)`) or follows `NOT <>`, THEN THE Front_End SHALL report it as unsupported (S6c, S6d, S6h).
 2. THE Front_End SHALL treat `NOT` in an abbreviated condition as `cobc` does, as recorded in the Verified_Table.
 3. THE Front_End SHALL accept `GREATER THAN OR EQUAL TO`, `LESS THAN OR EQUAL TO`, `<>` and `NEXT SENTENCE`.
 4. IF a name in an abbreviated condition is a Condition_Name, THEN THE Front_End SHALL read it as a condition of its own. It and a sign condition SHALL NOT change what a later abbreviation refers to; with nothing else before it, the abbreviation SHALL be a ParseException (S6b, S6e, S6f).

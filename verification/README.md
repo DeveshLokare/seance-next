@@ -105,6 +105,8 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S6-abbreviated` | abbreviated conditions with NOT in each position | S6 |
 | `S6b-abbreviated-more` | 47 abbreviated conditions, each for eight values | S6b |
 | `S6c-abbreviation-parentheses` ... `S6f-carry-from-name` | abbreviations next to parentheses, sign conditions and level-88 names | S6c–S6f |
+| `S6g-value-lists` | 32 conditions with a list of values in parentheses | S6g |
+| `S6h-not-unequal-list` | a list of values after `NOT <>` | S6h |
 | `S7-initialize` | INITIALIZE and REPLACING | S7 |
 | `S8-continuation` ... `S8g-other-quote` | continuation lines, inline comments, free format | S8–S8g |
 | `S12-separators`, `S12b-comma-in-parentheses` | commas, semicolons and periods as separators | S12, S12b |
@@ -119,4 +121,5 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S18-division-precision` | how many decimals a quotient keeps | S18 |
 | `S19-constant-folding`, `S19b-constant-quotient` | what cobc computes while compiling; `x * 0` with a zero divisor in x | S19, S19b |
 | `S20-add-sum-once` | ADD with receivers that are also addends | S20 |
+| `S21-point-literals`, `S21b-sign-point` | literals that start with a point | S21, S21b |
 | `S11-structure` | levels, FILLER, EXIT paragraph, END PROGRAM | S11 |

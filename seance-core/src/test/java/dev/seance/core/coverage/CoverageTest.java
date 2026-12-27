@@ -180,7 +180,7 @@ class CoverageTest {
         CoverageReport r = Seance.coverage(program(A,
                 "    EVALUATE A ALSO TRUE",
                 "        WHEN A(1) ALSO ANY GO TO MAIN-PARA",           // 10
-                "        WHEN 1 ALSO A = (1 OR 2) DISPLAY 'A'",         // 11
+                "        WHEN 1 ALSO A = (1 OR > 2) DISPLAY 'A'",       // 11
                 "        WHEN 2 ALSO 1 / A = 2",                        // 12
                 "        WHEN 3 ALSO A = 1 OR 2",
                 "            SEARCH T AT END DISPLAY 'N'",              // 14

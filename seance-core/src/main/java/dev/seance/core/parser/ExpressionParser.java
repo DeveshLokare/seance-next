@@ -34,7 +34,8 @@ import dev.seance.core.lexer.TokenType;
  * one expression or condition is limited to {@value #MAX_TREE_DEPTH}.
  *
  * <p>An abbreviated condition ({@code A = 1 OR 2}) is expanded while it is read: the parser remembers the subject
- * and the operator of the last full relation. The rules are those of probes S6 to S6c.
+ * and the operator of the last full relation. The rules are those of probes S6 to S6c. A list of values in parentheses
+ * ({@code A = (1 OR 2)}) is expanded in the same way (probe S6g).
  */
 final class ExpressionParser {
 
@@ -318,6 +319,10 @@ final class ExpressionParser {
         if (carry == Carry.BLOCKED) {
             throw abbreviated(t, "next to a parenthesis are");
         }
+        repeatSubject(t);
+    }
+
+    private void repeatSubject(Token t) {
         if (subjectTokens > 1) {
             repeatedTokens += subjectTokens;
             repeatedTokensInProgram += subjectTokens;
@@ -348,15 +353,78 @@ final class ExpressionParser {
     /** The operator and the right side of a relation, which the next abbreviated condition then refers to. */
     private C relation(E left, int leftTokens, boolean not) {
         RelOp op = relationalOperator();
+        boolean notUnequal = not && op == RelOp.NE;
         if (not) {
             op = negate(op);
         }
         if (c.atOperator("(") && parenthesizedCondition()) {
-            throw abbreviated(c.peek(), "in parentheses, such as A = (1 OR 2), are");
+            if (notUnequal) {
+                // GnuCOBOL rejects it or compares wrongly (probe S6h).
+                throw abbreviated(c.peek(), "with a list of values after NOT <> are");
+            }
+            carry(left, leftTokens, op);
+            return valueList();
         }
         E right = addExpr();
         carry(left, leftTokens, op);
         return new C(new Relational(left.node, op, right.node), Math.max(left.depth, right.depth) + 1);
+    }
+
+    /**
+     * The values of {@code A = (1 OR 2 AND B)}, each compared with the carried subject. GnuCOBOL gets only plain values
+     * right: an operator inside the parentheses gives a wrong result (probe S6g).
+     */
+    private C valueList() {
+        Token open = c.advance();
+        openParen(open);
+        try {
+            C result = valuesOfAnd();
+            while (c.atWord("OR")) {
+                Token op = c.advance();
+                repeatSubject(op);
+                C right = valuesOfAnd();
+                result = cnode(new Or(result.node, right.node), Math.max(result.depth, right.depth) + 1, op);
+            }
+            expectClose(open);
+            carry = Carry.BLOCKED;
+            return result;
+        } finally {
+            closeParen();
+        }
+    }
+
+    private C valuesOfAnd() {
+        C result = listValue();
+        while (c.atWord("AND")) {
+            Token op = c.advance();
+            repeatSubject(op);
+            C right = listValue();
+            result = cnode(new And(result.node, right.node), Math.max(result.depth, right.depth) + 1, op);
+        }
+        return result;
+    }
+
+    private C listValue() {
+        Token t = c.peek();
+        rejectConditionInList(t);
+        if (t.type() == TokenType.WORD && c.isConditionName(t.text()) || t.isOperator("(") && parenthesizedCondition()) {
+            throw notAValue(t);
+        }
+        E value = addExpr();
+        rejectConditionInList(t);
+        return cnode(new Relational(carriedSubject.node, carriedOp, value.node),
+                Math.max(carriedSubject.depth, value.depth) + 1, t);
+    }
+
+    /** @param start where the value starts, or would start */
+    private void rejectConditionInList(Token start) {
+        if (startsWithoutSubject() || c.atWord("NOT") || c.peek() != start && isSignWord(c.peek())) {
+            throw notAValue(start);
+        }
+    }
+
+    private static UnsupportedFeatureException notAValue(Token t) {
+        return abbreviated(t, "with anything but values in the parentheses, as in A = (1 OR > 3), are");
     }
 
     private C simpleCondition(E left, Token start, int leftTokens, boolean afterConnective) {

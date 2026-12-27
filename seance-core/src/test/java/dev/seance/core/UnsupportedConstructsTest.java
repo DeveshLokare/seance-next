@@ -114,7 +114,7 @@ class UnsupportedConstructsTest {
                 proc("in a size error branch", "ADD 1 TO N ON SIZE ERROR GO TO P1.", "GO", "GO TO"),
                 proc("FUNCTION", "COMPUTE N = FUNCTION ABS(N).", "FUNCTION", "FUNCTION"),
                 proc("abbreviation after a parenthesis", "IF (N = 1) OR 2 CONTINUE END-IF.", "2 ", "Abbreviated"),
-                proc("values in parentheses", "IF N = (1 OR 2) CONTINUE END-IF.", "(1", "Abbreviated"),
+                proc("operator in a list of values", "IF N = (1 OR > 2) CONTINUE END-IF.", "> 2", "Abbreviated"),
                 proc("NOT ZERO", "IF NOT ZERO = N CONTINUE END-IF.", "NOT", "ZERO"),
                 proc("PERFORM THRU", "PERFORM P1 THRU P2.", "THRU", "THRU"),
                 proc("PERFORM THROUGH", "PERFORM P1 THROUGH P2.", "THROUGH", "THROUGH"),

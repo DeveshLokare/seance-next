@@ -6,6 +6,9 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (value lists and point literals)
+- Conditions with a list of values in parentheses: `IF A = (1 OR 2)`, `IF CODE NOT = ("X" AND SPACES)`. An operator inside the list, or `NOT <>` in front of it, is still reported as unsupported, because GnuCOBOL gets it wrong.
+- Numeric literals that start with a point: `VALUE .50`, `MOVE -.5 TO N`.
 ### Added (size errors and REMAINDER)
 - `ON SIZE ERROR` and `NOT ON SIZE ERROR` on `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` and `COMPUTE`, and the words `END-ADD` to `END-COMPUTE`. A result that does not fit leaves its item unchanged, and the Java reads `if (total.tryStore(...)) { ... } else { ... }`. `seance-runtime`: `CobolNumeric.tryStore` and `tryStoreRounded`.
 - `DIVIDE ... GIVING q [ROUNDED] REMAINDER r`, with `INTO` and `BY`. `seance-runtime`: `CobolMath.remainder`.

@@ -93,6 +93,8 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S10c and 
 | S6c | abbreviations and parentheses | `A > (1 AND < 4)` is true for A < 1; `A = 1 OR (2 AND B = 2)` is always true | VERIFIED: inconsistent -> rejected |
 | S6d | `(A = 1) OR 2` | "boolean expected with logical operator" | VERIFIED: COMPILE ERROR |
 | S6e, S6f | `A POSITIVE AND < 3`; `LOW-A OR 3` | "boolean expected with logical operator" | VERIFIED: COMPILE ERROR |
+| S6g | 32 conditions with a list of values, `A = (1 OR 2)`, for B = 1 to 3 and A = -2 to 5 | see the probe; every one is the plain expansion | VERIFIED |
+| S6h | `B = 2 OR A NOT <> (1 AND 2)` | true for B = 3 whatever A is; without `B = 2 OR` a compile error | VERIFIED: GnuCOBOL bug -> rejected |
 | S7 | INITIALIZE, REPLACING | see the probe; FILLER is not shown there | VERIFIED |
 | S8 | continuation of literals, words and numbers | literal padded to column 72; `12` / `34` gives `1234` | VERIFIED |
 | S8b | quote in column 72, then two quotes | one quote character | VERIFIED |
@@ -121,4 +123,5 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S10c and 
 | S19 | constant folding, zero divisors times 0, powers of folded constants | `1 / Z * 0` is 0 and no size error, `0 * (1 / Z)` and `1 / Z * 0.0` are size errors; `(6 / 3) ** 64` and `(2 ** 32) ** 2` are 0, `(- 2) ** 64` is exact | VERIFIED, **corrected**: v1 differed in all of these |
 | S19b | `6 / 3 * 900000000000000000 * 10` | `-446744073709551616` (like S17) | VERIFIED: GnuCOBOL bug -> rejected |
 | S20 | `ADD ... TO A B C` where A is an addend | one addend is read again for each receiver, several are summed once; literal zeros behind an addend do not count | VERIFIED, **corrected**: v1 always read them again |
+| S21, S21b | literals that start with a point; `1 +.5` | `DISPLAY .5 .50 -.5` as written; "unexpected Literal" | VERIFIED; S21b COMPILE ERROR |
 | S11 | levels 02 and 03, FILLER, unnamed item, EXIT paragraph, END PROGRAM | `[A][D]` | VERIFIED |

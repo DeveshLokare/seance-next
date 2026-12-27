@@ -5,7 +5,7 @@ import java.util.Random;
 
 /**
  * Random conditions, each as abbreviated COBOL and written out in full by an expander of its own, over the items of
- * {@link #DATA}. The two mean the same by the rules of probes S6 and S6b.
+ * {@link #DATA}. The two mean the same by the rules of probes S6, S6b and S6g.
  */
 public final class AbbreviatedConditions {
 
@@ -34,6 +34,8 @@ public final class AbbreviatedConditions {
     /** The operator that an object without one takes, in full, and its negation. */
     private String carried;
     private String carriedNegated;
+    /** After a list of values in parentheses, the next term must have its own subject. */
+    private boolean afterList;
 
     private AbbreviatedConditions(Random r) {
         this.r = r;
@@ -51,7 +53,8 @@ public final class AbbreviatedConditions {
             String connective = r.nextBoolean() ? " AND " : " OR ";
             shortForm.append(connective);
             full.append(connective);
-            term(shortForm, full, 1 + r.nextInt(9));
+            int kind = 1 + r.nextInt(9);
+            term(shortForm, full, afterList && kind != 5 && kind != 6 ? 1 : kind);
         }
         return new Pair(shortForm.toString(), full.toString());
     }
@@ -74,12 +77,15 @@ public final class AbbreviatedConditions {
                         .append(written).append(' ').append(object);
                 full.append(inFront ? "NOT (" : "").append(subject).append(' ').append(carried).append(' ')
                         .append(object).append(inFront ? ")" : "");
+                afterList = false;
+                list(shortForm, full, object, inFront, ownNot && op == 1);
             }
             case 2, 3, 4 -> { // the subject is left out
                 String object = object();
                 carry(op, not);
                 shortForm.append(is).append(not ? "NOT " : "").append(written).append(' ').append(object);
                 full.append(subject).append(' ').append(carried).append(' ').append(object);
+                list(shortForm, full, object, false, not && op == 1);
             }
             case 5 -> {
                 shortForm.append(not ? "NOT " : "").append("LOW-A");
@@ -96,6 +102,27 @@ public final class AbbreviatedConditions {
                 full.append(subject).append(' ').append(negate ? carriedNegated : carried).append(' ').append(object);
             }
         }
+    }
+
+    /** Sometimes turns the relation that was just written, {@code A = 1}, into {@code A = (1 OR 2 AND 3)}. */
+    private void list(StringBuilder shortForm, StringBuilder full, String object, boolean inFront,
+            boolean notUnequal) {
+        if (r.nextInt(4) != 0 || notUnequal) { // no list may follow NOT <> (probe S6h)
+            return;
+        }
+        shortForm.insert(shortForm.length() - object.length(), '(');
+        String relation = subject + " " + carried + " ";
+        full.setLength(full.length() - relation.length() - object.length() - (inFront ? 1 : 0));
+        full.append('(').append(relation).append(object);
+        for (int n = 1 + r.nextInt(3); n > 0; n--) {
+            String next = object();
+            String connective = r.nextBoolean() ? " AND " : " OR ";
+            shortForm.append(connective).append(next);
+            full.append(connective).append(relation).append(next);
+        }
+        shortForm.append(')');
+        full.append(inFront ? "))" : ")");
+        afterList = true;
     }
 
     private void carry(int op, boolean not) {

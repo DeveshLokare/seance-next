@@ -38,6 +38,8 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   `ConstantFolding` holds what cobc computes while compiling (S19); the Validator and the emitter must use the same rules.
   The random programs of Property 2 have few wide items. For arithmetic, one long program of random statements without
   ACCEPT, compared as text, covers many more value combinations per compile and found the bug of S20.
+  A list of values (`A = (1 OR 2)`) is expanded by `ExpressionParser.valueList`; only values are allowed in it, and not after
+  `NOT <>` (S6g, S6h).
   Generated Java must not contain unreachable statements: `SentenceFlow` decides what follows a NEXT SENTENCE.
   A coverage scan is the normal parser and Validator with a `CoverageCollector`; every new construct must keep
   `CoverageProperties` passing (raise its tries to 20,000 or more after changing the parser: rare cases need it).

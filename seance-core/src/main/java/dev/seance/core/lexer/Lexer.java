@@ -88,8 +88,10 @@ public final class Lexer {
                 }
                 if (isLetter(c) || isDigit(c)) {
                     i = lexWordOrNumber(s, i, nl);
-                } else if ((c == '+' || c == '-') && i + 1 < n && isDigit(s.charAt(i + 1))) {
+                } else if ((c == '+' || c == '-') && startsNumber(s, i + 1)) {
                     i = lexNumber(s, i, i + 1, nl);
+                } else if (c == '.' && startsNumber(s, i) && !joined(s, i)) {
+                    i = lexNumber(s, i, i, nl);
                 } else if (c == '\'' || c == '"') {
                     i = lexString(s, i, nl);
                 } else if (c == '*') {
@@ -126,6 +128,17 @@ public final class Lexer {
                     i++;
                 }
             }
+        }
+
+        /** Whether a number without a sign starts at {@code i}: a digit, or a point and a digit ({@code .5}). */
+        private static boolean startsNumber(String s, int i) {
+            return i < s.length() && (isDigit(s.charAt(i))
+                    || s.charAt(i) == '.' && i + 1 < s.length() && isDigit(s.charAt(i + 1)));
+        }
+
+        /** Whether a word, a literal, a parenthesis or another point ends right before {@code i}, as in {@code A.5}. */
+        private static boolean joined(String s, int i) {
+            return i > 0 && " (=<>*/+-,;".indexOf(s.charAt(i - 1)) < 0;
         }
 
         /** Whether a period in front of {@code next} is a separator and not part of a number. */
@@ -191,7 +204,7 @@ public final class Lexer {
             return end;
         }
 
-        /** {@code start} is the first character (maybe a sign); {@code digitsStart} the first digit. */
+        /** {@code start} is the first character (maybe a sign); {@code digitsStart} the first digit or point. */
         private int lexNumber(String s, int start, int digitsStart, NormalizedLine nl) {
             int n = s.length();
             int i = digitsStart;

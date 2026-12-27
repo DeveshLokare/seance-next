@@ -117,7 +117,7 @@ class EvaluateParserTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
             "EVALUATE TRUE WHEN A = 1 THRU 3 CONTINUE.      | THRU",
-            "EVALUATE A WHEN = (1 OR 2) CONTINUE.           | (1",
+            "EVALUATE A WHEN = (1 OR > 2) CONTINUE.         | > 2",
             "EVALUATE A WHEN 1 EVALUATE B WHEN 2 END-EVALUATE WHEN 3. | WHEN 1",
             "EVALUATE A WHEN 1 IF A = 1 EVALUATE B WHEN 2 END-EVALUATE WHEN 3. | WHEN 1"})
     void unsupported(String line, String at) {

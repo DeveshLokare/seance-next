@@ -668,7 +668,10 @@ public final class ProgramArbitraries {
             if (r.nextInt(3) == 0) {
                 unscaled = -unscaled;
             }
-            return new NumberLiteral(BigDecimal.valueOf(unscaled, scale));
+            BigDecimal value = BigDecimal.valueOf(unscaled, scale);
+            String text = value.toPlainString();
+            // A fraction may be written without its zero: .5
+            return new NumberLiteral(value, 0, 0, scale > 0 && r.nextBoolean() ? text.replaceFirst("^(-?)0\\.", "$1.") : text);
         }
 
         // ------------------------------------------------------------ expressions and conditions
