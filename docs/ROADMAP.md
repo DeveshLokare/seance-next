@@ -19,6 +19,8 @@ Each milestone is one Kiro spec in `.kiro/specs/` and ships on its own.
 | 5 | [`files-and-copybooks`](../.kiro/specs/files-and-copybooks/requirements.md) | `COPY`, sequential files, `RETURN-CODE`, `SORT`/`MERGE`, relative and indexed files | 2, 3, 4 |
 | 6 | [`multi-program`](../.kiro/specs/multi-program/requirements.md) | `CALL`, `LINKAGE SECTION`, `CANCEL`, `RETURN-CODE` of a subprogram | 2, 5 (multi-file upload) |
 
+Milestone 1 is built (2026-12-27); only its run of the NIST suite (task 2.6) is open.
+
 Milestone 4 does not depend on 2 or 3, so it can move earlier if the coverage report shows that real
 programs need it more. The 20 generated programs in `baseline/` do not: moving 4
 earlier makes none of them translate sooner.

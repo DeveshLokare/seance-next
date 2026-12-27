@@ -108,6 +108,13 @@ flowchart LR
 
 ## Supported COBOL subset
 
+New since the first version (milestone 1 of [`docs/ROADMAP.md`](docs/ROADMAP.md), the syntax that batch programs use
+most): `EVALUATE`, level-88 condition names and `SET ... TO TRUE`, `ON SIZE ERROR` and `REMAINDER`, abbreviated
+conditions, `INITIALIZE`, `NEXT SENTENCE`, `EXIT`, `END PROGRAM`, `FILLER`, levels 02 to 49, `HIGH-VALUES`,
+`LOW-VALUES`, `QUOTES` and `ALL`, continuation lines, inline comments and free format, and a coverage report that lists every
+unsupported place of a program. The sample **Ticket Pricing** shows several of them. Files, tables, packed numbers and
+`CALL` are planned for the next milestones, so most real batch programs do not translate yet.
+
 GnuCOBOL 3.x (`cobc -x`, default dialect) is the reference. Supported:
 
 - Source: fixed format with continuation lines, and free format after `>>SOURCE FORMAT IS FREE` on the first
@@ -125,9 +132,12 @@ GnuCOBOL 3.x (`cobc -x`, default dialect) is the reference. Supported:
 
 Not supported (each gives a clear error naming the construct and its line): file I/O,
 `GO TO`, `CALL`, `STRING`/`UNSTRING`/`INSPECT`, `OCCURS`, `REDEFINES`, edited PICs,
-`COMP`/`COMP-3`, `COPY`, SECTIONs, `PERFORM ... THRU`, `EXIT PARAGRAPH` and its like, a second program in
-the same source, and a division inside a
-condition unless the divisor is a non-zero literal. The full rules, with every behaviour checked against
+`COMP`/`COMP-3`, `COPY`, SECTIONs, `PERFORM ... THRU`, `WITH TEST AFTER`, recursive `PERFORM`, `EXIT PARAGRAPH` and its
+like, `FUNCTION`, `ACCEPT ... FROM`, group items as operands, qualified names (`A OF B`), subscripts and reference
+modification, `**` with a variable exponent, a second program in the same source, and a division inside a
+condition unless the divisor is a non-zero literal. Class conditions (`IS NUMERIC`) are not supported either, but are
+reported as a syntax error at their line. A few forms that GnuCOBOL 3.2.0 itself gets wrong, such as an `EXIT` directly
+in front of the next `WHEN`, are rejected as well. The full rules, with every behaviour checked against
 GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-semantics.md) and the `semantics-*.md` files
 next to it.
 

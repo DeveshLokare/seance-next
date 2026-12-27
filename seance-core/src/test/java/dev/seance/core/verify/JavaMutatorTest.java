@@ -202,7 +202,7 @@ class JavaMutatorTest {
                     JavaMutator.count(Seance.translate(SampleFiles.read(sample)).javaSource()));
         }
         assertThat(counts).hasToString("{compound-interest=10, grade-calculator=35, payroll=14, savings-goal=15, "
-                + "simple-interest=4, tax-calculator=45}");
+                + "simple-interest=4, tax-calculator=45, ticket-pricing=45}");
     }
 
     private static boolean compile(String className, String java) {

@@ -1,0 +1,30 @@
+{
+  "sourceSha256" : "3ff090cd6ff093b1216f1d78eab6cb1897c3e832d91389349270a1a4f9441efa",
+  "summary" : "The program is a museum ticket counter. It reads the day of the visit and then takes menu choices for adult, child and senior tickets until the customer chooses to pay. Prices for adults and seniors are higher at the weekend. An addition that would take the order above 9999.99 is refused. At the end it gives a discount of 10 percent from 10 tickets and 20 percent from 50 tickets, and displays the number of tickets, the discount and the amount to pay.",
+  "paragraphs" : [ {
+    "name" : "MAIN-PARA",
+    "explanation" : "Asks for the day of the visit, where 1 is Monday. Any digit that is neither a weekday (1 to 5) nor a weekend day (6 or 7) is replaced by 6, Saturday, with a message. It then serves the customer until the order is closed, works out the group discount, and displays the number of tickets, the discount, and the amount to pay."
+  }, {
+    "name" : "SERVE-CUSTOMER",
+    "explanation" : "Shows the menu and reads a choice. 0 closes the order; 1 to 3 looks up the ticket price and then adds tickets of that kind; any other digit only displays a reminder to choose 0 to 3."
+  }, {
+    "name" : "FIND-PRICE",
+    "explanation" : "Chooses the ticket price from the kind of ticket and the day. An adult pays 14.50 at the weekend and 12.00 on a weekday. A senior pays 12.00 at the weekend and 9.00 on a weekday. The remaining choice, a child, pays 6.50 on every day."
+  }, {
+    "name" : "ADD-TICKETS",
+    "explanation" : "Asks how many tickets are wanted and adds their price to the amount of the order. If the new amount does not fit the field, which holds at most 9999.99, the order stays as it was and a message says that the tickets were not added. Otherwise the tickets are counted, and the price of one ticket and the amount so far are displayed."
+  }, {
+    "name" : "GROUP-DISCOUNT",
+    "explanation" : "Works out the discount from the number of tickets: 20 percent for 50 or more, 10 percent for 10 to 49, and none for 1 to 9. With no tickets it displays that none were sold. The discount is rounded to cents and subtracted from the amount."
+  } ],
+  "nameSuggestions" : {
+    "WS-DAY" : "visitDay",
+    "WS-CHOICE" : "menuChoice",
+    "WS-QUANTITY" : "quantity",
+    "WS-PRICE" : "ticketPrice",
+    "WS-TICKETS" : "ticketCount",
+    "WS-AMOUNT" : "orderAmount",
+    "WS-DISCOUNT" : "groupDiscount",
+    "WS-STATUS" : "orderStatus"
+  }
+}

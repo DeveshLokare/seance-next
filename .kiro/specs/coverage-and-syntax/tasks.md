@@ -78,7 +78,7 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
   - [x] 8.2 Extend `ProgramArbitraries` (tasks 4 to 6 added their own constructs) and `JavaMutator`; run Property 6 in the default and thorough tiers
     - _Requirements: 10.1–10.3_
 
-- [ ] 9. Sample and wrap-up
-  - [ ] 9.1 Add the sample `ticket-pricing` (menu with `EVALUATE`, 88-levels, `ON SIZE ERROR`) with its explanation and golden file, and test that all branches are reached
+- [x] 9. Sample and wrap-up
+  - [x] 9.1 Add the sample `ticket-pricing` (menu with `EVALUATE`, 88-levels, `ON SIZE ERROR`) with its explanation and golden file, and test that all branches are reached
     - _Requirements: 10.4_
-  - [ ] 9.2 Definition of done from `docs/ROADMAP.md`; rerun the coverage baseline and record the change
+  - [x] 9.2 Definition of done from `docs/ROADMAP.md`; rerun the coverage baseline and record the change

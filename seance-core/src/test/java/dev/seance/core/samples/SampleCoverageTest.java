@@ -419,6 +419,9 @@ class SampleCoverageTest {
         assertThat(savings).contains("UNTIL");
         String tax = Files.readString(samplesDir().resolve("tax-calculator.cbl"));
         assertThat(tax).contains("ROUNDED");
+        String ticket = Files.readString(samplesDir().resolve("ticket-pricing.cbl"));
+        assertThat(ticket).contains(" 88 ", " THRU ", " ALSO ", "WHEN OTHER", "EVALUATE TRUE", "NOT ON SIZE ERROR");
+        assertThat(found).contains("EVALUATE", "CONDITION NAME", "SET TO TRUE");
     }
 
     private static Path samplesDir() {

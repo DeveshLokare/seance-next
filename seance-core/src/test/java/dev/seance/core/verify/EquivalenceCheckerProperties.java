@@ -291,6 +291,9 @@ class EquivalenceCheckerProperties {
                 pairs.add(new MutationPair(file, operator));
             }
         }
+        for (Operator operator : Operator.values()) {
+            pairs.add(new MutationPair(RepoPaths.samples().resolve("ticket-pricing.cbl"), operator));
+        }
         return Arbitraries.of(pairs);
     }
 

@@ -52,7 +52,9 @@ class InputGeneratorTest {
                 "simple-interest", List.of("WS-PRINCIPAL:24:div=false:rep=false:frac=false",
                         "WS-RATE:26:div=false:rep=false:frac=false", "WS-YEARS:28:div=false:rep=false:frac=false"),
                 "tax-calculator", List.of("WS-INCOME:62:div=true:rep=true:frac=false",
-                        "WS-DEPENDENTS:64:div=false:rep=true:frac=false"));
+                        "WS-DEPENDENTS:64:div=false:rep=true:frac=false"),
+                "ticket-pricing", List.of("WS-DAY:26:div=false:rep=false:frac=false",
+                        "WS-CHOICE:40:div=false:rep=true:frac=false", "WS-QUANTITY:66:div=false:rep=true:frac=false"));
         for (var entry : expected.entrySet()) {
             assertThat(describe(schemaOfSample(entry.getKey()))).as(entry.getKey()).isEqualTo(entry.getValue());
         }

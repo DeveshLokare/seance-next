@@ -2,6 +2,7 @@ package dev.seance.web.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.seance.core.samples.SampleFiles;
 import dev.seance.web.api.ApiTestSupport;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -75,7 +76,7 @@ class SampleCatalogTest {
     @Test
     void theBundledSamplesAllHaveTheirExplanations() {
         SampleCatalog catalog = new SampleCatalog();
-        assertThat(catalog.samples()).hasSizeGreaterThanOrEqualTo(6);
+        assertThat(catalog.samples()).containsKeys(SampleFiles.REQUIRED.toArray(String[]::new));
         catalog.samples().values().forEach(s -> assertThat(catalog.explanationFor(Hashes.normalizedSha256(s.source())))
                 .as(s.id()).isPresent());
     }

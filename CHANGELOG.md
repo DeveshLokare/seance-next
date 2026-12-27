@@ -6,6 +6,10 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (sample and wrap-up of milestone 1)
+- Sample `ticket-pricing`, the seventh: a ticket counter with a menu in `EVALUATE` (`THRU`, `ALSO`, `ANY`, `TRUE`, `WHEN OTHER`), level-88 names and `ON SIZE ERROR`, with a stored explanation. A test checks that 100 generated runs reach every `WHEN` branch and both size-error branches. The other six samples, their Java and their inputs are unchanged.
+### Changed (sample and wrap-up of milestone 1)
+- README and `cobol-semantics.md`: the lists of supported and unsupported COBOL match what the parser and Validator do.
 ### Added (verification of the new syntax)
 - Verify: up to 64 numeric constants per program and 64 text literals per item steer the generated inputs (16 before). With more than 6 numeric constants the first inputs go through them one by one, and later inputs combine them with random values of the other items, so a menu with 60 codes has every branch run in 100 runs; it was 11 before. Several long menus in one program each get their own values.
 - Verify: for text compared by order (`WHEN 'B' THRU 'D'`, `X > 'M'`) the values just outside the range are tried too. The inputs of all other programs, and of the six samples, are unchanged for the same seed.

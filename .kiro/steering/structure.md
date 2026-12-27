@@ -41,7 +41,7 @@ seance/
 │       └── resources/
 │           ├── static/            # index.html, app.js, styles.css, favicon.svg
 │           └── application.yml
-├── samples/                       # demo programs: <name>.cbl (fixed format) + <name>.md (title + one-line description) + <name>.explain.json (stored explanation)
+├── samples/                       # demo programs: <name>.cbl (fixed format) + <name>.md (title + one-line description) + <name>.explain.json (stored explanation); ticket-pricing shows the syntax of milestone 1
 ├── baseline/                      # 20 generated batch programs with data, to measure coverage; README.md explains them
 ├── verification/                  # GnuCOBOL probes: <probe>.cbl + optional .in + recorded .expected; README.md lists them
 ├── scripts/                       # cobc-run.sh/.ps1 (compile+run one .cbl in the dev image), run-probes.sh/.ps1,
@@ -64,7 +64,7 @@ seance/
 ## Test helpers (seance-core, test scope)
 - `dev.seance.core.gen`: `ProgramArbitraries` (random valid programs), `SpellingVariants` (the same program with abbreviations, value lists, END- words and other forms that leave no trace in the AST), `AbbreviatedConditions`.
 - `dev.seance.core.Tier` (default or thorough tier from `seance.thorough`), `@TieredTries` and `TieredTriesHook` (set a jqwik property's tries per tier; use instead of `@Property(tries = ...)`).
-- `dev.seance.core.verify`: `ChildMain` (a tiny child JVM program), `VerifySupport` (runtime entry, a COBOL program compiled once, checkers).
+- `dev.seance.core.verify`: `SampleBranchesTest` (100 generated runs reach every WHEN and size-error branch of `ticket-pricing`; marks the branches in the generated Java), `ChildMain` (a tiny child JVM program), `VerifySupport` (runtime entry, a COBOL program compiled once, checkers).
 - **Core_Test_Jar**: `seance-core` publishes its test classes as a `test-jar` (`maven-jar-plugin`, goal `test-jar`). `seance-web` uses it at test scope for `Tier`, `TieredTries`, `TieredTriesHook`, `CobcAvailability`, `RepoPaths`, `SampleFiles`, `ProgramArbitraries`, and `TextArbitraries`; the helpers are not copied. Building `seance-web` alone therefore needs `-am` or a prior `mvn install`.
 
 ## Test helpers (seance-web, test scope)

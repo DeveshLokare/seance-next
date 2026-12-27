@@ -28,9 +28,9 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   - Multi-line commands do not run reliably through the agent's PowerShell tool; put longer scripts in
     a `.ps1` file and run that.
 - Next version: batch COBOL-85 in six milestones (`docs/ROADMAP.md`). Spec `coverage-and-syntax` (milestone 1):
-  task 1 done (probes S1 to S11, steering split into `semantics-*.md`); task 2 done except 2.6, the baseline on real
-  programs, which needs programs from the user. Tasks 3 (source formats, separators), 4 (data entries, 88-levels, constants), 5 (abbreviated conditions,
-  EVALUATE, NEXT SENTENCE), 6 (ON SIZE ERROR, REMAINDER), 7 (INITIALIZE, EXIT, END PROGRAM) and 8 (verification) done; next is task 9 (the sample `ticket-pricing`). A new AST node breaks the switches in `GeneratorSanityTest`, `SampleCoverageTest` and
+  all tasks done except 2.6: the baseline ran on 20 generated programs (`baseline/`), the NIST suite is still open. Tasks 1 (probes S1 to S11,
+  steering split into `semantics-*.md`), 2 (coverage report), 3 (source formats, separators), 4 (data entries, 88-levels, constants), 5 (abbreviated conditions,
+  EVALUATE, NEXT SENTENCE), 6 (ON SIZE ERROR, REMAINDER), 7 (INITIALIZE, EXIT, END PROGRAM), 8 (verification) and 9 (the sample `ticket-pricing`) done; next is milestone 2, `byte-storage`. A new AST node breaks the switches in `GeneratorSanityTest`, `SampleCoverageTest` and
   `InputGeneratorProperties`; extend `ProgramArbitraries` in the same task.
   `Statement.blocks()` gives the nested statement lists of any statement; use it instead of a switch per block kind.
   `Evaluate.tests(phrase)` turns a WHEN into ordinary conditions for the Validator, the emitter and the `SchemaBuilder`.
@@ -51,6 +51,9 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   `ConstantFolding.literal` also decides which comparisons are between constants; those with decimals are rejected (S22).
   `EXIT` is accepted anywhere but directly in front of a WHEN (S11i), which the parser checks by token position. `END PROGRAM` leaves no trace in the AST.
   Generated Java must not contain unreachable statements: `SentenceFlow` decides what follows a NEXT SENTENCE.
+  A new sample: `.cbl`, `.md`, `.explain.json` (SHA-256 of the source with LF line ends), the golden file (`-Dtest=GoldenFileTest -DargLine=-Dseance.updateGolden=true`),
+  `SampleFiles.REQUIRED`, and an entry in `SampleTranslationTest`, `InputGeneratorTest` and `JavaMutatorTest`. The web app finds it by itself.
+  `SampleBranchesTest` proves that 100 runs reach every branch of `ticket-pricing`; give it the next sample with EVALUATE or size errors too.
   A coverage scan is the normal parser and Validator with a `CoverageCollector`; every new construct must keep
   `CoverageProperties` passing (raise its tries to 20,000 or more after changing the parser: rare cases need it).
   `ProbeTranslationTest.NOT_SUPPORTED_YET` lists the probes whose syntax is not implemented yet; remove a name
@@ -72,8 +75,8 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   `-o` (offline) works once dependencies are downloaded. Use `-pl seance-core -am` with `-Dtest=...`
   (plus `-Dsurefire.failIfNoSpecifiedTests=false`) to run single test classes.
 - **GnuCOBOL 3.2.0** is installed through MSYS2 (`mingw-w64-ucrt-x86_64-gnucobol`) at
-  `C:\msys64\ucrt64\bin\cobc.exe`, which is on the user PATH. All six samples compile with it
-  (`SampleCobcTest` passes, 512 tests, 0 skipped); the only `-Wall` warning is "AUTHOR is obsolete"
+  `C:\msys64\ucrt64\bin\cobc.exe`, which is on the user PATH. The six v1 samples compiled with it
+  (`SampleCobcTest` passed, 512 tests, 0 skipped); the only `-Wall` warning is "AUTHOR is obsolete"
   in `simple-interest.cbl`, kept on purpose to exercise the ignorable-paragraph code.
 - cobc needs these user environment variables (set), because the MSYS2 build has MSYS-style paths
   compiled in: `COB_CC=C:/msys64/ucrt64/bin/gcc.exe`,
@@ -84,7 +87,7 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   variable (a machine-level one from an old EGCS install caused this and was removed).
   Programs started before that change (including a Kiro session) keep the old environment until they
   are restarted: no `COB_*` variables and the stale `GCC_EXEC_PREFIX`.
-- The folder is a Git repository with no commits yet (`git status` shows everything untracked).
+- The folder is a Git repository; milestone work happens on branches such as `coverage-and-syntax`.
 - Docker Desktop 24.0.7 is installed; start it before `scripts\test-in-docker.ps1` or `docker build`.
 - Node 22 is installed (useful for `node --check` on `app.js`; not part of the build).
 
