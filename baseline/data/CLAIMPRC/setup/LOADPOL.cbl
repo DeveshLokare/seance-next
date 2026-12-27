@@ -1,0 +1,33 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. LOADPOL.
+      * TEST SETUP ONLY - BUILDS THE INDEXED FILE POLMAST FROM
+      * polmast.txt. NOT ONE OF THE 20 SAMPLE PROGRAMS.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT TXT ASSIGN TO 'polmast.txt'
+               ORGANIZATION IS LINE SEQUENTIAL.
+           SELECT IDX ASSIGN TO 'POLMAST'
+               ORGANIZATION IS INDEXED ACCESS MODE IS SEQUENTIAL
+               RECORD KEY IS IDX-KEY.
+       DATA DIVISION.
+       FILE SECTION.
+       FD  TXT.
+       01  TXT-REC      PIC X(80).
+       FD  IDX.
+       01  IDX-REC.
+           05  IDX-KEY  PIC X(9).
+           05  FILLER   PIC X(71).
+       WORKING-STORAGE SECTION.
+       01  EOF-SW       PIC X VALUE 'N'.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           OPEN INPUT TXT OUTPUT IDX
+           PERFORM UNTIL EOF-SW = 'Y'
+               READ TXT
+                   AT END MOVE 'Y' TO EOF-SW
+                   NOT AT END WRITE IDX-REC FROM TXT-REC
+               END-READ
+           END-PERFORM
+           CLOSE TXT IDX
+           STOP RUN.

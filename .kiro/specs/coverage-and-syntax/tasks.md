@@ -30,6 +30,7 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
   - [x] 2.5 API field and UI list, with API tests and an entry in `docs/UI-CHECKLIST.md`
     - _Requirements: 3.1–3.4_
   - [ ] 2.6 Baseline: run the script on the chosen real programs and on the NIST suite; record the numbers in `KIRO_NOTES.md`
+    - Done with 20 generated programs in `baseline/` (no real ones were at hand); the NIST suite is still open
     - **Stop and review the milestone order with the user** using these numbers
     - _Requirements: 2.9_
 

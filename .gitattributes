@@ -4,3 +4,4 @@ verification/*.expected -text
 scripts/*.sh text eol=lf
 scripts/docker/*.sh text eol=lf
 seance-core/src/test/resources/golden/*.java text eol=lf
+baseline/** -text

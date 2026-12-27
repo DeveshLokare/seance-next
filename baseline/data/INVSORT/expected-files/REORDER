@@ -1,0 +1,20 @@
+REORDER LIST FOR SUPPLIER   AMFIL                RUN DATE 2024/03/29
+ITEM      DESCRIPTION               AVAILABLE   ORDER     ORDER VALUE
+FL-00260  AIR FILTER PANEL                 18      60          779.40
+LU-90001  GREASE CARTRIDGE                 15      96          360.00
+SUPPLIER TOTAL                                               1,139.40
+
+REORDER LIST FOR SUPPLIER   GATEX                RUN DATE 2024/03/29
+ITEM      DESCRIPTION               AVAILABLE   ORDER     ORDER VALUE
+GS-55010  HEAD GASKET SET                   4      10          485.00
+VB-08100  V-BELT 810MM                     25      40          476.00
+VB-07700  V-BELT 770MM                     12      40          450.00
+SUPPLIER TOTAL                                               1,411.00
+
+REORDER LIST FOR SUPPLIER   NORDK                RUN DATE 2024/03/29
+ITEM      DESCRIPTION               AVAILABLE   ORDER     ORDER VALUE
+BR-10425  BALL BEARING 25MM               100     250        1,025.00
+BR-10410  BALL BEARING 10MM               120     500          925.00
+SUPPLIER TOTAL                                               1,950.00
+
+TOTAL VALUE OF ALL ORDERS                                    4,500.40

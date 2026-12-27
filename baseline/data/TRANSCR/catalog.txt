@@ -1,0 +1,7 @@
+ACC101 Principles of Accounting I    30
+ACC102 Principles of Accounting II   30
+BIO110 General Biology               40
+ENG101 College Composition           30
+MAT120 Statistics                    30
+MAT201 Calculus I                    45
+PED100 Fitness and Wellness          10

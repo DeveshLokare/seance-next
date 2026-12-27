@@ -1,0 +1,56 @@
+HEARTHSTONE MUTUAL HEALTH - CLAIM ADJUDICATION
+
+CLAIM C0100001  POLICY HM2000451  GRISWOLD ANNE        PROVIDER P30011 SERVICE  2001/03/12
+      99213  OFFICE VISIT         1     85.00     72.00
+      36415  BLOOD DRAW           1     10.00     10.00
+      80061  LIPID PANEL          1     60.00     41.25
+      DEDUCTIBLE                            40.00
+      PLAN PAYS                             74.93
+      PATIENT OWES                          48.32
+
+CLAIM C0100002  POLICY HM2000460  HALLORAN PETE        PROVIDER P30027 SERVICE  2001/03/14
+      99284  EMERGENCY VISIT      1    625.00    415.00
+      71020  CHEST X-RAY          1     90.00     84.50
+      DEDUCTIBLE                           250.00
+      PLAN PAYS                            199.60
+      PATIENT OWES                         299.90
+
+CLAIM C0100003  POLICY HM2000999  IBSEN NORA           PROVIDER P30011 SERVICE  2001/03/15
+      99213  OFFICE VISIT         1     85.00     72.00
+      *** DENIED - POLICY NOT ON FILE
+
+CLAIM C0100004  POLICY HM2000472  JARRETT LUIS         PROVIDER P30040 SERVICE  2001/02/15
+      97110  THERAPY EXERCISE     4    300.00    152.00  UNITS CUT TO MAXIMUM
+      97999                       1     50.00      0.00  PROCEDURE NOT IN SCHEDULE
+      DEDUCTIBLE                             0.00
+      PLAN PAYS                            106.40
+      PATIENT OWES                          45.60
+
+CLAIM C0100005  POLICY HM2000488  KIMURA AIKO          PROVIDER P30027 SERVICE  2001/04/02
+      99213  OFFICE VISIT         1     70.00     70.00
+      *** DENIED - NOT COVERED ON SERVICE DATE
+
+CLAIM C0100006  POLICY HM2000460  HALLORAN PETE        PROVIDER P30011 SERVICE  2001/03/20
+      99213  OFFICE VISIT         1     85.00     72.00
+      DEDUCTIBLE                             0.00
+      PLAN PAYS                             57.60
+      PATIENT OWES                          14.40
+
+CLAIM C0100007  POLICY HM2000495  LOMBARDI GINO        PROVIDER P30040 SERVICE  2001/03/21
+      99284  EMERGENCY VISIT      1    500.00    415.00
+      DEDUCTIBLE                             0.00
+      PLAN PAYS                            100.00
+      PATIENT OWES                         315.00
+
+CLAIM C0100008  POLICY HM2000451  GRISWOLD ANNE        PROVIDER P30011 SERVICE  2001/03/22
+      *** DENIED - NO SERVICE LINES
+
+      TOTAL CHARGED                      1,960.00
+      TOTAL ALLOWED                      1,261.75
+      TOTAL PAID                           538.53
+      POLICY NOT ON FILE               1
+      NOT COVERED ON SERVICE DATE      1
+      PROCEDURE NOT IN SCHEDULE        1
+      UNITS CUT TO MAXIMUM             1
+      ANNUAL MAXIMUM REACHED           1
+      NO SERVICE LINES                 1

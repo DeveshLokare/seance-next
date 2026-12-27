@@ -42,6 +42,7 @@ seance/
 │           ├── static/            # index.html, app.js, styles.css, favicon.svg
 │           └── application.yml
 ├── samples/                       # demo programs: <name>.cbl (fixed format) + <name>.md (title + one-line description) + <name>.explain.json (stored explanation)
+├── baseline/                      # 20 generated batch programs with data, to measure coverage; README.md explains them
 ├── verification/                  # GnuCOBOL probes: <probe>.cbl + optional .in + recorded .expected; README.md lists them
 ├── scripts/                       # cobc-run.sh/.ps1 (compile+run one .cbl in the dev image), run-probes.sh/.ps1,
 │                                  # coverage.sh/.ps1 <folder> (what blocks each COBOL file),
