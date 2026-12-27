@@ -1,5 +1,6 @@
 package dev.seance.core.ast;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -42,5 +43,23 @@ public record DataItem(int level, String name, Optional<TypedPic> pic, Optional<
 
     public boolean isGroup() {
         return pic.isEmpty();
+    }
+
+    /**
+     * The elementary items that INITIALIZE of this item reaches, in source order: the item itself, or everything in
+     * the group that has a name, also inside a FILLER group (probe S7b).
+     */
+    public List<DataItem> initializedItems() {
+        List<DataItem> out = new ArrayList<>();
+        addInitialized(out);
+        return out;
+    }
+
+    private void addInitialized(List<DataItem> out) {
+        if (isGroup()) {
+            children.forEach(c -> c.addInitialized(out));
+        } else if (!isFiller()) {
+            out.add(this);
+        }
     }
 }

@@ -129,8 +129,9 @@ class CoverageProperties {
     record Inserted(List<String> lines, List<Integer> insertedAt) {
     }
 
+    /** Not in front of EXIT, which another statement in its paragraph makes unsupported as well. */
     private static final Pattern STATEMENT = Pattern.compile(
-            " +(MOVE|ADD|SUBTRACT|MULTIPLY|DIVIDE|COMPUTE|IF|PERFORM|DISPLAY|ACCEPT|STOP|GOBACK|CONTINUE|SET|EVALUATE|NEXT)\\b.*");
+            " +(MOVE|ADD|SUBTRACT|MULTIPLY|DIVIDE|COMPUTE|IF|PERFORM|DISPLAY|ACCEPT|STOP|GOBACK|CONTINUE|SET|EVALUATE|NEXT|INITIALIZE)\\b.*");
 
     /** Each is one statement with one unsupported construct, which starts on its first line. */
     private static final List<String> STATEMENTS = List.of(
@@ -157,7 +158,12 @@ class CoverageProperties {
             "SET ZZ-A TO 1",
             "SORT ZZ-S ON ASCENDING KEY ZZ-K|INPUT PROCEDURE IS ZZ-P OUTPUT PROCEDURE IS ZZ-Q",
             "EXIT PERFORM",
-            "INITIALIZE ZZ-A REPLACING NUMERIC DATA BY 1",
+            "EXIT PERFORM CYCLE",
+            "EXIT PARAGRAPH",
+            "EXIT PROGRAM",
+            "INITIALIZE ZZ-A REPLACING ALPHABETIC DATA BY 'A'|NUMERIC BY 1",
+            "INITIALIZE ZZ-A WITH FILLER ALL TO VALUE|THEN TO DEFAULT",
+            "INITIALIZE ZZ-A REPLACING NUMERIC BY FUNCTION ABS(-1)|ALPHANUMERIC BY ZZ-B",
             "WRITE ZZ-R FROM ZZ-A AFTER ADVANCING 2 LINES|INVALID KEY DISPLAY 'K' END-WRITE");
 
     private static final List<String> DATA = List.of(
@@ -171,6 +177,9 @@ class CoverageProperties {
         Random r = new Random(seed ^ 0x5EA9CEL);
         List<String> lines = new ArrayList<>(Arrays.asList(
                 new CobolPrinter().print(ProgramArbitraries.program(seed)).split("\n")));
+        if (r.nextInt(3) == 0) {
+            lines.add("       END PROGRAM " + ProgramArbitraries.program(seed).programId() + ".");
+        }
         List<Integer> insertedAt = new ArrayList<>();
         for (int k = 0; k < count; k++) {
             List<Integer> places = new ArrayList<>();

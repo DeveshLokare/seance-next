@@ -39,6 +39,8 @@ class GeneratorSanityTest {
             p.workingStorage().forEach(this::data);
             p.leadingStatements().forEach(this::statement);
             p.paragraphs().forEach(para -> para.statements().forEach(this::statement));
+            p.paragraphs().stream().filter(para -> para.statements().size() == 1
+                    && para.statements().get(0) instanceof dev.seance.core.ast.Exit).forEach(x -> forms.add("EXIT paragraph"));
         }
         assertThat(forms).contains(
                 "Move", "AddTo", "AddGiving", "SubtractFrom", "SubtractGiving", "MultiplyBy", "MultiplyGiving",
@@ -55,6 +57,8 @@ class GeneratorSanityTest {
                 "object Any", "object Range", "object Partial", "object Test", "object Truth",
                 "ON SIZE ERROR", "NOT ON SIZE ERROR", "both size-error phrases", "REMAINDER",
                 "size error in size error", "NEXT SENTENCE in size error",
+                "Initialize", "INITIALIZE group", "no REPLACING", "REPLACING 1", "REPLACING 2", "REPLACING BY item",
+                "EXIT paragraph",
                 "group", "level 77", "NumericValue", "StringValue", "FigurativeValue");
     }
 
@@ -92,6 +96,15 @@ class GeneratorSanityTest {
                 });
             }
             case Sentence x -> x.statements().forEach(this::statement);
+            case dev.seance.core.ast.Initialize i -> {
+                forms.add(i.replacing().isEmpty() ? "no REPLACING" : "REPLACING " + i.replacing().size());
+                if (i.targets().stream().anyMatch(t -> t.name().startsWith("G"))) {
+                    forms.add("INITIALIZE group");
+                }
+                if (i.replacing().stream().anyMatch(v -> v.value() instanceof dev.seance.core.ast.Identifier)) {
+                    forms.add("REPLACING BY item");
+                }
+            }
             case Perform p -> {
                 forms.add("Perform " + (p.isInline() ? "inline " : "out ") + p.kind().getClass().getSimpleName());
                 p.inlineBody().forEach(this::statement);

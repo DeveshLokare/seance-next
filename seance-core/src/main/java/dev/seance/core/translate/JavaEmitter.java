@@ -29,6 +29,7 @@ import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
 import dev.seance.core.ast.Evaluate;
 import dev.seance.core.ast.EvaluateSubject;
+import dev.seance.core.ast.Exit;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
@@ -36,6 +37,7 @@ import dev.seance.core.ast.FigurativeValue;
 import dev.seance.core.ast.Goback;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
+import dev.seance.core.ast.Initialize;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
@@ -123,6 +125,7 @@ public final class JavaEmitter {
         this.pending.clear();
         this.parts.clear();
         this.leafWeights.clear();
+        this.initializeParts.clear();
         this.owner = "";
         this.dry = false;
         this.flow = new SentenceFlow();
@@ -378,7 +381,15 @@ public final class JavaEmitter {
         }
     }
 
-    private void reachableBlock(List<Statement> statements) {
+    private void reachableBlock(List<Statement> list) {
+        List<Statement> statements = new ArrayList<>();
+        for (Statement s : list) {
+            if (s instanceof Initialize i) {
+                statements.addAll(parts(i));
+            } else {
+                statements.add(s);
+            }
+        }
         if (dry || splitter.fits(statements, this::weight)) {
             for (Statement s : statements) {
                 statement(s);
@@ -440,6 +451,7 @@ public final class JavaEmitter {
                     160 + 6L * p.statementText().length() + capped(p.inlineBody());
             case Evaluate e -> evaluateHeaderWeight(e) + Math.min(branchesWeight(e), MethodSplitter.LIMIT);
             case Sentence x -> 60 + capped(x.statements());
+            case Initialize i -> parts(i).stream().mapToLong(this::leafWeight).sum();
             case Arithmetic a when a.sizeError().isPresent() -> arithmeticHeaderWeight(a)
                     + capped(a.sizeError().get().onError()) + capped(a.sizeError().get().notOnError());
             default -> leafWeight(s);
@@ -462,6 +474,74 @@ public final class JavaEmitter {
     }
 
     private final Map<Statement, Long> leafWeights = new java.util.IdentityHashMap<>();
+    private final Map<Initialize, List<Initialize>> initializeParts = new java.util.IdentityHashMap<>();
+
+    /** The generated characters after which an INITIALIZE goes on in another part. */
+    private static final long PART_SIZE = MethodSplitter.LIMIT / 4;
+
+    /**
+     * An INITIALIZE of many items as several statements that name the items one by one, so that it can be cut like
+     * any statement list. The order of the stores stays the same, and with it what a value that is itself
+     * initialized gives (probe S7b).
+     */
+    private List<Initialize> parts(Initialize i) {
+        List<Initialize> known = initializeParts.get(i);
+        if (known != null) {
+            return known;
+        }
+        List<String> savedWarnings = warnings;
+        warnings = new ArrayList<>();
+        List<Initialize> parts = new ArrayList<>();
+        List<Identifier> current = new ArrayList<>();
+        long size = 0;
+        for (Identifier target : i.targets()) {
+            for (DataItem item : items.get(target.name()).initializedItems()) {
+                DisplayOperand value = i.valueFor(item);
+                if (value == null) {
+                    continue;
+                }
+                long length = store(item.name(), value).length();
+                if (!current.isEmpty() && size + length > PART_SIZE) {
+                    parts.add(part(i, current, parts.isEmpty()));
+                    current = new ArrayList<>();
+                    size = 0;
+                }
+                current.add(new Identifier(item.name()));
+                size += length;
+            }
+        }
+        warnings = savedWarnings;
+        if (parts.isEmpty()) {
+            parts = List.of(i);
+        } else {
+            parts.add(part(i, current, false));
+        }
+        initializeParts.put(i, parts);
+        return parts;
+    }
+
+    private static Initialize part(Initialize i, List<Identifier> items, boolean first) {
+        return new Initialize(items, i.replacing(), i.line(), i.column(),
+                first ? i.statementText() : abbreviate(i.statementText()) + " (continued)");
+    }
+
+    /** One store per item, in order; a value that is an item is read again for each of them (probe S7b). */
+    private void initialize(Initialize i) {
+        int before = warnings.size();
+        for (Identifier target : i.targets()) {
+            for (DataItem item : items.get(target.name()).initializedItems()) {
+                DisplayOperand value = i.valueFor(item);
+                if (value != null) {
+                    moveTo(item.name(), value);
+                }
+            }
+        }
+        // One warning for a literal, however many items get it.
+        List<String> added = warnings.subList(before, warnings.size());
+        List<String> distinct = added.stream().distinct().toList();
+        added.clear();
+        warnings.addAll(distinct);
+    }
 
     /** A chain of tests cannot be cut, so it has to fit into one method. */
     private long evaluateHeaderWeight(Evaluate e) {
@@ -544,6 +624,10 @@ public final class JavaEmitter {
                     SymbolTable.ConditionEntry entry = symbols.condition(id.name()).orElseThrow();
                     moveTo(entry.item().name(), entry.condition().settingValue());
                 }
+            }
+            case Initialize i -> initialize(i);
+            case Exit e -> {
+                // The whole paragraph: a place to PERFORM or to fall through.
             }
             case Continue c -> {
                 // CONTINUE does nothing: only the comment above is written.
@@ -757,11 +841,15 @@ public final class JavaEmitter {
     }
 
     private void moveTo(String target, DisplayOperand source) {
+        w.line(store(target, source));
+    }
+
+    private String store(String target, DisplayOperand source) {
         String t = names.field(target);
-        switch (items.get(target).pic().orElseThrow()) {
-            case NumericPic n -> w.line(t + ".store(" + moveToNumeric(source, n) + ");");
-            case AlphanumericPic a -> w.line(moveToAlphanumeric(t, a, source));
-        }
+        return switch (items.get(target).pic().orElseThrow()) {
+            case NumericPic n -> t + ".store(" + moveToNumeric(source, n) + ");";
+            case AlphanumericPic a -> moveToAlphanumeric(t, a, source);
+        };
     }
 
     /**

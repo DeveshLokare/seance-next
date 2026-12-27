@@ -11,7 +11,7 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
 - [x] 1. Ground truth and steering
   - [x] 1.1 Write probes S1 to S11, record them in the Dev_Image and add the Verified_Table rows
     - Correct this spec where a result differs, especially the items marked **VERIFY**
-    - `ProbeTranslationTest`: expect a `SeanceException` for probes whose construct is not implemented yet, from an explicit list that holds only `S9b-high-to-numeric` at the end of the spec
+    - `ProbeTranslationTest`: expect a `SeanceException` for probes whose construct is not implemented yet, from an explicit list that holds only constructs that stay unsupported at the end of the spec (such as `S9b-high-to-numeric`, GnuCOBOL's bugs and a second program)
     - _Requirements: 1.1, 1.2, 1.4_
   - [x] 1.2 Split `cobol-semantics.md` into the core and four file-matched topic files
     - Check that every line of the old file is in exactly one new file
@@ -67,7 +67,7 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
   - [x] 6.3 `REMAINDER`
     - _Requirements: 7.7_
 
-- [ ] 7. `INITIALIZE`, `EXIT`, `END PROGRAM`
+- [x] 7. `INITIALIZE`, `EXIT`, `END PROGRAM`
   - _Requirements: 9.1, 9.2, 9.5, 9.6_
 
 - [ ] 8. Verification

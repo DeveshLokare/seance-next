@@ -106,8 +106,8 @@ class CoverageTest {
         assertThat(found(r)).containsExactly("4 INPUT-OUTPUT SECTION", "8 FILE SECTION", "12 USAGE COMP-3",
                 "18 OCCURS", "20 Edited PIC", "23 PROCEDURE DIVISION section", "25 OPEN",
                 "26 PERFORM ... THRU", "28 READ", "35 Subscript or reference modification",
-                "38 PROCEDURE DIVISION section", "50 EXIT");
-        assertThat(r.statements() - r.supported()).isEqualTo(5);
+                "38 PROCEDURE DIVISION section");
+        assertThat(r.statements() - r.supported()).isEqualTo(4);
     }
 
     @Test
@@ -171,8 +171,40 @@ class CoverageTest {
     @Test
     void nextSentenceAfterAListOfNamesIsNotANameInIt() {
         assertThat(Seance.coverage(program(A, "    MOVE 1 TO A NEXT SENTENCE.")).translatable()).isTrue();
-        assertThat(found(Seance.coverage(program(A, "    MOVE FUNCTION X TO A NEXT SENTENCE.", "    EXIT."))))
-                .containsExactly("9 FUNCTION", "10 EXIT");
+        assertThat(found(Seance.coverage(program(A, "    MOVE FUNCTION X TO A NEXT SENTENCE.", "    EXIT PARAGRAPH."))))
+                .containsExactly("9 FUNCTION", "10 EXIT PARAGRAPH");
+    }
+
+    @Test
+    void initializeAndExitAreReportedByTheirPhrase() {
+        CoverageReport r = Seance.coverage(program(List.of("01 G.", "   05 A PIC 9.", "   05 B PIC X OCCURS 2.",
+                        "   05 E PIC Z9."),
+                "    INITIALIZE G REPLACING NUMERIC BY 1 ALPHANUMERIC BY -1",  // 11: B and E are not known well enough
+                "    INITIALIZE G A REPLACING NUMERIC BY 'A'",                 // 12
+                "    INITIALIZE G WITH FILLER ALL TO VALUE",                   // 13
+                "    INITIALIZE A REPLACING ALPHABETIC BY 'X' NUMERIC BY 1",   // 14
+                "    PERFORM 2 TIMES EXIT PERFORM CYCLE END-PERFORM",          // 15
+                "    EXIT PROGRAM.",                                           // 16
+                "B-PARA.",
+                "    EXIT.",
+                "C-PARA.",
+                "    GO TO B-PARA.",                                           // 20
+                "    EXIT."));                                                 // 21
+        assertThat(r.stoppedAt()).isEmpty();
+        assertThat(found(r)).containsExactly("7 OCCURS", "8 Edited PIC", "12 Alphanumeric to numeric MOVE",
+                "13 INITIALIZE ... WITH FILLER", "14 INITIALIZE REPLACING ALPHABETIC", "15 EXIT PERFORM CYCLE",
+                "16 EXIT PROGRAM", "20 GO TO", "21 EXIT with other statements");
+    }
+
+    @Test
+    void aSecondProgramEndsTheScan() {
+        String first = program(A, "    GO TO MAIN-PARA.");
+        for (String end : List.of("END PROGRAM T.", "END PROGRAM T", "")) {
+            CoverageReport r = Seance.coverage(first + source(end, "IDENTIFICATION DIVISION.", "PROGRAM-ID. U.",
+                    "PROCEDURE DIVISION.", "    GO TO NOWHERE @.", "    MOVE NOPE TO NOPE."));
+            assertThat(found(r)).containsExactly("9 GO TO", "11 Second program");
+            assertThat(r.stoppedAt()).isEmpty();
+        }
     }
 
     @Test
@@ -191,8 +223,9 @@ class CoverageTest {
                 "    EVALUATE A(1) WHEN 1 WHEN X DISPLAY 'B' WHEN OTHER EXIT."));
         assertThat(r.stoppedAt()).isEmpty();
         assertThat(found(r)).containsExactly("10 Subscript or reference modification", "10 GO TO",
-                "11 Abbreviated condition", "12 Division in a condition", "14 SEARCH", "15 GO TO", "17 EXIT",
-                "19 Subscript or reference modification", "19 EXIT");
+                "11 Abbreviated condition", "12 Division in a condition", "14 SEARCH", "15 GO TO",
+                "17 EXIT with other statements",
+                "19 Subscript or reference modification", "19 EXIT with other statements");
         assertThat(r.statements() - r.supported()).isEqualTo(7);
     }
 

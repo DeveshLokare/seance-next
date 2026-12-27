@@ -9,7 +9,7 @@ Part of the rules in `cobol-semantics.md`, which is always loaded. GnuCOBOL wins
 
 ## Verified against GnuCOBOL
 Checked with **GnuCOBOL 3.2.0** in the Docker dev image (`Dockerfile.dev`: `eclipse-temurin:21-jdk`, apt package `gnucobol3`; `cobc -x`, default dialect, fixed format) on 2026-12-04, with the probes in `verification/` (`scripts/run-probes`). The spec assumed Ubuntu would give 3.1.2; the image actually gives 3.2.0. The local MSYS2 build is also 3.2.0 and differs only where noted. **The Docker result is the one the runtime follows.** Row ids are the probe names in `verification/`.
-Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S10c and S18 to S20 on 2026-12-27 in the same image, for `coverage-and-syntax`.
+Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7g, S10c, S11b to S11h and S18 to S21b on 2026-12-27 in the same image, for `coverage-and-syntax`.
 
 | Row | Behaviour | Probe output (Docker, GnuCOBOL 3.2.0) | Status |
 |---|---|---|---|
@@ -96,6 +96,12 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S10c and 
 | S6g | 32 conditions with a list of values, `A = (1 OR 2)`, for B = 1 to 3 and A = -2 to 5 | see the probe; every one is the plain expansion | VERIFIED |
 | S6h | `B = 2 OR A NOT <> (1 AND 2)` | true for B = 3 whatever A is; without `B = 2 OR` a compile error | VERIFIED: GnuCOBOL bug -> rejected |
 | S7 | INITIALIZE, REPLACING | see the probe; FILLER is not shown there | VERIFIED |
+| S7b | 33 INITIALIZE statements: FILLER (seen through level-88 names), repeated targets, every kind of value | see the probe; FILLER keeps its value; a value that is an item is read again for each receiver: NUMERIC BY 34, ALPHANUMERIC BY F-N gives `66`, then `34` | VERIFIED |
+| S7c | text into numbers, and -1.5 into text, by REPLACING | `00AB`, `0000`, `15  ` | VERIFIED: rejected by Séance, like the same MOVE |
+| S7d | ALPHABETIC, NUMERIC-EDITED, THEN TO DEFAULT, TO VALUE, TO DEFAULT, THEN REPLACING, WITH FILLER | accepted by cobc, see the probe | VERIFIED: rejected by Séance |
+| S7e | `REPLACING NUMERIC BY 1 NUMERIC BY 2` | `0001`: the second value is ignored | VERIFIED: rejected by Séance |
+| S7f | INITIALIZE of a condition name | "condition-name not allowed here" | VERIFIED: COMPILE ERROR |
+| S7g | `REPLACING NUMERIC BY SPACES` | "MOVE of figurative constant SPACE to numeric item used" | VERIFIED: COMPILE ERROR |
 | S8 | continuation of literals, words and numbers | literal padded to column 72; `12` / `34` gives `1234` | VERIFIED |
 | S8b | quote in column 72, then two quotes | one quote character | VERIFIED |
 | S8c | literal continued without a quote | "invalid line continuation" | VERIFIED: COMPILE ERROR |
@@ -125,3 +131,9 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S10c and 
 | S20 | `ADD ... TO A B C` where A is an addend | one addend is read again for each receiver, several are summed once; literal zeros behind an addend do not count | VERIFIED, **corrected**: v1 always read them again |
 | S21, S21b | literals that start with a point; `1 +.5` | `DISPLAY .5 .50 -.5` as written; "unexpected Literal" | VERIFIED; S21b COMPILE ERROR |
 | S11 | levels 02 and 03, FILLER, unnamed item, EXIT paragraph, END PROGRAM | `[A][D]` | VERIFIED |
+| S11b | EXIT paragraphs as targets of every PERFORM and of fall-through, with extra periods; END PROGRAM over two lines, in quotes, then comments | `I 4`, `NEXT`, `LAST` | VERIFIED |
+| S11c | `END PROGRAM p-s11c.` for `P-S11C` | "END PROGRAM 'p-s11c' is different from PROGRAM-ID 'P-S11C'" | VERIFIED: COMPILE ERROR |
+| S11d | END PROGRAM behind an IF without a period | "unexpected END PROGRAM" | VERIFIED: COMPILE ERROR |
+| S11e, S11g | a second program behind END PROGRAM; a program nested in the first | only `FIRST` is shown | VERIFIED: rejected by Séance |
+| S11f | EXIT between statements, in an IF, in a loop, without a paragraph | ignored: `1` to `6` are all shown | VERIFIED: rejected by Séance |
+| S11h | END PROGRAM without a period at the end of the source | accepted with a warning | VERIFIED |

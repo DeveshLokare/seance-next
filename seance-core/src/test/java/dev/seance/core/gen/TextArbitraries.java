@@ -57,7 +57,8 @@ public final class TextArbitraries {
                 "UNTIL", "VARYING", "FROM", "BY", "TIMES", "END-PERFORM", "(", ")", "=", ">", "<", "**", "-", "+", "*",
                 "/", "AND", "OR", "NOT", "MOVE", "TO", "ADD", "GIVING", "COMPUTE", "DISPLAY", "ACCEPT", "STOP", "RUN",
                 "ZERO", "SPACES", "IS", "POSITIVE", "3", "-1.5", ".5", "-.25", "ROUNDED", "EVALUATE", "COPY", "A-B", "P1",
-                "WHEN", "ALSO", "THRU", "ANY", "OTHER", "TRUE", "END-EVALUATE", "NEXT", "SENTENCE", "<>"};
+                "WHEN", "ALSO", "THRU", "ANY", "OTHER", "TRUE", "END-EVALUATE", "NEXT", "SENTENCE", "<>",
+                "INITIALIZE", "REPLACING", "NUMERIC", "ALPHANUMERIC", "EXIT", "END", "PROGRAM"};
         StringBuilder sb = new StringBuilder();
         int lines = 1 + r.nextInt(80);
         for (int i = 0; i < lines; i++) {

@@ -6,6 +6,12 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (INITIALIZE, EXIT and END PROGRAM)
+- `INITIALIZE` of items and groups, with `REPLACING NUMERIC` and `ALPHANUMERIC`. The Java has one store per item, and a very large group is spread over several methods. `WITH FILLER`, `TO VALUE`, `TO DEFAULT`, `THEN` and other categories are reported as unsupported.
+- `EXIT` as the only statement of a paragraph. Next to other statements it is reported as unsupported: GnuCOBOL ignores it there. `EXIT PARAGRAPH`, `EXIT PERFORM CYCLE` and the others are now reported by their full name.
+- `END PROGRAM name.`; the name has to match PROGRAM-ID, including upper and lower case, as in GnuCOBOL. A second program in the same source is reported as unsupported.
+### Changed (INITIALIZE, EXIT and END PROGRAM)
+- `NUMERIC`, `ALPHANUMERIC`, `ALPHABETIC`, `NUMERIC-EDITED`, `ALPHANUMERIC-EDITED`, `NATIONAL-EDITED`, `REPLACING`, `DEFAULT` and `END` are reserved words, as in GnuCOBOL, and no longer accepted as names.
 ### Added (value lists and point literals)
 - Conditions with a list of values in parentheses: `IF A = (1 OR 2)`, `IF CODE NOT = ("X" AND SPACES)`. An operator inside the list, or `NOT <>` in front of it, is still reported as unsupported, because GnuCOBOL gets it wrong.
 - Numeric literals that start with a point: `VALUE .50`, `MOVE -.5 TO N`.

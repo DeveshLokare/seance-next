@@ -30,7 +30,7 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
 - Next version: batch COBOL-85 in six milestones (`docs/ROADMAP.md`). Spec `coverage-and-syntax` (milestone 1):
   task 1 done (probes S1 to S11, steering split into `semantics-*.md`); task 2 done except 2.6, the baseline on real
   programs, which needs programs from the user. Tasks 3 (source formats, separators), 4 (data entries, 88-levels, constants), 5 (abbreviated conditions,
-  EVALUATE, NEXT SENTENCE) and 6 (ON SIZE ERROR, REMAINDER) done; next is task 7 (INITIALIZE, EXIT, END PROGRAM). A new AST node breaks the switches in `GeneratorSanityTest`, `SampleCoverageTest` and
+  EVALUATE, NEXT SENTENCE), 6 (ON SIZE ERROR, REMAINDER) and 7 (INITIALIZE, EXIT, END PROGRAM) done; next is task 8 (verification). A new AST node breaks the switches in `GeneratorSanityTest`, `SampleCoverageTest` and
   `InputGeneratorProperties`; extend `ProgramArbitraries` in the same task.
   `Statement.blocks()` gives the nested statement lists of any statement; use it instead of a switch per block kind.
   `Evaluate.tests(phrase)` turns a WHEN into ordinary conditions for the Validator, the emitter and the `SchemaBuilder`.
@@ -40,6 +40,10 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   ACCEPT, compared as text, covers many more value combinations per compile and found the bug of S20.
   A list of values (`A = (1 OR 2)`) is expanded by `ExpressionParser.valueList`; only values are allowed in it, and not after
   `NOT <>` (S6g, S6h).
+  `INITIALIZE`: `DataItem.initializedItems()` and `Initialize.valueFor(item)` say which item gets what; the Validator (`movable`)
+  and the emitter (`moveTo`) treat each pair as a MOVE. The Validator limits all INITIALIZEs of a program to 20,000 stores,
+  because a short source can name a large group many times.
+  `EXIT` is accepted by the parser anywhere and by the Validator only as the whole paragraph. `END PROGRAM` leaves no trace in the AST.
   Generated Java must not contain unreachable statements: `SentenceFlow` decides what follows a NEXT SENTENCE.
   A coverage scan is the normal parser and Validator with a `CoverageCollector`; every new construct must keep
   `CoverageProperties` passing (raise its tries to 20,000 or more after changing the parser: rare cases need it).

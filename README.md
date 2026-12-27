@@ -118,13 +118,15 @@ GnuCOBOL 3.x (`cobc -x`, default dialect) is the reference. Supported:
   `VALUE` literals and figurative constants. Group items are containers only.
 - Statements: `MOVE`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` (with `GIVING`, `ROUNDED`, `REMAINDER`), `COMPUTE`
   (`+ - * / **`), each with `ON SIZE ERROR` / `NOT ON SIZE ERROR` and its `END-` word, `IF/ELSE/END-IF`, `EVALUATE` (`ALSO`, `THRU`, `ANY`, conditions), `PERFORM` (paragraph, `TIMES`, `UNTIL`, `VARYING`, inline forms),
-  `DISPLAY` (with `NO ADVANCING`), `ACCEPT`, `STOP RUN`, `GOBACK`, `CONTINUE`, `NEXT SENTENCE`.
+  `DISPLAY` (with `NO ADVANCING`), `ACCEPT`, `STOP RUN`, `GOBACK`, `CONTINUE`, `NEXT SENTENCE`, `INITIALIZE` (items and groups, `REPLACING NUMERIC` / `ALPHANUMERIC`),
+  `EXIT` as the only statement of a paragraph, and `END PROGRAM`.
 - Conditions: relational operators and their word forms, `AND`, `OR`, `NOT`, parentheses, sign
   conditions, condition names, and abbreviations such as `A = 1 OR 2`.
 
 Not supported (each gives a clear error naming the construct and its line): file I/O,
 `GO TO`, `CALL`, `STRING`/`UNSTRING`/`INSPECT`, `OCCURS`, `REDEFINES`, edited PICs,
-`COMP`/`COMP-3`, `COPY`, SECTIONs, `PERFORM ... THRU`, and a division inside a
+`COMP`/`COMP-3`, `COPY`, SECTIONs, `PERFORM ... THRU`, `EXIT PARAGRAPH` and its like, a second program in
+the same source, and a division inside a
 condition unless the divisor is a non-zero literal. The full rules, with every behaviour checked against
 GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-semantics.md) and the `semantics-*.md` files
 next to it.

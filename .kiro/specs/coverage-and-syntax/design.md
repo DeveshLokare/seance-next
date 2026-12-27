@@ -22,6 +22,7 @@ The new syntax fits the v1 architecture: each construct becomes a new AST record
 | S6 | abbreviated conditions, with `NOT` in each position |
 | S6b to S6f | abbreviations with arithmetic, sign conditions, level-88 names and parentheses |
 | S7 | `INITIALIZE` elementary, group, `REPLACING`, items with VALUE |
+| S7b to S7g | `INITIALIZE` with `FILLER`, repeated targets and every kind of value; values that no `MOVE` allows; other phrases; a category named twice |
 | S8 | continuation of literals (short previous line, doubled quote at the break) and words; `*>`; format directives switched mid-file; tabs and long lines in free format |
 | S9 | `HIGH-VALUES`, `LOW-VALUES`, `QUOTES`, `ALL 'AB'` in MOVE, DISPLAY and comparisons |
 | S10, S10b | `NEXT SENTENCE` versus `CONTINUE` inside nested IFs, inline PERFORMs and EVALUATE; statements that it always skips |
@@ -30,6 +31,7 @@ The new syntax fits the v1 architecture: each construct becomes a new AST record
 | S14 | `ALL literal` in VALUE, MOVE, DISPLAY and comparisons, text and numeric |
 | S12 | commas and semicolons as separators; a period that touches the next word |
 | S11 | levels 02 to 49, `FILLER`, unnamed items, an `EXIT` paragraph, `END PROGRAM` |
+| S11b to S11h | `EXIT` paragraphs as targets of `PERFORM`, `EXIT` elsewhere; the name, case and period of `END PROGRAM`; a second program |
 
 Recorded on 2026-12-26 in the Dev_Image. The results are in `semantics-verified.md` and the rules in `semantics-syntax.md`. They corrected three expectations: the quotient used for `REMAINDER`, reversed 88-level ranges (accepted) and an empty last `WHEN` (accepted).
 
@@ -85,7 +87,9 @@ The implementation differs from the first draft of this section, which had a `Di
 | `EVALUATE` | `Evaluate(subjects, List<WhenBranch>)`; a `WhenBranch` has its `WhenPhrase`s and statements, and none of the former for `WHEN OTHER`; sealed `EvaluateSubject` and `WhenObject` |
 | Size_Error_Phrase | `Optional<SizeErrorPhrase>` on the ten arithmetic records, which share the sealed interface `Arithmetic`; `blocks()` gives both branches. An `END-` word alone leaves no trace |
 | `REMAINDER` | `Optional<Identifier> remainder` on the two `DIVIDE ... GIVING` records |
-| `INITIALIZE` | `Initialize(targets, replacing)` |
+| `INITIALIZE` | `Initialize(targets, replacing)`, where `replacing` is a list of `Replacement(category, value)`; `valueFor(item)` gives what an item gets, or null |
+| `EXIT` | `Exit()`; the Validator allows it only as the whole content of a paragraph |
+| `END PROGRAM` | leaves no trace |
 | `NEXT SENTENCE` | `NextSentence()`, always inside a `Sentence(statements)`; other sentences leave no trace in the AST |
 | abbreviated condition | expanded to `And`/`Or`/`Relational`; no node |
 
@@ -115,6 +119,7 @@ if (sizeError) { ... } else { ... }
 
   `tryStore` and `tryStoreRounded` return false and leave the field unchanged when the rounded value needs more than `i` integer digits. A zero divisor still raises `SizeError`; the statement catches it and sets the flag. Statements without the phrase keep using `store`.
 - **REMAINDER** is computed first, by `CobolMath.remainder(dividend, divisor, wsQ.decimalDigits())`, into a local, because storing the quotient may change the operands. **ADD** needs a local for the sum when a receiver that is also one of several addends is followed by another receiver (S20).
+- **INITIALIZE** becomes one store per item (`DataItem.initializedItems`), with the code of a MOVE of that value. A group too large for one method is cut into parts, which `MethodSplitter` treats like statements.
 - **Constant folding** (`ConstantFolding`, S19) decides which products are the literal 0 and which powers wrap around.
 - **NEXT SENTENCE** needs sentence boundaries. The parser keeps a sentence together as a `Sentence` only when it contains NEXT SENTENCE, and the printer gives it its own period. The emitter wraps it in a labelled block and emits `break sentence;`. At the end of a sentence (`ELSE NEXT SENTENCE.`) no jump is needed. Java rejects unreachable statements, so what a NEXT SENTENCE always skips is left out, with a comment (`SentenceFlow`). A helper method that contains a jump returns `true`, and its caller jumps on.
 - **Figurative constants** other than zero and spaces are filled to the length of the other operand.

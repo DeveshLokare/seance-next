@@ -141,12 +141,12 @@ Out of scope: group items as operands other than of `INITIALIZE`, `OCCURS`, `RED
 
 #### Acceptance Criteria
 
-1. WHEN `INITIALIZE` names an elementary item, THE Generated_Program SHALL set it to zero or spaces; WHEN it names a group, THE Generated_Program SHALL do so for each elementary item in it except `FILLER`.
-2. THE Front_End SHALL accept `INITIALIZE ... REPLACING NUMERIC|ALPHANUMERIC [DATA] BY value`.
+1. WHEN `INITIALIZE` names an elementary item, THE Generated_Program SHALL set it to zero or spaces; WHEN it names a group, THE Generated_Program SHALL do so for each elementary item in it that has a name, also inside a `FILLER` group; unnamed items and `FILLER` SHALL keep their value (S7b). Targets SHALL be initialized in order, also one that is named twice.
+2. THE Front_End SHALL accept `INITIALIZE ... REPLACING NUMERIC|ALPHANUMERIC [DATA] BY value`, with one or both categories in any order; only items of a named category SHALL change. The value SHALL be moved to each item by the rules of `MOVE`, and a value that is an item SHALL be read again for each of them (S7b). IF a `MOVE` of the value to one of the items is unsupported (S7c), a category is named twice (S7e), or `WITH FILLER`, `TO VALUE`, `TO DEFAULT`, `THEN` or another category is used (S7d), THEN it SHALL be reported as unsupported, and so SHALL `INITIALIZE` statements that set more than 20,000 items in one program.
 3. THE Front_End SHALL accept `FILLER`, and entries without a name, any number of times; they cannot be referenced.
 4. THE Front_End SHALL accept level numbers 02 to 49; items in one group SHALL have the same level number, otherwise THE Front_End SHALL throw a ParseException (S13c).
-5. THE Front_End SHALL accept `EXIT` as the only statement of a paragraph and translate it to no code.
-6. THE Front_End SHALL accept `END PROGRAM name.` when the name matches `PROGRAM-ID`.
+5. THE Front_End SHALL accept `EXIT` as the only statement of a paragraph and translate it to no code. `EXIT` anywhere else, which GnuCOBOL ignores (S11f), and `EXIT PARAGRAPH`, `SECTION`, `PERFORM [CYCLE]` and `PROGRAM` SHALL be reported as unsupported, each by its own name.
+6. THE Front_End SHALL accept `END PROGRAM name.` when the name matches `PROGRAM-ID`, with its upper and lower case (S11c), in quotes too, and without the period at the end of the source (S11b, S11h). It SHALL NOT end an open sentence (S11d). A second program, behind `END PROGRAM` or without it, SHALL be reported as unsupported, although GnuCOBOL runs the first one (S11e, S11g); anything else behind `END PROGRAM` SHALL be a ParseException.
 7. THE Front_End SHALL accept the figurative constants `HIGH-VALUES`, `LOW-VALUES`, `QUOTES` and `ALL literal` in `MOVE`, `VALUE`, `DISPLAY` and alphanumeric conditions, with the behaviour in the Verified_Table, and `ALL` with a digit literal in `MOVE` to a numeric item and in `VALUE` of an unsigned integer item (S14). Comparing one of them with anything but a data item SHALL be reported as unsupported. IF `HIGH-VALUES`, `LOW-VALUES` or `QUOTES` is moved to a numeric item, THEN THE Validator SHALL report it as unsupported (S9b).
 
 ### Requirement 10: Verification still proves something

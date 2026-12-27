@@ -160,7 +160,8 @@ class EquivalenceCheckerProperties {
     @Tag("slow")
     void generatedProgramsMatchGnuCobol(@ForAll("programsWithAcceptAndDisplay") Program program, @ForAll long seed) {
         CobcAvailability.assumeCobc();
-        String source = new CobolPrinter().print(program);
+        String source = new CobolPrinter().print(program)
+                + (seed % 2 == 0 ? "       END PROGRAM " + program.programId() + ".\n" : "");
         VerificationReport report = new Verifier(VerifySupport.runtimeEntry(), Verifier.defaultCobc())
                 .verify(source, VerifySupport.propertyOptions().withSeed(seed));
         assertThat(report.verdict()).as(describe(source, report)).isNotIn(Verdict.FAILED, Verdict.UNAVAILABLE);

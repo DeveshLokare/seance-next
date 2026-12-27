@@ -8,7 +8,7 @@ import java.util.List;
  */
 public sealed interface Statement
         permits Move, Arithmetic, If, Perform, Display, Accept,
-                StopRun, Goback, Continue, SetTrue, Evaluate, NextSentence, Sentence {
+                StopRun, Goback, Continue, SetTrue, Initialize, Exit, Evaluate, NextSentence, Sentence {
 
     /** Original_Line_Number of the first token of the statement. */
     int line();

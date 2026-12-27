@@ -35,6 +35,7 @@ import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
 import dev.seance.core.ast.Evaluate;
 import dev.seance.core.ast.EvaluateSubject;
+import dev.seance.core.ast.Exit;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
@@ -42,6 +43,7 @@ import dev.seance.core.ast.FigurativeValue;
 import dev.seance.core.ast.Goback;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
+import dev.seance.core.ast.Initialize;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
@@ -139,6 +141,8 @@ public final class Validator {
         /** Position of the statement being checked, for the exception boundary. */
         int line = 1;
         int column = 1;
+        /** What the INITIALIZE statements checked so far store, see {@link #MAX_INITIALIZED}. */
+        private long initialized;
 
         Run(CoverageCollector coverage) {
             this.coverage = coverage;
@@ -148,7 +152,7 @@ public final class Validator {
             symbols = new SymbolTable(program, coverage);
             program.workingStorage().forEach(this::scanValue);
             program.leadingStatements().forEach(this::scan);
-            program.paragraphs().forEach(p -> p.statements().forEach(this::scan));
+            program.paragraphs().stream().filter(p -> !isExit(p)).forEach(p -> p.statements().forEach(this::scan));
             line = 0;
             column = 0;
             check(() -> checkPerformCycles(program));
@@ -218,8 +222,8 @@ public final class Validator {
                 statement(s);
             }
             for (Paragraph p : program.paragraphs()) {
-                for (Statement s : p.statements()) {
-                    statement(s);
+                if (!isExit(p)) {
+                    p.statements().forEach(this::statement);
                 }
             }
             checkPerformCycles(program);
@@ -332,7 +336,66 @@ public final class Validator {
                 case Continue x -> {
                 }
                 case SetTrue x -> x.names().forEach(this::conditionName);
+                case Initialize x -> initialize(x);
+                case Exit x -> throw new UnsupportedFeatureException("EXIT with other statements",
+                        "EXIT is only supported as the only statement of a paragraph. GnuCOBOL ignores it anywhere"
+                        + " else: it does not leave the paragraph. Remove it, or write CONTINUE", line(x), column(x));
             }
+        }
+
+        /** A paragraph with nothing but EXIT, which PERFORM and fall-through may reach like any other. */
+        private static boolean isExit(Paragraph p) {
+            return p.statements().size() == 1 && p.statements().get(0) instanceof Exit;
+        }
+
+        /**
+         * The most stores that all INITIALIZE statements of a program may expand to. Without a limit a short source
+         * that names a large group again and again gives an enormous Java program.
+         */
+        private static final int MAX_INITIALIZED = 20_000;
+        /** A long literal counts as one more store for every this many characters. */
+        private static final int LITERAL_UNIT = 50;
+
+        /** The targets, and every value by the rules of the MOVE to each item that gets it (probe S7b). */
+        private void initialize(Initialize x) {
+            List<DataItem> targets = x.targets().stream().map(this::initializeTarget).toList();
+            x.replacing().forEach(r -> sendingKind(r.value(), "INITIALIZE"));
+            long cost = 1 + x.replacing().stream().mapToLong(r -> literalLength(r.value()) / LITERAL_UNIT).sum();
+            for (DataItem target : targets) {
+                List<DataItem> items = target.initializedItems();
+                initialized += items.size() * cost;
+                if (initialized > MAX_INITIALIZED) {
+                    throw new UnsupportedFeatureException("INITIALIZE of too many items",
+                            "INITIALIZE statements that set more than " + MAX_INITIALIZED
+                            + " items in one program are not supported", line(x), column(x));
+                }
+                for (DataItem item : items) {
+                    DisplayOperand value = x.valueFor(item);
+                    if (value != null && (coverage == null || !coverage.isUncertain(item.name(), true))) {
+                        movable(value, sendingKind(value, "INITIALIZE"), item, x);
+                    }
+                }
+            }
+        }
+
+        private static int literalLength(DisplayOperand value) {
+            return switch (value) {
+                case StringLiteral s -> s.value().length();
+                case FigurativeOperand f -> f.all().length();
+                case NumberLiteral n -> n.text().length();
+                case Identifier id -> 0;
+            };
+        }
+
+        private DataItem initializeTarget(Identifier id) {
+            DataItem item = symbols.dataItem(id.name()).filter(DataItem::isGroup).orElse(null);
+            if (item == null) {
+                return elementary(id, "INITIALIZE");
+            }
+            if (coverage != null && coverage.isUncertain(id.name(), true)) {
+                throw UncertainName.INSTANCE;
+            }
+            return item;
         }
 
         /** The items and the expression of an arithmetic statement, without the statements in its size-error phrase. */
@@ -447,31 +510,39 @@ public final class Validator {
         }
 
         private void move(Move m) {
-            Kind source = switch (m.source()) {
-                case Identifier id -> kindOf(elementary(id, "MOVE"));
+            Kind source = sendingKind(m.source(), "MOVE");
+            for (Identifier target : m.targets()) {
+                movable(m.source(), source, elementary(target, "MOVE"), m);
+            }
+        }
+
+        private Kind sendingKind(DisplayOperand source, String context) {
+            return switch (source) {
+                case Identifier id -> kindOf(elementary(id, context));
                 case NumberLiteral n -> Kind.NUMERIC;
                 case StringLiteral s -> Kind.ALPHANUMERIC;
                 case FigurativeOperand f -> f.kind() == Figurative.ZERO ? Kind.ZERO : Kind.ALPHANUMERIC;
             };
-            for (Identifier target : m.targets()) {
-                DataItem t = elementary(target, "MOVE");
-                boolean targetNumeric = t.pic().get() instanceof NumericPic;
-                if (targetNumeric && m.source() instanceof FigurativeOperand f && f.kind() != Figurative.ZERO) {
-                    nonNumericConstant(f.kind(), f.pattern(), "MOVE to a numeric item", pos(f.line()), pos(f.column()));
-                    if (f.kind() == Figurative.ALL) {
-                        continue;
-                    }
+        }
+
+        /** The rules of MOVE for one receiving item, which INITIALIZE REPLACING follows too. */
+        private void movable(DisplayOperand source, Kind kind, DataItem target, Statement s) {
+            boolean targetNumeric = target.pic().get() instanceof NumericPic;
+            if (targetNumeric && source instanceof FigurativeOperand f && f.kind() != Figurative.ZERO) {
+                nonNumericConstant(f.kind(), f.pattern(), "MOVE to a numeric item", pos(f.line()), pos(f.column()));
+                if (f.kind() == Figurative.ALL) {
+                    return;
                 }
-                if (targetNumeric && source == Kind.ALPHANUMERIC) {
-                    throw new UnsupportedFeatureException("Alphanumeric to numeric MOVE",
-                            "Alphanumeric-to-numeric MOVE into " + t.name()
-                            + " is not supported (use ACCEPT to read numbers)", line(m), column(m));
-                }
-                if (!targetNumeric && source == Kind.NUMERIC && !movableToAlphanumeric(m.source())) {
-                    throw new UnsupportedFeatureException("Numeric to alphanumeric MOVE",
-                            "Numeric-to-alphanumeric MOVE into " + t.name()
-                            + " is only supported from an unsigned integer item or literal", line(m), column(m));
-                }
+            }
+            if (targetNumeric && kind == Kind.ALPHANUMERIC) {
+                throw new UnsupportedFeatureException("Alphanumeric to numeric MOVE",
+                        "Alphanumeric-to-numeric MOVE into " + target.name()
+                        + " is not supported (use ACCEPT to read numbers)", line(s), column(s));
+            }
+            if (!targetNumeric && kind == Kind.NUMERIC && !movableToAlphanumeric(source)) {
+                throw new UnsupportedFeatureException("Numeric to alphanumeric MOVE",
+                        "Numeric-to-alphanumeric MOVE into " + target.name()
+                        + " is only supported from an unsigned integer item or literal", line(s), column(s));
             }
         }
 

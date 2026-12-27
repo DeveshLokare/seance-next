@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -23,12 +24,14 @@ import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
 import dev.seance.core.ast.Evaluate;
 import dev.seance.core.ast.EvaluateSubject;
+import dev.seance.core.ast.Exit;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
 import dev.seance.core.ast.Goback;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
+import dev.seance.core.ast.Initialize;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
@@ -111,8 +114,12 @@ final class ProcedureParser {
         Token paraName = null;
         List<Statement> current = leading;
 
-        while (!c.atEof()) {
+        while (!c.atEof() && !atEndProgram(c)) {
             Token t = c.peek();
+            if (atProgramStart(c)) {
+                secondProgram(c);
+                break;
+            }
             if (t.type() == TokenType.WORD && !Keywords.isReserved(t.text())) {
                 if (c.peek(1).isWord("SECTION")) {
                     UnsupportedFeatureException e = new UnsupportedFeatureException("PROCEDURE DIVISION section",
@@ -157,6 +164,31 @@ final class ProcedureParser {
             paragraphs.add(new Paragraph(paraName.text(), current, paraName.line(), paraName.column()));
         }
         return new Body(leading, paragraphs);
+    }
+
+    /** Whether {@code END PROGRAM} comes next. It ends no open sentence: a period has to stand before it. */
+    static boolean atEndProgram(TokenCursor c) {
+        return c.peek().isWord("END") && c.peek(1).isWord("PROGRAM");
+    }
+
+    /** Whether the IDENTIFICATION DIVISION of another program comes next. */
+    static boolean atProgramStart(TokenCursor c) {
+        return (c.atWord("IDENTIFICATION") || c.atWord("ID")) && c.peek(1).isWord("DIVISION");
+    }
+
+    /** GnuCOBOL runs the first program of a source; the others are never ignored here. A scan reads no further. */
+    static void secondProgram(TokenCursor c) {
+        UnsupportedFeatureException e = TokenCursor.unsupported(c.peek(), "Second program",
+                "A second program in the same source");
+        if (!c.collecting()) {
+            throw e;
+        }
+        c.coverage().unsupported(e);
+        int from = c.position();
+        while (!c.atEof()) {
+            c.advance();
+        }
+        c.markSkipped(from);
     }
 
     /** The statements of one sentence, wrapped in a {@link Sentence} when a NEXT SENTENCE jumps to its end. */
@@ -205,10 +237,10 @@ final class ProcedureParser {
 
     /**
      * Whether {@code t}, the current token, ends a statement list: a period, ELSE, WHEN, a size-error phrase, a scope
-     * terminator or the end of the source.
+     * terminator, END PROGRAM or the end of the source.
      */
     private boolean endsList(Token t) {
-        return t.type() == TokenType.PERIOD || t.type() == TokenType.EOF
+        return t.type() == TokenType.PERIOD || t.type() == TokenType.EOF || atEndProgram(c)
                 || t.isWord("ELSE") || t.isWord("END-IF") || t.isWord("END-PERFORM")
                 || openArithmetic > 0 && (atSizeError()
                         || t.type() == TokenType.WORD && Keywords.ARITHMETIC_END_WORDS.contains(t.text()))
@@ -297,7 +329,7 @@ final class ProcedureParser {
                 c.advance();
             }
         } else if (verb.isWord("EXIT") && c.atWord("PERFORM")) {
-            c.advance();
+            c.advance(); // not a statement of its own
         }
     }
 
@@ -370,6 +402,12 @@ final class ProcedureParser {
                 yield new Continue(t.line(), t.column(), text(start));
             }
             case "SET" -> parseSet(start);
+            case "INITIALIZE" -> parseInitialize(start);
+            case "EXIT" -> {
+                rejectExitForms(t);
+                c.advance();
+                yield new Exit(t.line(), t.column(), text(start));
+            }
             case "EVALUATE" -> parseEvaluate(start);
             case "GO" -> throw TokenCursor.unsupported(t, "GO TO");
             case "NEXT" -> {
@@ -1055,6 +1093,82 @@ final class ProcedureParser {
         c.expectWord("TRUE", "TRUE in SET");
         return new SetTrue(conditions, verb.line(), verb.column(), text(start));
     }
+
+    // ------------------------------------------------------------------ INITIALIZE, EXIT
+
+    private Statement parseInitialize(int start) {
+        Token verb = c.advance();
+        List<Identifier> targets = new ArrayList<>();
+        do {
+            targets.add(StatementSupport.identifier(c));
+        } while (StatementSupport.atIdentifier(c));
+        rejectInitializePhrase();
+        List<Initialize.Replacement> replacing = new ArrayList<>();
+        if (c.acceptWord("REPLACING")) {
+            do {
+                replacing.add(replacement(replacing));
+            } while (atCategory());
+            rejectInitializePhrase();
+        }
+        return new Initialize(targets, replacing, verb.line(), verb.column(), text(start));
+    }
+
+    private boolean atCategory() {
+        Token t = c.peek();
+        return t.type() == TokenType.WORD && Keywords.CATEGORIES.contains(t.text());
+    }
+
+    /** {@code NUMERIC|ALPHANUMERIC [DATA] BY value}. */
+    private Initialize.Replacement replacement(List<Initialize.Replacement> before) {
+        Token word = c.peek();
+        if (!atCategory()) {
+            throw c.expected("NUMERIC or ALPHANUMERIC after REPLACING");
+        }
+        if (!word.isWord("NUMERIC") && !word.isWord("ALPHANUMERIC")) {
+            throw TokenCursor.unsupported(word, "INITIALIZE REPLACING " + word.text());
+        }
+        Initialize.Category category = Initialize.Category.valueOf(word.text());
+        if (before.stream().anyMatch(r -> r.category() == category)) {
+            throw TokenCursor.unsupported(word, "Category replaced twice", "INITIALIZE REPLACING with " + word.text()
+                    + " twice, where GnuCOBOL ignores the second value,"); // probe S7e
+        }
+        c.advance();
+        c.acceptWord("DATA");
+        c.expectWord("BY", "BY after " + word.text() + " in REPLACING");
+        return new Initialize.Replacement(category, valueOperand("a value after BY"));
+    }
+
+    /** The other phrases of INITIALIZE, which GnuCOBOL knows from later standards. */
+    private void rejectInitializePhrase() {
+        Token t = c.peek();
+        if (t.type() != TokenType.WORD) {
+            return;
+        }
+        String phrase = switch (t.text()) {
+            case "WITH", "FILLER" -> "WITH FILLER";
+            case "ALL", "VALUE" -> "TO VALUE";
+            case "TO" -> c.peek(1).isWord("VALUE") ? "TO VALUE" : "TO DEFAULT";
+            case "DEFAULT" -> "TO DEFAULT";
+            case "THEN" -> "THEN";
+            default -> atCategory() ? "TO VALUE" : null;
+        };
+        if (phrase != null) {
+            throw TokenCursor.unsupported(t, "INITIALIZE ... " + phrase);
+        }
+    }
+
+    /** EXIT PARAGRAPH and the like do something, unlike EXIT alone. */
+    private void rejectExitForms(Token verb) {
+        Token t = c.peek(1);
+        if (t.isWord("PERFORM") && c.peek(2).isWord("CYCLE")) {
+            throw TokenCursor.unsupported(verb, "EXIT PERFORM CYCLE");
+        }
+        if (t.type() == TokenType.WORD && EXIT_FORMS.contains(t.text())) {
+            throw TokenCursor.unsupported(verb, "EXIT " + t.text());
+        }
+    }
+
+    private static final Set<String> EXIT_FORMS = Set.of("PARAGRAPH", "SECTION", "PERFORM", "PROGRAM", "FUNCTION");
 
     // ------------------------------------------------------------------ nesting guard
 

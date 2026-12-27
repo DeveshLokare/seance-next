@@ -30,6 +30,7 @@ import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
 import dev.seance.core.ast.Evaluate;
 import dev.seance.core.ast.EvaluateSubject;
+import dev.seance.core.ast.Exit;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
@@ -37,6 +38,7 @@ import dev.seance.core.ast.FigurativeValue;
 import dev.seance.core.ast.Goback;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
+import dev.seance.core.ast.Initialize;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
@@ -121,6 +123,7 @@ public final class ProgramArbitraries {
         private final List<Item> numeric = new ArrayList<>();
         private final List<Item> alnum = new ArrayList<>();
         private final List<String> conditionNames = new ArrayList<>();
+        private final List<String> groups = new ArrayList<>();
         private final List<String> paragraphNames = new ArrayList<>();
         private int nameCounter;
 
@@ -143,7 +146,8 @@ public final class ProgramArbitraries {
             List<Statement> leading = sentences(0);
             List<Paragraph> paragraphs = new ArrayList<>();
             for (int i = 0; i < paragraphCount; i++) {
-                paragraphs.add(new Paragraph(paragraphNames.get(i), sentences(i + 1)));
+                paragraphs.add(new Paragraph(paragraphNames.get(i),
+                        r.nextInt(8) == 0 ? List.of(new Exit(0, 0, "")) : sentences(i + 1)));
             }
             return new Program("PROG-" + r.nextInt(1000), ws, leading, paragraphs, 0);
         }
@@ -256,6 +260,10 @@ public final class ProgramArbitraries {
                     kids.add(leaf(childLevel, r.nextBoolean() ? "N" : "X", null));
                 }
             }
+            if (r.nextInt(6) == 0) {
+                return new DataItem(level, DataItem.fillerName(0), Optional.empty(), Optional.empty(), kids);
+            }
+            groups.add(name);
             return new DataItem(level, name, Optional.empty(), Optional.empty(), kids);
         }
 
@@ -503,6 +511,7 @@ public final class ProgramArbitraries {
                 case 21 -> conditionNames.isEmpty() ? move() : setTrue();
                 case 23 -> inSentence ? new NextSentence(0, 0, "") : display();
                 case 24, 25 -> evaluate(depth, firstTarget);
+                case 22 -> initialize();
                 case 20 -> compute(false, MAX_EXPR_DEPTH - 1, sizeError(depth, firstTarget));
                 default -> move();
             };
@@ -546,17 +555,39 @@ public final class ProgramArbitraries {
         }
 
         private Statement move() {
+            return r.nextBoolean() ? new Move(numericSource(), targets(numeric), 0, 0, "")
+                    : new Move(alnumSource(), targets(alnum), 0, 0, "");
+        }
+
+        /** Items and groups, some of them named twice; the values follow the rules of MOVE. */
+        private Statement initialize() {
+            List<Identifier> targets = new ArrayList<>();
+            do {
+                targets.add(new Identifier(!groups.isEmpty() && r.nextInt(3) > 0 ? pick(groups) : anyItem().name()));
+            } while (r.nextInt(3) == 0);
+            List<Initialize.Replacement> replacing = new ArrayList<>();
             if (r.nextBoolean()) {
-                DisplayOperand source = switch (r.nextInt(4)) {
-                    case 3 -> new FigurativeOperand(Figurative.ALL, String.valueOf(1 + r.nextInt(9999)), 0, 0);
-                    case 0 -> numericRef();
-                    case 1 -> numberLiteral();
-                    default -> new FigurativeOperand(Figurative.ZERO);
-                };
-                return new Move(source, targets(numeric), 0, 0, "");
+                replacing.add(new Initialize.Replacement(Initialize.Category.NUMERIC, numericSource()));
             }
+            if (r.nextBoolean()) {
+                replacing.add(r.nextInt(replacing.size() + 1),
+                        new Initialize.Replacement(Initialize.Category.ALPHANUMERIC, alnumSource()));
+            }
+            return new Initialize(targets, replacing, 0, 0, "");
+        }
+
+        private DisplayOperand numericSource() {
+            return switch (r.nextInt(4)) {
+                case 3 -> new FigurativeOperand(Figurative.ALL, String.valueOf(1 + r.nextInt(9999)), 0, 0);
+                case 0 -> numericRef();
+                case 1 -> numberLiteral();
+                default -> new FigurativeOperand(Figurative.ZERO);
+            };
+        }
+
+        private DisplayOperand alnumSource() {
             List<Item> unsignedInts = numeric.stream().filter(Item::unsignedInteger).toList();
-            DisplayOperand source = switch (r.nextInt(7)) {
+            return switch (r.nextInt(7)) {
                 case 6 -> constantOperand();
                 case 0 -> new Identifier(pick(alnum).name());
                 case 1 -> new StringLiteral(text(10));
@@ -565,7 +596,6 @@ public final class ProgramArbitraries {
                 case 4 -> new Identifier(pick(unsignedInts).name());
                 default -> new NumberLiteral(BigDecimal.valueOf(r.nextInt(100000)));
             };
-            return new Move(source, targets(alnum), 0, 0, "");
         }
 
         private List<Identifier> targets(List<Item> pool) {

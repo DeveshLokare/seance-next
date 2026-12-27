@@ -161,6 +161,8 @@ class SampleCoverageTest {
             case Goback x -> found.add("GOBACK");
             case Continue x -> found.add("CONTINUE");
             case dev.seance.core.ast.SetTrue x -> found.add("SET TO TRUE");
+            case dev.seance.core.ast.Initialize x -> found.add("INITIALIZE");
+            case dev.seance.core.ast.Exit x -> found.add("EXIT");
             case dev.seance.core.ast.Evaluate x -> {
                 found.add("EVALUATE");
                 x.blocks().forEach(b -> b.forEach(SampleCoverageTest::walk));

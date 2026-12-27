@@ -25,6 +25,7 @@ import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
 import dev.seance.core.ast.Evaluate;
 import dev.seance.core.ast.EvaluateSubject;
+import dev.seance.core.ast.Exit;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
@@ -32,6 +33,7 @@ import dev.seance.core.ast.FigurativeValue;
 import dev.seance.core.ast.Goback;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
+import dev.seance.core.ast.Initialize;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
@@ -440,6 +442,17 @@ public final class CobolPrinter {
                 t.add("TO");
                 t.add("TRUE");
             }
+            case Initialize x -> {
+                t.add("INITIALIZE");
+                x.targets().forEach(id -> t.add(id.name()));
+                if (!x.replacing().isEmpty()) {
+                    t.add("REPLACING");
+                }
+                for (Initialize.Replacement r : x.replacing()) {
+                    t.addAll(List.of(r.category().name(), "DATA", "BY", displayOperand(r.value())));
+                }
+            }
+            case Exit x -> t.add("EXIT");
             case NextSentence x -> {
                 t.add("NEXT");
                 t.add("SENTENCE");

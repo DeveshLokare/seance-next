@@ -116,6 +116,11 @@ public final class AstEquality {
             case Goback x -> b instanceof Goback;
             case Continue x -> b instanceof Continue;
             case SetTrue x -> b instanceof SetTrue y && list(x.names(), y.names(), AstEquality::equal);
+            case Initialize x -> b instanceof Initialize y
+                    && list(x.targets(), y.targets(), AstEquality::equal)
+                    && list(x.replacing(), y.replacing(), (Initialize.Replacement r, Initialize.Replacement s) ->
+                            r.category() == s.category() && equal(r.value(), s.value()));
+            case Exit x -> b instanceof Exit;
             case Evaluate x -> b instanceof Evaluate y
                     && list(x.subjects(), y.subjects(), AstEquality::equal)
                     && list(x.branches(), y.branches(), AstEquality::equal);

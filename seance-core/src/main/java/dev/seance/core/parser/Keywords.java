@@ -10,12 +10,13 @@ final class Keywords {
 
     static final Set<String> SUPPORTED_VERBS = Set.of(
             "MOVE", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "IF", "PERFORM",
-            "DISPLAY", "ACCEPT", "STOP", "GOBACK", "CONTINUE", "SET", "EVALUATE");
+            "DISPLAY", "ACCEPT", "STOP", "GOBACK", "CONTINUE", "SET", "EVALUATE",
+            "INITIALIZE", "EXIT");
 
     /** Req 16.2: statements outside the subset that are rejected as unsupported. */
     static final Set<String> UNSUPPORTED_VERBS = Set.of(
             "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN", "CLOSE",
-            "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "INITIALIZE", "EXIT", "SORT", "MERGE",
+            "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SORT", "MERGE",
             "RELEASE", "RETURN", "CANCEL", "GENERATE", "INITIATE", "TERMINATE");
 
     static final Set<String> IGNORABLE_ID_PARAGRAPHS = Set.of(
@@ -47,6 +48,10 @@ final class Keywords {
     static final Set<String> ARITHMETIC_END_WORDS = Set.of(
             "END-ADD", "END-SUBTRACT", "END-MULTIPLY", "END-DIVIDE", "END-COMPUTE");
 
+    /** The categories that INITIALIZE can name; only the first two are supported. */
+    static final Set<String> CATEGORIES = Set.of("NUMERIC", "ALPHANUMERIC", "ALPHABETIC", "NUMERIC-EDITED",
+            "ALPHANUMERIC-EDITED", "NATIONAL", "NATIONAL-EDITED");
+
     private static final Set<String> OTHER_RESERVED = Set.of(
             "TO", "FROM", "BY", "INTO", "GIVING", "ROUNDED", "REMAINDER", "ON", "SIZE", "ERROR",
             "NOT", "ELSE", "THEN", "END-IF", "END-PERFORM", "END-ADD", "END-SUBTRACT", "END-MULTIPLY",
@@ -59,11 +64,13 @@ final class Keywords {
             "CORRESPONDING", "CORR", "ALL", "HIGH-VALUE", "HIGH-VALUES", "LOW-VALUE", "LOW-VALUES",
             "QUOTE", "QUOTES", "NULL", "NULLS", "OF", "IN", "DIVISION", "SECTION", "PIC", "PICTURE",
             "VALUE", "VALUES", "USAGE", "OCCURS", "REDEFINES", "FILLER", "IDENTIFICATION", "ENVIRONMENT",
-            "DATA", "PROCEDURE", "WORKING-STORAGE", "NEXT", "SENTENCE", "TRUE", "FALSE", "PROGRAM-ID", "USING", "RETURNING");
+            "DATA", "PROCEDURE", "WORKING-STORAGE", "NEXT", "SENTENCE", "TRUE", "FALSE", "PROGRAM-ID", "USING", "RETURNING",
+            "REPLACING", "DEFAULT", "END");
 
     static boolean isReserved(String word) {
         return SUPPORTED_VERBS.contains(word) || UNSUPPORTED_VERBS.contains(word) || OTHER_RESERVED.contains(word)
-                || UNSUPPORTED_USAGES.contains(word) || UNSUPPORTED_DATA_CLAUSES.contains(word);
+                || UNSUPPORTED_USAGES.contains(word) || CATEGORIES.contains(word)
+                || UNSUPPORTED_DATA_CLAUSES.contains(word);
     }
 
     static boolean isVerb(String word) {

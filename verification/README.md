@@ -5,7 +5,7 @@ for `seance-runtime` and the translator (`.kiro/steering/semantics-verified.md`)
 
 - **GnuCOBOL version:** 3.2.0 (Docker dev image `seance-cobc-dev`, built from `Dockerfile.dev`:
   `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04; probes S1 to S17 on 2026-12-26; S1b to S1i, S3b to
-  S3e, S10c and S18 to S20 on 2026-12-27.
+  S3e, S10c, S18 to S21b, S7b to S7g and S11b to S11h on 2026-12-27.
 - Each probe prints every value between `[` `]` so trailing spaces are visible.
 - `<probe>.in` is the stdin file (absent means empty stdin). `<probe>.expected` is the exact stdout
   from the Docker image, or the single line `COMPILE ERROR` when `cobc` rejected the program.
@@ -108,6 +108,8 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S6g-value-lists` | 32 conditions with a list of values in parentheses | S6g |
 | `S6h-not-unequal-list` | a list of values after `NOT <>` | S6h |
 | `S7-initialize` | INITIALIZE and REPLACING | S7 |
+| `S7b-initialize-more` | INITIALIZE with FILLER, repeated targets and every kind of value | S7b |
+| `S7c-initialize-text-to-number` ... `S7g-initialize-spaces-to-number` | values that do not match, other phrases, a category twice, a condition name | S7c–S7g |
 | `S8-continuation` ... `S8g-other-quote` | continuation lines, inline comments, free format | S8–S8g |
 | `S12-separators`, `S12b-comma-in-parentheses` | commas, semicolons and periods as separators | S12, S12b |
 | `S9-figurative`, `S9b-high-to-numeric` | HIGH-VALUES, LOW-VALUES, QUOTES, ALL | S9, S9b |
@@ -123,3 +125,4 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S20-add-sum-once` | ADD with receivers that are also addends | S20 |
 | `S21-point-literals`, `S21b-sign-point` | literals that start with a point | S21, S21b |
 | `S11-structure` | levels, FILLER, EXIT paragraph, END PROGRAM | S11 |
+| `S11b-exit-end-program` ... `S11h-end-program-no-period` | EXIT paragraphs and EXIT elsewhere; END PROGRAM: name, case, period, open sentence, second program | S11b–S11h |

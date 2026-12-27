@@ -232,7 +232,7 @@ class ParserTest {
 
         @Test
         void tokensAfterTheProgramAreRejected() {
-            error(proc("STOP RUN.", "END PROGRAM T."), ParseException.class, P + 1, 8);
+            error(proc("STOP RUN.", "END PROGRAM T.", "STOP RUN."), ParseException.class, P + 2, 8);
         }
     }
 
@@ -507,7 +507,7 @@ class ParserTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "OPEN",
-                "CLOSE", "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET", "INITIALIZE", "EXIT"})
+                "CLOSE", "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET"})
         void unsupportedVerbsAreNamed(String verb) {
             UnsupportedFeatureException e = error(proc("DISPLAY 'A'", "   " + verb + " X."),
                     UnsupportedFeatureException.class, P + 1, 11);

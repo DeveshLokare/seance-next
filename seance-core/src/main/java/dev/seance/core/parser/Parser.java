@@ -68,6 +68,9 @@ public final class Parser {
             workingStorage = dataDivision(c);
         }
         ProcedureParser.Body body = procedureDivision(c);
+        if (ProcedureParser.atEndProgram(c)) {
+            endProgram(c);
+        }
         if (!c.atEof()) {
             throw c.expected("end of source");
         }
@@ -81,6 +84,41 @@ public final class Parser {
     }
 
     private String programId;
+    /** The program name in the case of the source. */
+    private String writtenId;
+
+    /**
+     * {@code END PROGRAM name.}, which leaves no trace in the AST. GnuCOBOL compares the name with its case, takes it
+     * in quotes too, and does without the period at the end of the source (probe S11b).
+     */
+    private void endProgram(TokenCursor c) {
+        c.advance();
+        c.advance();
+        Token name = c.peek();
+        boolean word = name.type() == TokenType.WORD && !Keywords.isReserved(name.text());
+        if (!word && name.type() != TokenType.ALPHANUMERIC_LITERAL) {
+            throw c.expected("the program name after END PROGRAM");
+        }
+        String written = word ? name.raw() : name.text();
+        if (!written.equals(writtenId)) {
+            throw new ParseException("END PROGRAM " + written + " does not match PROGRAM-ID " + writtenId
+                    + (written.equalsIgnoreCase(writtenId) ? "; GnuCOBOL distinguishes upper and lower case here" : ""),
+                    name.line(), name.column());
+        }
+        c.advance();
+        if (!c.atEof() && !ProcedureParser.atProgramStart(c)) {
+            c.expectPeriod("after END PROGRAM " + written);
+        }
+        while (c.atPeriod()) {
+            c.advance();
+        }
+        if (ProcedureParser.atProgramStart(c) || c.atWord("PROGRAM-ID") || c.atWord("FUNCTION-ID")) {
+            ProcedureParser.secondProgram(c);
+        }
+        if (!c.atEof()) {
+            throw c.expected("the end of the source after END PROGRAM");
+        }
+    }
 
     // ------------------------------------------------------------------ IDENTIFICATION
 
@@ -98,6 +136,7 @@ public final class Parser {
         }
         c.advance();
         programId = name.text();
+        writtenId = name.raw();
         c.expectPeriod("after the program name");
 
         while (c.peek().type() == TokenType.WORD && Keywords.IGNORABLE_ID_PARAGRAPHS.contains(c.peek().text())) {
