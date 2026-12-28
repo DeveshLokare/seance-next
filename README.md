@@ -74,6 +74,7 @@ verifier; no Spring), `seance-web` (Spring Boot API and the static UI). The HTTP
 | `POST /api/haunt` `{ source, runs?, seed? }` | "Haunt the Java": verifies one deliberately broken line of the server's own translation, to show the checker catches it (never accepts Java) |
 | `GET /api/samples`, `GET /api/samples/{id}` | the bundled sample programs |
 | `GET /api/health` | app status and GnuCOBOL availability |
+| `GET /doc` | a page for users: which COBOL is supported, which is not, and what to use instead. `DocPageTest` runs its examples through the translator |
 | `GET /download/seance-runtime.jar` | the runtime jar that downloaded Java needs, from `SEANCE_RUNTIME_JAR` (attachment, `application/java-archive`, cacheable for an hour; not rate limited); 404 with an error body when the file is missing |
 
 `POST /api/verify` (and `/api/haunt`) also return `runRecords`: one entry per executed run, in run

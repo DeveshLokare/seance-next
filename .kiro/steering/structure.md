@@ -39,7 +39,7 @@ seance/
 │       │                          # ClientIpResolver, BodySizeLimitFilter); llm/ (OpenRouterClient, PromptBuilder, ExplanationParser, ExplanationLimits,
 │       │                          # ModelList, DailyCap, CappedBodyHandler, RegenerateExplanations)
 │       └── resources/
-│           ├── static/            # index.html, app.js, styles.css, favicon.svg
+│           ├── static/            # index.html, doc.html (served at /doc), app.js, styles.css, favicon.svg
 │           └── application.yml
 ├── samples/                       # demo programs: <name>.cbl (fixed format) + <name>.md (title + one-line description) + <name>.explain.json (stored explanation); ticket-pricing shows the syntax of milestone 1
 ├── baseline/                      # 20 generated batch programs with data, to measure coverage; README.md explains them

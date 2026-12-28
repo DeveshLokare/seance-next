@@ -51,6 +51,7 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   `ConstantFolding.literal` also decides which comparisons are between constants; those with decimals are rejected (S22).
   `EXIT` is accepted anywhere but directly in front of a WHEN (S11i), which the parser checks by token position. `END PROGRAM` leaves no trace in the AST.
   Generated Java must not contain unreachable statements: `SentenceFlow` decides what follows a NEXT SENTENCE.
+  A new or changed construct also changes the page `/doc` (`static/doc.html`); `DocPageTest` fails until it is right.
   A new sample: `.cbl`, `.md`, `.explain.json` (SHA-256 of the source with LF line ends), the golden file (`-Dtest=GoldenFileTest -DargLine=-Dseance.updateGolden=true`),
   `SampleFiles.REQUIRED`, and an entry in `SampleTranslationTest`, `InputGeneratorTest` and `JavaMutatorTest`. The web app finds it by itself.
   `SampleBranchesTest` proves that 100 runs reach every branch of `ticket-pricing`; give it the next sample with EVALUATE or size errors too.

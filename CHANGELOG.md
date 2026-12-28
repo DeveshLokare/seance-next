@@ -6,6 +6,8 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (documentation page)
+- `/doc`: a page that shows with examples which COBOL is supported, which is not, and what to use instead. The start page and the list of unsupported places link to it. `DocPageTest` runs all its examples through the translator.
 ### Fixed (found with the NIST COBOL-85 suite)
 - A comment entry may hold any text: `AUTHOR. JOHN'S CODE.` was rejected because of the apostrophe.
 - Reported as unsupported by name, where they were syntax errors that ended the coverage report: `DECLARATIVES` and `USE`, two items or two paragraphs of the same name, numeric paragraph names, `REPLACE`, `STOP` with a literal, `ZERO` as an operand of `ADD`, `SUBTRACT`, `MULTIPLY` and `DIVIDE`, `IS EXTERNAL`, `LEADING` / `TRAILING` without `SIGN`, `PROGRAM-ID ... IS INITIAL`, `LINE-COUNTER` and `PAGE-COUNTER`, and the verbs of the Communication Section and of older compilers (`SEND`, `EXHIBIT`, `TRANSFORM` and others).

@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>COBOL you can use · Séance</title>
+  <meta name="description" content="Which COBOL statements Séance can translate, which it cannot, and what to use instead.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<!-- DocPageTest runs every example through the translator: data-ok must translate, data-no must be reported by that name. -->
+<body class="doc">
+  <header class="site-header">
+    <div class="brand">
+      <h1>COBOL you can use</h1>
+    </div>
+    <a href="/">Back to Séance</a>
+  </header>
+
+  <main>
+    <p class="intro">Séance translates programs that read input lines, calculate and display results.
+      Files, tables and subprograms do not work yet. When a program uses something unsupported, <strong>Summon</strong>
+      names it and shows its line.</p>
+
+    <nav aria-label="On this page">
+      <ul class="doc-nav">
+        <li><a href="#start">A program to start from</a></li>
+        <li><a href="#supported">Supported</a>
+          <ul>
+            <li><a href="#data">Data</a></li>
+            <li><a href="#moving">Moving, input and output</a></li>
+            <li><a href="#arithmetic">Arithmetic</a></li>
+            <li><a href="#control">Control flow</a></li>
+            <li><a href="#conditions">Conditions</a></li>
+          </ul>
+        </li>
+        <li><a href="#not-supported">Not supported</a>
+          <ul>
+            <li><a href="#no-data">Data</a></li>
+            <li><a href="#no-statements">Statements</a></li>
+          </ul>
+        </li>
+      </ul>
+    </nav>
+
+    <section class="panel" id="start" aria-labelledby="start-h">
+      <h2 id="start-h">A program to start from</h2>
+      <p>Write the divisions in this order. Leave the first 7 columns empty and end each line by column 72.</p>
+      <pre><code data-ok="program">       IDENTIFICATION DIVISION.
+       PROGRAM-ID. FIRST-TRY.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  WS-PRICE    PIC 9(5)V99.
+       01  WS-QTY      PIC 9(3).
+       01  WS-TOTAL    PIC 9(8)V99.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           DISPLAY 'PRICE: ' WITH NO ADVANCING
+           ACCEPT WS-PRICE
+           DISPLAY 'QUANTITY: ' WITH NO ADVANCING
+           ACCEPT WS-QTY
+           PERFORM CALCULATE-TOTAL
+           DISPLAY 'TOTAL: ' WS-TOTAL
+           STOP RUN.
+       CALCULATE-TOTAL.
+           MULTIPLY WS-PRICE BY WS-QTY GIVING WS-TOTAL
+           IF WS-QTY &gt;= 10
+               COMPUTE WS-TOTAL ROUNDED = WS-TOTAL * 0.95
+           END-IF.</code></pre>
+      <ul>
+        <li>For lines without column rules, make <code>&gt;&gt;SOURCE FORMAT IS FREE</code> the first line.</li>
+        <li>Comments start with <code>*</code> in column 7, or with <code>*&gt;</code> anywhere.</li>
+        <li>A program can be up to 50 KB. Input comes from <code>ACCEPT</code>, one line each time.</li>
+      </ul>
+    </section>
+
+    <section id="supported" aria-labelledby="supported-h">
+      <h2 id="supported-h">Supported</h2>
+      <section class="panel" id="data" aria-labelledby="data-h">
+        <h3 id="data-h">Data</h3>
+        <p>All items go into the <code>WORKING-STORAGE SECTION</code>.</p>
+        <table>
+          <thead><tr><th>Use</th><th>Example</th><th>Good to know</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">Text</th>
+              <td><pre><code data-ok="data">01 WS-CITY PIC X(20) VALUE 'PARIS'.</code></pre></td>
+              <td>Any length. Shorter text is filled with spaces.</td>
+            </tr>
+            <tr>
+              <th scope="row">Numbers</th>
+              <td><pre><code data-ok="data">01 WS-RATE PIC S9(3)V99 VALUE 1.50.</code></pre></td>
+              <td><code>S</code> allows a sign, <code>V</code> marks the decimal point. At most 18 digits.</td>
+            </tr>
+            <tr>
+              <th scope="row">Groups</th>
+              <td><pre><code data-ok="data">01 WS-ORDER.
+   05 WS-ID    PIC 9(5).
+   05 FILLER   PIC X.
+   05 WS-COUNT PIC 9(3).</code></pre></td>
+              <td>Levels 01 to 49 and 77. A group only holds its items together: use the items in statements, not the group. <code>INITIALIZE</code> is the exception.</td>
+            </tr>
+            <tr>
+              <th scope="row">Condition names</th>
+              <td><pre><code data-ok="data">01 WS-GRADE PIC X.
+   88 PASSED VALUES 'A' THRU 'D'.
+   88 FAILED VALUE 'F'.</code></pre></td>
+              <td>Test them with <code>IF PASSED</code>, set them with <code>SET PASSED TO TRUE</code>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Constants</th>
+              <td><pre><code data-ok="data">01 WS-LINE PIC X(30) VALUE ALL '-'.</code></pre></td>
+              <td><code>ZERO</code>, <code>SPACES</code>, <code>HIGH-VALUES</code>, <code>LOW-VALUES</code>, <code>QUOTES</code> and <code>ALL</code> with a text.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel" id="moving" aria-labelledby="moving-h">
+        <h3 id="moving-h">Moving, input and output</h3>
+        <table>
+          <thead><tr><th>Use</th><th>Example</th><th>Good to know</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>MOVE</code></th>
+              <td><pre><code data-ok="statement">MOVE 5 TO WS-QTY WS-COUNTER</code></pre></td>
+              <td>One value to one or more items.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>INITIALIZE</code></th>
+              <td><pre><code data-ok="statement">INITIALIZE WS-ITEM
+INITIALIZE WS-ITEM REPLACING NUMERIC BY 1</code></pre></td>
+              <td>Numbers become 0 and text becomes spaces, also for a whole group. <code>REPLACING</code> takes <code>NUMERIC</code> and <code>ALPHANUMERIC</code>.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>SET</code> … <code>TO TRUE</code></th>
+              <td><pre><code data-ok="statement">SET ORDER-OPEN TO TRUE</code></pre></td>
+              <td>For condition names (level 88) only.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>ACCEPT</code></th>
+              <td><pre><code data-ok="statement">ACCEPT WS-QTY</code></pre></td>
+              <td>Reads one line of input into an item.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>DISPLAY</code></th>
+              <td><pre><code data-ok="statement">DISPLAY 'TOTAL: ' WS-TOTAL
+DISPLAY 'NAME? ' WITH NO ADVANCING</code></pre></td>
+              <td>Several values in a row. <code>NO ADVANCING</code> stays on the line.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel" id="arithmetic" aria-labelledby="arithmetic-h">
+        <h3 id="arithmetic-h">Arithmetic</h3>
+        <table>
+          <thead><tr><th>Use</th><th>Example</th><th>Good to know</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>ADD</code></th>
+              <td><pre><code data-ok="statement">ADD 1 TO WS-QTY WS-COUNTER
+ADD WS-QTY 5 GIVING WS-TOTAL</code></pre></td>
+              <td><code>ADD … TO</code> takes several receivers, <code>GIVING</code> only one.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>SUBTRACT</code></th>
+              <td><pre><code data-ok="statement">SUBTRACT 1 FROM WS-QTY
+SUBTRACT WS-QTY FROM 100 GIVING WS-TOTAL</code></pre></td>
+              <td>One receiver.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>MULTIPLY</code></th>
+              <td><pre><code data-ok="statement">MULTIPLY 2 BY WS-QTY
+MULTIPLY WS-QTY BY WS-PRICE GIVING WS-TOTAL</code></pre></td>
+              <td>One receiver.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>DIVIDE</code></th>
+              <td><pre><code data-ok="statement">DIVIDE 2 INTO WS-QTY
+DIVIDE WS-QTY BY 7 GIVING WS-COUNTER
+    REMAINDER WS-REST</code></pre></td>
+              <td>Also <code>DIVIDE a INTO b GIVING c</code>. One receiver.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>COMPUTE</code></th>
+              <td><pre><code data-ok="statement">COMPUTE WS-TOTAL ROUNDED =
+    WS-QTY * (WS-PRICE - 1.5) / 3 ** 2</code></pre></td>
+              <td><code>+ - * / **</code> and parentheses. The number after <code>**</code> must be a whole number such as <code>2</code>, not an item.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>ROUNDED</code></th>
+              <td><pre><code data-ok="statement">DIVIDE WS-PRICE BY 3 GIVING WS-TOTAL ROUNDED</code></pre></td>
+              <td>With every statement above. Without it, extra decimals are cut off.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>ON SIZE ERROR</code></th>
+              <td><pre><code data-ok="statement">ADD 500 TO WS-QTY
+    ON SIZE ERROR DISPLAY 'TOO BIG'
+    NOT ON SIZE ERROR DISPLAY 'OK'
+END-ADD</code></pre></td>
+              <td>With every statement above. Runs when the result does not fit, or on a division by zero.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel" id="control" aria-labelledby="control-h">
+        <h3 id="control-h">Control flow</h3>
+        <table>
+          <thead><tr><th>Use</th><th>Example</th><th>Good to know</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>IF</code></th>
+              <td><pre><code data-ok="statement">IF WS-QTY &gt; 10
+    DISPLAY 'MANY'
+ELSE
+    DISPLAY 'FEW'
+END-IF</code></pre></td>
+              <td>Close it with <code>END-IF</code> or a period.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>EVALUATE</code></th>
+              <td><pre><code data-ok="statement">EVALUATE WS-QTY
+    WHEN 0        DISPLAY 'NONE'
+    WHEN 1 THRU 9 DISPLAY 'FEW'
+    WHEN OTHER    DISPLAY 'MANY'
+END-EVALUATE</code></pre></td>
+              <td>Also <code>EVALUATE TRUE</code>, several subjects with <code>ALSO</code>, and <code>ANY</code>.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>PERFORM</code> a paragraph</th>
+              <td><pre><code data-ok="statement">PERFORM PRINT-LINE
+PERFORM PRINT-LINE 3 TIMES
+PERFORM PRINT-LINE UNTIL WS-QTY &gt; 5</code></pre></td>
+              <td><code>VARYING</code> works here too.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>PERFORM</code> in place</th>
+              <td><pre><code data-ok="statement">PERFORM VARYING WS-COUNTER FROM 1 BY 1
+        UNTIL WS-COUNTER &gt; 5
+    DISPLAY WS-COUNTER
+END-PERFORM</code></pre></td>
+              <td>With <code>TIMES</code>, <code>UNTIL</code> or <code>VARYING</code>. The condition is tested before each round.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>CONTINUE</code>, <code>EXIT</code>, <code>NEXT SENTENCE</code></th>
+              <td><pre><code data-ok="statement">IF WS-QTY = 0 CONTINUE ELSE DISPLAY WS-QTY END-IF</code></pre></td>
+              <td><code>CONTINUE</code> and a plain <code>EXIT</code> do nothing. <code>NEXT SENTENCE</code> jumps behind the next period.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>STOP RUN</code>, <code>GOBACK</code></th>
+              <td><pre><code data-ok="statement">STOP RUN</code></pre></td>
+              <td>Both end the program.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel" id="conditions" aria-labelledby="conditions-h">
+        <h3 id="conditions-h">Conditions</h3>
+        <table>
+          <thead><tr><th>Use</th><th>Example</th><th>Good to know</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">Comparisons</th>
+              <td><pre><code data-ok="statement">IF WS-QTY &gt;= 5 AND WS-PRICE NOT = 0
+    DISPLAY 'OK'
+END-IF</code></pre></td>
+              <td><code>= &gt; &lt; &gt;= &lt;= &lt;&gt;</code> or words such as <code>IS GREATER THAN</code>. Compare numbers with numbers and text with text.</td>
+            </tr>
+            <tr>
+              <th scope="row">Combining</th>
+              <td><pre><code data-ok="statement">IF NOT (WS-QTY = 1 OR WS-QTY = 2)
+    DISPLAY 'OTHER'
+END-IF</code></pre></td>
+              <td><code>AND</code>, <code>OR</code>, <code>NOT</code> and parentheses.</td>
+            </tr>
+            <tr>
+              <th scope="row">Short forms</th>
+              <td><pre><code data-ok="statement">IF WS-QTY = 1 OR 2 OR 3 DISPLAY 'LOW' END-IF</code></pre></td>
+              <td>Also <code>WS-QTY &gt; 1 AND &lt; 9</code>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Sign tests</th>
+              <td><pre><code data-ok="statement">IF WS-QTY IS POSITIVE DISPLAY 'YES' END-IF</code></pre></td>
+              <td><code>POSITIVE</code>, <code>NEGATIVE</code> and <code>ZERO</code>, for numbers.</td>
+            </tr>
+            <tr>
+              <th scope="row">Condition names</th>
+              <td><pre><code data-ok="statement">IF ORDER-OPEN DISPLAY 'OPEN' END-IF</code></pre></td>
+              <td>Level 88 names.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </section>
+
+    <section id="not-supported" aria-labelledby="not-supported-h">
+      <h2 id="not-supported-h">Not supported</h2>
+      <p>Séance rejects programs that use any of these. “Planned” means a later version should accept them.</p>
+      <section class="panel" id="no-data" aria-labelledby="no-data-h">
+        <h3 id="no-data-h">Data</h3>
+        <table class="missing">
+          <thead><tr><th>Not supported</th><th>Example</th><th>Use instead</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">Tables</th>
+              <td><pre><code data-no="OCCURS" data-as="data">01 WS-TABLE.
+   05 WS-ROW PIC 9(3) OCCURS 5.</code></pre></td>
+              <td>Separate items, if there are only a few.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Packed and binary numbers</th>
+              <td><pre><code data-no="USAGE COMP-3" data-as="data">01 WS-PAY PIC S9(7)V99 COMP-3.</code></pre></td>
+              <td>Leave out <code>COMP</code>, <code>COMP-3</code> or <code>BINARY</code>: <pre><code data-ok="data">01 WS-PAY PIC S9(7)V99.</code></pre></td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Edited pictures</th>
+              <td><pre><code data-no="Edited PIC" data-as="data">01 WS-OUT PIC ZZ,ZZ9.99.</code></pre></td>
+              <td>Display the number itself. It is shown with its decimal point and leading zeros.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>PIC A</code></th>
+              <td><pre><code data-no="PIC symbol" data-as="data">01 WS-WORD PIC A(10).</code></pre></td>
+              <td><pre><code data-ok="data">01 WS-WORD PIC X(10).</code></pre></td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>REDEFINES</code></th>
+              <td><pre><code data-no="REDEFINES" data-as="data">01 WS-DATE PIC 9(8).
+01 WS-DATE-X REDEFINES WS-DATE PIC X(8).</code></pre></td>
+              <td>A second item that you fill yourself.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">The same name twice</th>
+              <td><pre><code data-no="Duplicate name" data-as="data">01 WS-A.
+   05 WS-KEY PIC 9.
+01 WS-B.
+   05 WS-KEY PIC 9.</code></pre></td>
+              <td>Give every item its own name.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>RENAMES</code> (level 66)</th>
+              <td><pre><code data-no="RENAMES" data-as="data">01 WS-A.
+   05 WS-A1 PIC 9.
+   05 WS-A2 PIC 9.
+66 WS-ALL RENAMES WS-A1 THRU WS-A2.</code></pre></td>
+              <td>The items themselves.</td>
+              <td><span class="badge">Not planned</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel" id="no-statements" aria-labelledby="no-statements-h">
+        <h3 id="no-statements-h">Statements</h3>
+        <table class="missing">
+          <thead><tr><th>Not supported</th><th>Example</th><th>Use instead</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">Files</th>
+              <td><pre><code data-no="OPEN" data-as="statement">OPEN INPUT CUSTOMER-FILE</code></pre><p class="also">Also: <code>READ</code>, <code>WRITE</code>, <code>REWRITE</code>, <code>DELETE</code>, <code>START</code>, <code>CLOSE</code>, <code>SORT</code>, <code>MERGE</code>, <code>RELEASE</code>, <code>RETURN</code>, <code>FILE SECTION</code>, <code>INPUT-OUTPUT SECTION</code></p></td>
+              <td><code>ACCEPT</code> for input and <code>DISPLAY</code> for output.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>GO TO</code></th>
+              <td><pre><code data-no="GO TO" data-as="statement">GO TO PRINT-LINE</code></pre></td>
+              <td><code>PERFORM</code> and <code>IF</code>.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>PERFORM … THRU</code></th>
+              <td><pre><code data-no="PERFORM ... THRU" data-as="statement">PERFORM PRINT-LINE THRU LAST-LINE</code></pre></td>
+              <td><pre><code data-ok="statement">PERFORM PRINT-LINE
+PERFORM LAST-LINE</code></pre></td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>WITH TEST AFTER</code></th>
+              <td><pre><code data-no="PERFORM WITH TEST AFTER" data-as="statement">PERFORM PRINT-LINE
+    WITH TEST AFTER UNTIL WS-QTY &gt; 5</code></pre></td>
+              <td><pre><code data-ok="statement">PERFORM PRINT-LINE
+PERFORM PRINT-LINE UNTIL WS-QTY &gt; 5</code></pre></td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>SECTION</code> in the PROCEDURE DIVISION</th>
+              <td><pre><code data-no="PROCEDURE DIVISION section" data-as="paragraphs">REPORT-PART SECTION.
+REPORT-START.
+    DISPLAY 'REPORT'.</code></pre></td>
+              <td>Paragraphs only.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Leaving a loop or paragraph early</th>
+              <td><pre><code data-no="EXIT PARAGRAPH" data-as="statement">EXIT PARAGRAPH</code></pre><p class="also">Also: <code>EXIT PERFORM</code>, <code>EXIT SECTION</code></p></td>
+              <td>Put the rest into an <code>IF</code>.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Several receivers</th>
+              <td><pre><code data-no="Several receiving fields" data-as="statement">COMPUTE WS-QTY WS-COUNTER = 5 * 2</code></pre></td>
+              <td>One statement for each, or <code>MOVE</code> the result on: <pre><code data-ok="statement">COMPUTE WS-QTY = 5 * 2
+MOVE WS-QTY TO WS-COUNTER</code></pre></td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">An item as exponent</th>
+              <td><pre><code data-no="Variable exponent" data-as="statement">COMPUTE WS-TOTAL = 2 ** WS-QTY</code></pre></td>
+              <td>A loop that multiplies.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Groups in statements</th>
+              <td><pre><code data-no="Group item as an operand" data-as="statement">DISPLAY WS-ITEM</code></pre></td>
+              <td>The items in the group, one by one.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Qualified names</th>
+              <td><pre><code data-no="Qualified data name" data-as="statement">MOVE WS-ITEM-NO OF WS-ITEM TO WS-QTY</code></pre></td>
+              <td><pre><code data-ok="statement">MOVE WS-ITEM-NO TO WS-QTY</code></pre></td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Subscripts and parts of a text</th>
+              <td><pre><code data-no="Subscript or reference modification" data-as="statement">DISPLAY WS-NAME (1:3)</code></pre></td>
+              <td>Keep the parts in items of their own.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Mixing text and numbers</th>
+              <td><pre><code data-no="Alphanumeric to numeric MOVE" data-as="statement">MOVE WS-NAME TO WS-QTY</code></pre></td>
+              <td><code>ACCEPT</code> straight into a numeric item, and compare like with like.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Class tests</th>
+              <td><pre><code data-no="IS NUMERIC" data-as="statement">IF WS-NAME IS NUMERIC DISPLAY 'YES' END-IF</code></pre></td>
+              <td>No direct replacement. <code>ACCEPT</code> into a numeric item always leaves a number in it.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Text statements</th>
+              <td><pre><code data-no="STRING" data-as="statement">STRING WS-NAME DELIMITED BY SPACE
+    INTO WS-CITY</code></pre><p class="also">Also: <code>UNSTRING</code>, <code>INSPECT</code></p></td>
+              <td><code>DISPLAY</code> with several values.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Functions</th>
+              <td><pre><code data-no="FUNCTION" data-as="statement">MOVE FUNCTION UPPER-CASE(WS-NAME) TO WS-CITY</code></pre></td>
+              <td>None is supported yet. Write calculations out.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>SEARCH</code> and other <code>SET</code></th>
+              <td><pre><code data-no="SET" data-as="statement">SET WS-INDEX TO 1</code></pre></td>
+              <td><pre><code data-ok="statement">MOVE 1 TO WS-COUNTER</code></pre></td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Date and time</th>
+              <td><pre><code data-no="ACCEPT FROM" data-as="statement">ACCEPT WS-DATE FROM DATE</code></pre></td>
+              <td><code>ACCEPT</code> the date as input.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>RETURN-CODE</code></th>
+              <td><pre><code data-no="RETURN-CODE" data-as="statement">MOVE 8 TO RETURN-CODE</code></pre></td>
+              <td><code>DISPLAY</code> a message.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Copybooks</th>
+              <td><pre><code data-no="COPY" data-as="statement">COPY CUSTREC.</code></pre></td>
+              <td>Paste the text into the program.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Subprograms</th>
+              <td><pre><code data-no="CALL" data-as="statement">CALL 'TAXCALC' USING WS-TOTAL</code></pre><p class="also">Also: <code>CANCEL</code>, <code>LINKAGE SECTION</code>, <code>EXIT PROGRAM</code></p></td>
+              <td>A paragraph and <code>PERFORM</code>, with everything in one program.</td>
+              <td><span class="badge planned">Planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Dividing in a condition</th>
+              <td><pre><code data-no="Division in a condition" data-as="statement">IF WS-PRICE / WS-QTY &gt; 5 DISPLAY 'HIGH' END-IF</code></pre></td>
+              <td>Calculate first. Dividing by a number such as <code>2</code> is fine. <pre><code data-ok="statement">COMPUTE WS-TOTAL = WS-PRICE / WS-QTY
+IF WS-TOTAL &gt; 5 DISPLAY 'HIGH' END-IF</code></pre></td>
+              <td><span class="badge">Not planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">A paragraph that performs itself</th>
+              <td><pre><code data-no="Recursive PERFORM" data-as="recursive">PERFORM MAIN-PARA</code></pre></td>
+              <td>A loop.</td>
+              <td><span class="badge">Not planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>CORRESPONDING</code></th>
+              <td><pre><code data-no="MOVE CORRESPONDING" data-as="statement">MOVE CORRESPONDING WS-ITEM TO WS-ORDER</code></pre></td>
+              <td>One <code>MOVE</code> for each item.</td>
+              <td><span class="badge">Not planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>DISPLAY … UPON</code></th>
+              <td><pre><code data-no="DISPLAY UPON" data-as="statement">DISPLAY WS-QTY UPON CONSOLE</code></pre></td>
+              <td><pre><code data-ok="statement">DISPLAY WS-QTY</code></pre></td>
+              <td><span class="badge">Not planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>STOP</code> with a text</th>
+              <td><pre><code data-no="STOP literal" data-as="statement">STOP 'PRESS ENTER'</code></pre></td>
+              <td><pre><code data-ok="statement">DISPLAY 'DONE'
+STOP RUN</code></pre></td>
+              <td><span class="badge">Not planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row"><code>DECIMAL-POINT IS COMMA</code></th>
+              <td><pre><code data-no="DECIMAL-POINT IS COMMA" data-as="configuration">SPECIAL-NAMES.
+    DECIMAL-POINT IS COMMA.</code></pre><p class="also">Also: <code>COLLATING SEQUENCE</code>, <code>WITH DEBUGGING MODE</code>, <code>SYMBOLIC CHARACTERS</code></p></td>
+              <td>A point: <code>1.5</code>.</td>
+              <td><span class="badge">Not planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Database and transactions</th>
+              <td><pre><code data-no="EXEC SQL" data-as="statement">EXEC SQL SELECT 1 INTO :WS-QTY FROM T END-EXEC</code></pre></td>
+              <td>Not possible here.</td>
+              <td><span class="badge">Not planned</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Rare statements</th>
+              <td><pre><code data-no="ALTER" data-as="statement">ALTER PRINT-LINE TO PROCEED TO LAST-LINE</code></pre><p class="also">Also: <code>REPLACE</code>, <code>DECLARATIVES</code>, <code>USE</code>, <code>ENTRY</code>, <code>EXHIBIT</code>, <code>TRANSFORM</code>, <code>GENERATE</code>, <code>INITIATE</code>, <code>TERMINATE</code>, <code>SUPPRESS</code>, <code>SEND</code>, <code>RECEIVE</code>, <code>ENABLE</code>, <code>DISABLE</code>, <code>PURGE</code>, <code>UNLOCK</code>, <code>COMMIT</code>, <code>ROLLBACK</code></p></td>
+              <td>No replacement.</td>
+              <td><span class="badge">Not planned</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
