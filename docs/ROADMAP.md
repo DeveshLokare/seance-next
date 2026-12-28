@@ -13,7 +13,7 @@ Each milestone is one Kiro spec in `.kiro/specs/` and ships on its own.
 | # | Spec | Contents | Needs |
 |---|---|---|---|
 | 1 | [`coverage-and-syntax`](../.kiro/specs/coverage-and-syntax/requirements.md) | coverage report, `EVALUATE`, 88-levels, `ON SIZE ERROR`, `REMAINDER`, abbreviated conditions, `INITIALIZE`, continuation lines, free format | - |
-| 2 | [`byte-storage`](../.kiro/specs/byte-storage/requirements.md) | groups as operands, `REDEFINES`, `COMP`/`COMP-3`/`COMP-5`, edited PICs, qualified names, class conditions, `**` with a variable whole exponent | 1 |
+| 2 | [`byte-storage`](../.kiro/specs/byte-storage/requirements.md) | groups as operands, `REDEFINES`, `COMP`/`COMP-3`/`COMP-5`, edited PICs, qualified names, class conditions, `**` with a variable whole exponent, `PIC A`, several receiving fields | 1 |
 | 3 | [`tables-and-strings`](../.kiro/specs/tables-and-strings/requirements.md) | `OCCURS`, indexes, `SEARCH`, reference modification, `STRING`/`UNSTRING`/`INSPECT`, common functions | 2 |
 | 4 | [`control-flow`](../.kiro/specs/control-flow/requirements.md) | SECTIONs, `PERFORM THRU`, `GO TO`, `EXIT`, `TEST AFTER` | 1 |
 | 5 | [`files-and-copybooks`](../.kiro/specs/files-and-copybooks/requirements.md) | `COPY`, sequential files, `RETURN-CODE`, `SORT`/`MERGE`, relative and indexed files | 2, 3, 4 |
@@ -27,6 +27,10 @@ earlier makes none of them translate sooner.
 
 Changed on 2026-12-27 after that baseline: `RETURN-CODE` moved from 6 to 5, because 9 of the 20 programs use it
 and 7 of them need nothing else from 6, and variable exponents, which no milestone had, were added to 2.
+
+Changed on 2026-12-28 after the NIST run: `PIC A` and arithmetic with several receiving fields, which no milestone
+had, were added to 2. Without them milestones 2 to 6 would unlock 262 of the 458 programs instead of 296.
+Declaratives stay out: they take much work, and none of the 20 generated programs uses them.
 
 ## Rules for every milestone
 
@@ -54,9 +58,9 @@ These apply to all six specs and are not repeated in them.
   Its licence is not stated, so only a splitter and the numbers are here (`baseline/nist/`).
   After milestone 1: 0 of 458 programs translate, 65 % of the statements are supported. Every program writes its
   result to a print file, so none can translate before milestone 5. By the constructs found, milestones 2 to 6
-  unlock at most 0, 0, 4, 226 and 262 programs (cumulative; the report names only the first construct of a statement).
-  What no milestone has yet: declaratives (`USE`, with `DEBUGGING MODE`) hold back 77 more programs, `PIC A` 28,
-  and a `COLLATING SEQUENCE` 10. Arithmetic with several receiving fields occurs in 9 programs.
+  unlock at most 0, 0, 4, 258 and 296 programs (cumulative; the report names only the first construct of a statement).
+  What no milestone has: declaratives (`USE`, with `DEBUGGING MODE`) hold back 78 more programs and a
+  `COLLATING SEQUENCE` 12.
 - **Real programs**: a small set chosen by the project owner. These decide the order of work when they
   disagree with the NIST numbers.
 

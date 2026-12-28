@@ -39,8 +39,26 @@ Bytes map to characters one to one through ISO-8859-1, as in `CobolIO`.
 | B11 | stdout written before a Data_Abort, and the exit status |
 | B12 | `**` with a variable exponent: zero, one, negative, large; base zero, one, negative, many decimals; each with and without a Size_Error_Phrase, in conditions, and inside a longer expression |
 | B13 | digits of long powers (`1.000416667 ** 360`, `1.1 ** 9999`) before and after a further `*` or `/`; run time and result near GnuCOBOL's limits |
+| B14 | `PIC A`: VALUE, MOVE from and to every category, DISPLAY, comparison, ACCEPT and arithmetic with characters that are not letters, with `-debug`; `INITIALIZE` with each category; mixed pictures such as `AA99` and `A9X` |
+| B15 | several receivers for every verb and form: receivers that are operands, repeated receivers, `ROUNDED` on some, a size error in the first, middle, last and in all, division by zero, in both size-error branches |
 
 Preliminary results for B12 (Dev_Image, 2026-12-27): `2 ** -3` is 0.125, `0 ** -1` is 0 without a size error, `0 ** 0` stores 1 and runs the ON SIZE ERROR branch, `-2 ** 3` is -8 and `1.005 ** 480` is 10.957453671 in `V9(9)`. `2 ** 0.5` gives 1.414213562 and `-4 ** 0.5` a size error; fractional exponents stay out of scope.
+
+Preliminary results for B14 (test image, 2026-12-28, without `-debug`): `MOVE '1-c'` and `ACCEPT` of `1$ x` store the characters as they are. Moves between `PIC A` and numeric items, numeric literals or `ZERO` are "invalid MOVE statement". `INITIALIZE` gives spaces; `REPLACING ALPHANUMERIC` leaves the item alone and `REPLACING ALPHABETIC` sets it. `MOVE 7` to `PIC AA99` gives `7` and three spaces. `cobc` also compiles a comparison of `PIC A` with a number (Requirement 7.6).
+
+Preliminary results for B15, with A `PIC 99` = 95, B `PIC 999` = 95, N `PIC 9` = 2:
+
+| Statement | Result |
+|---|---|
+| `SUBTRACT A FROM A B` | A 0, B 95: A is read again |
+| `SUBTRACT A 1 FROM A B` | A 1, B 1: the sum 96 is computed once (unsigned items drop the sign) |
+| `MULTIPLY N BY N A B` | N 4, A 80, B 380: N is read again |
+| `DIVIDE N INTO N A B` | N 1, A 95, B 95: N is read again |
+| `MULTIPLY N BY 3 GIVING N A B` | 6 in all three: computed once |
+| `COMPUTE N A B = N + 1` | 3 in all three: computed once |
+| `ADD 99 N GIVING A B` with a Size_Error_Phrase | A stays 95, B 101, only the ON SIZE ERROR branch |
+| `COMPUTE A B = 60 / Z`, Z zero | both unchanged, with and without the phrase |
+| `DIVIDE ... GIVING A B REMAINDER N` | "unexpected REMAINDER" |
 
 ## Why the reference is built with `-debug`
 
@@ -79,6 +97,16 @@ A plain `COMP` or `COMP-3` item uses `CobolNumeric`, because without a byte view
 
 `CobolMath.power(BigDecimal, BigDecimal)` stands next to the v1 method, which stays for literal exponents so that existing Java does not change. A positive whole exponent multiplies exactly as far as GnuCOBOL does; a negative one divides 1 by the positive power with the digits of `CobolMath.divide`, if B12 confirms it. The size-error flag for `0 ** 0` cannot be a thrown `SizeError`, because the value is stored as well. The Validator today rejects `X ** 0` together with a Size_Error_Phrase for this reason; that rule goes away when the flag exists, or is widened to every exponent that can be zero.
 
+## Alphabetic pictures
+
+`AlphanumericPic` gains the category (alphanumeric or alphabetic) and, for mixed pictures, only the length, because `cobc` treats `AA99` like `X(4)`. The Java uses `CobolAlphanumeric` or `TextField` as for `PIC X`; only the Validator (moves) and `INITIALIZE` look at the category. `PicParser` keeps rejecting `A`, `X` or `9` mixed with editing symbols other than `B 0 /`.
+
+## Several receivers
+
+Every arithmetic AST record holds a `List<RoundTarget>`, as `AddTo` does today, and `ADD ... TO ... GIVING` becomes an `AddGiving` with one more addend. The emitter reuses the code of `AddTo`: a temporary for a result that is computed once, one store per receiver, and one flag for the size error. With a single receiver it writes the same Java as before. The quotient of `DIVIDE` and the value of `COMPUTE` must be computed before the first store, so a division by zero leaves every receiver alone.
+
+`MOVE` and `ADD ... TO` already take several receivers and do not change.
+
 ## Names
 
 `Identifier` gains `List<String> qualifiers`. After resolution every reference carries the identity of its `DataItem`, and the emitter, schema and name map use that identity instead of the bare name. This replaces every `Map<String, DataItem>` in `JavaEmitter`, `SchemaBuilder` and `Validator`. In API maps the key stays the bare name when it is unique and becomes `NAME OF GROUP` when it is not.
@@ -92,6 +120,7 @@ A plain `COMP` or `COMP-3` item uses `CobolNumeric`, because without a byte view
 5. **Aliasing.** After a store through one view, every overlapping view decodes the same bytes. *5.2*
 6. **Differential** with `cobc -debug`. *8.2*
 7. **Powers match `cobc`** for random bases and whole exponents, also inside longer expressions. *9.3, 9.4*
+8. **Receivers match `cobc`** for every verb, with receivers that are operands and sizes that overflow in some of them. *11.2 to 11.5*
 
 ## Risks
 

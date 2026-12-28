@@ -10,8 +10,8 @@ Two preparations with no visible change (the Checked_Build and identity-based na
   - [ ] 1.1 Run every existing probe and sample with and without `-debug` in the Dev_Image
     - **Stop and ask the user** if any output differs
     - _Requirements: 1.3_
-  - [ ] 1.2 Write and record probes B1 to B13; correct this spec where they disagree
-    - _Requirements: 1.1, 9.3, 9.4_
+  - [ ] 1.2 Write and record probes B1 to B15; correct this spec where they disagree
+    - _Requirements: 1.1, 9.3, 9.4, 10.2–10.4, 11.2–11.5_
   - [ ] 1.3 Compile the reference with `-debug`; check the per-run timings against the performance test
     - _Requirements: 1.2_
 
@@ -69,4 +69,18 @@ Two preparations with no visible change (the Checked_Build and identity-based na
   - [ ] 7.2 Validator, emitter, size-error flag for `0 ** 0`, inputs, program generator and mutants
     - _Requirements: 9.1, 9.2, 9.4, 9.6, 9.7_
 
-- [ ] 8. Sample `invoice-line` (packed amounts, edited output, a redefined date) and the definition of done from `docs/ROADMAP.md`
+- [ ] 8. Several receiving fields
+  - Needs only task 1, so it can be built at any point of this milestone
+  - [ ] 8.1 AST, parser, `CobolPrinter` and Validator for lists of receivers in every arithmetic verb, and `ADD ... TO ... GIVING`
+    - _Requirements: 11.1, 11.6_
+  - [ ] 8.2 Emitter, with unchanged Java for one receiver; program generator, mutants and Property 8
+    - _Requirements: 11.2–11.5, 11.7, 11.8_
+
+- [ ] 9. Alphabetic and mixed pictures
+  - Needs task 1; `IS ALPHABETIC` comes with task 4.4 and edited pictures with 4.3
+  - [ ] 9.1 `PicParser`, category, Validator rules for MOVE, and `INITIALIZE REPLACING ALPHABETIC`
+    - _Requirements: 10.1, 10.3, 10.4_
+  - [ ] 9.2 Emitter, inputs, program generator
+    - _Requirements: 10.2, 10.5_
+
+- [ ] 10. Sample `invoice-line` (packed amounts, edited output, a redefined date) and the definition of done from `docs/ROADMAP.md`

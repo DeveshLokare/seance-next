@@ -2,7 +2,7 @@
 
 ## Introduction
 
-Milestone 2 of `docs/ROADMAP.md`. In v1 every elementary item is its own Java object, so nothing can look at the bytes of a record. This spec adds byte-backed storage for the records that need it, and the constructs that depend on it: groups as operands, `REDEFINES`, binary and packed usages, edited pictures, qualified names and class conditions. It also adds powers with a variable exponent, which need no bytes but occur in the usual loan and savings formulas. Tables, files and `CALL` build on it.
+Milestone 2 of `docs/ROADMAP.md`. In v1 every elementary item is its own Java object, so nothing can look at the bytes of a record. This spec adds byte-backed storage for the records that need it, and the constructs that depend on it: groups as operands, `REDEFINES`, binary and packed usages, edited pictures, qualified names and class conditions. It also adds powers with a variable exponent, which need no bytes but occur in the usual loan and savings formulas. Two small gaps of milestone 1 that the NIST suite showed are closed here too: alphabetic pictures (`PIC A`) and arithmetic with several receiving fields. Tables, files and `CALL` build on it.
 
 Programs that do not need bytes keep today's Java.
 
@@ -17,6 +17,7 @@ Out of scope: `OCCURS`, reference modification, file records, `COMP-1`/`COMP-2`,
 - **Checked_Build**: The reference program compiled with `cobc -x -debug`, which stops with a non-zero status on invalid data instead of continuing with undefined results.
 - **Data_Abort**: The end of a program with a non-zero status because a run-time check failed.
 - **Edited_Item**: An item whose PIC has editing symbols.
+- **Alphabetic_Item**: An item whose PIC consists of `A` only.
 
 ## Requirements
 
@@ -127,3 +128,30 @@ Out of scope: `OCCURS`, reference modification, file records, `COMP-1`/`COMP-2`,
 5. IF a power would need more digits or time than a limit set from the Probes, THEN THE Generated_Program SHALL raise a size error only where GnuCOBOL does; a case in which GnuCOBOL gives a result that the Runtime cannot SHALL be rejected or documented, never silently different.
 6. THE Input_Generator SHALL give items used in an exponent small values, zero and, when signed, negative values.
 7. THE program generator and `JavaMutator` SHALL cover variable exponents, and constant folding of literal powers SHALL stay as it is.
+
+### Requirement 10: Alphabetic and mixed pictures
+
+**User Story:** As a developer, I want `PIC A(20)` accepted, so that programs that declare names as alphabetic translate.
+
+#### Acceptance Criteria
+
+1. THE Front_End SHALL accept pictures made only of `A` (an Alphabetic_Item), and pictures that mix `A`, `X` and `9`, which are alphanumeric with one character per symbol.
+2. THE Generated_Program SHALL store, display and compare an Alphabetic_Item as an alphanumeric item of the same length. `cobc` does not check the characters: `1-c` can be moved or accepted into it.
+3. IF a numeric item, a numeric literal or `ZERO` is moved to an Alphabetic_Item, or an Alphabetic_Item to a numeric item, THEN THE Validator SHALL throw a ParseException, as `cobc` does.
+4. `INITIALIZE` SHALL set an Alphabetic_Item to spaces; with `REPLACING`, only the category `ALPHABETIC` SHALL change it, and THE Front_End SHALL accept that category.
+5. THE Input_Generator SHALL give Alphabetic_Items the inputs of alphanumeric items, including characters that are not letters, so that both branches of `IS ALPHABETIC` are reached.
+
+### Requirement 11: Several receiving fields
+
+**User Story:** As a developer, I want `ADD 1 N GIVING A B` and `COMPUTE A B = ...` accepted, so that every arithmetic statement takes a list of receivers, as `ADD ... TO` already does.
+
+#### Acceptance Criteria
+
+1. THE Front_End SHALL accept one or more receiving fields, each with its own `ROUNDED`, in `ADD ... GIVING`, `ADD ... TO ... GIVING`, `SUBTRACT ... FROM`, `SUBTRACT ... GIVING`, `MULTIPLY ... BY`, `MULTIPLY ... GIVING`, `DIVIDE ... INTO`, `DIVIDE ... GIVING` and `COMPUTE`.
+2. WITH `GIVING` and in `COMPUTE`, THE Generated_Program SHALL compute the result once and store it in each receiver in source order, so that a receiver that is also an operand does not change the later ones.
+3. WITHOUT `GIVING`, `MULTIPLY`, `DIVIDE` and `SUBTRACT` with a single operand SHALL read that operand again for each receiver; `SUBTRACT` with several operands SHALL add them up once. This is the rule that `ADD ... TO` follows (probe S20).
+4. WHEN the result does not fit one receiver, only that receiver SHALL keep its value; the others SHALL be stored, and the ON SIZE ERROR branch SHALL run once after all of them. The NOT branch SHALL run only if every receiver was stored.
+5. WHEN `DIVIDE` or `COMPUTE` divides by zero, every receiver SHALL keep its value.
+6. IF `REMAINDER` is used with several quotients, THEN THE Front_End SHALL throw a ParseException, as `cobc` does.
+7. THE Java of statements with one receiver SHALL NOT change.
+8. THE program generator SHALL produce lists of receivers, including receivers that are operands and repeated receivers, and THE `JavaMutator` SHALL offer its existing arithmetic and size-error mutants in them.
