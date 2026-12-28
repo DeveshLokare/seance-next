@@ -9,7 +9,7 @@ Part of the rules in `cobol-semantics.md`, which is always loaded. GnuCOBOL wins
 
 ## Verified against GnuCOBOL
 Checked with **GnuCOBOL 3.2.0** in the Docker dev image (`Dockerfile.dev`: `eclipse-temurin:21-jdk`, apt package `gnucobol3`; `cobc -x`, default dialect, fixed format) on 2026-12-04, with the probes in `verification/` (`scripts/run-probes`). The spec assumed Ubuntu would give 3.1.2; the image actually gives 3.2.0. The local MSYS2 build is also 3.2.0 and differs only where noted. **The Docker result is the one the runtime follows.** Row ids are the probe names in `verification/`.
-Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7g, S10c, S11b to S11h, S18 to S21b, S5p, S15b, S22 and N19d on 2026-12-27 in the same image, for `coverage-and-syntax`; S23 to S24e on 2026-12-28.
+Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7g, S10c, S11b to S11h, S18 to S21b, S5p, S15b, S22 and N19d on 2026-12-27 in the same image, for `coverage-and-syntax`; S23 to S25d on 2026-12-28.
 
 | Row | Behaviour | Probe output (Docker, GnuCOBOL 3.2.0) | Status |
 |---|---|---|---|
@@ -141,6 +141,10 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7
 | S24c | `WITH DEBUGGING MODE` | lines with `D` in column 7 run | VERIFIED: rejected by Séance, **corrected**: v1 ignored it |
 | S24d | switch status, symbolic character and class of SPECIAL-NAMES in use | `[OFF]`, `[*]`, `[VOWEL]` | VERIFIED: rejected by Séance |
 | S24e | names of computers and devices, currency sign, unused alphabet and class | no effect | VERIFIED |
+| S25 | two items and two paragraphs of the same name, not used | accepted; both paragraphs run by falling through | VERIFIED: rejected by Séance as unsupported |
+| S25b | `DISPLAY` of such an item without qualification | "'A' is ambiguous; needs qualification" | VERIFIED: COMPILE ERROR |
+| S25c | AUTHOR, REMARKS and SECURITY with an apostrophe, `(`, `@`, `#`, 22 digits | any text is accepted | VERIFIED, **corrected**: v1 rejected such text |
+| S25d | paragraphs `10` and `010`; `ADD N ZERO 1`, `SUBTRACT N FROM ZERO` | two different paragraphs; `[+006]`, `[-006]` | VERIFIED: rejected by Séance as unsupported |
 | S11 | levels 02 and 03, FILLER, unnamed item, EXIT paragraph, END PROGRAM | `[A][D]` | VERIFIED |
 | S11b | EXIT paragraphs as targets of every PERFORM and of fall-through, with extra periods; END PROGRAM over two lines, in quotes, then comments | `I 4`, `NEXT`, `LAST` | VERIFIED |
 | S11c | `END PROGRAM p-s11c.` for `P-S11C` | "END PROGRAM 'p-s11c' is different from PROGRAM-ID 'P-S11C'" | VERIFIED: COMPILE ERROR |

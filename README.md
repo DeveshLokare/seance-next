@@ -138,7 +138,8 @@ modification, `**` with a variable exponent, a second program in the same source
 condition unless the divisor is a non-zero literal, class conditions (`IS NUMERIC`), special registers
 (`RETURN-CODE`, `TALLY`), and the entries of the CONFIGURATION SECTION that change a program (`DECIMAL-POINT IS COMMA`,
 `COLLATING SEQUENCE`, `WITH DEBUGGING MODE`, `CONSOLE IS CRT`, `NUMERIC SIGN`, `SYMBOLIC CHARACTERS`, switches); its other
-entries are skipped. A few forms that GnuCOBOL 3.2.0 itself gets wrong, such as an `EXIT` directly
+entries are skipped. `DECLARATIVES`, `REPLACE`, `ALTER`, numeric paragraph names, `STOP` with a literal, and two items or
+paragraphs of the same name are not supported either. A few forms that GnuCOBOL 3.2.0 itself gets wrong, such as an `EXIT` directly
 in front of the next `WHEN`, are rejected as well. The full rules, with every behaviour checked against
 GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-semantics.md) and the `semantics-*.md` files
 next to it.

@@ -17,7 +17,7 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
     - Check that every line of the old file is in exactly one new file
     - _Requirements: 1.3_
 
-- [ ] 2. Coverage report
+- [x] 2. Coverage report
   - [x] 2.1 Add `construct()` to `UnsupportedFeatureException`
     - All existing tests pass unmodified, apart from the constructor calls
     - _Requirements: 2.8_
@@ -29,8 +29,8 @@ Every task ends with `mvn -q clean verify` passing (or the fast tests when `cobc
     - _Requirements: 2.9_
   - [x] 2.5 API field and UI list, with API tests and an entry in `docs/UI-CHECKLIST.md`
     - _Requirements: 3.1–3.4_
-  - [ ] 2.6 Baseline: run the script on the chosen real programs and on the NIST suite; record the numbers in `KIRO_NOTES.md`
-    - Done with 20 generated programs in `baseline/` (no real ones were at hand); the NIST suite is still open
+  - [x] 2.6 Baseline: run the script on the chosen real programs and on the NIST suite; record the numbers in `KIRO_NOTES.md`
+    - Done with 20 generated programs in `baseline/` (no real ones were at hand) and with the NIST suite (`baseline/nist/`)
     - **Stop and review the milestone order with the user** using these numbers
     - _Requirements: 2.9_
 

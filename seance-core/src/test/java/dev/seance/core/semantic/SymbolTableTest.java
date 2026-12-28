@@ -11,6 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import dev.seance.core.ParseException;
+import dev.seance.core.UnsupportedFeatureException;
 import dev.seance.core.ast.NumericPic;
 import dev.seance.core.ast.Program;
 
@@ -38,7 +39,7 @@ class SymbolTableTest {
     @Test
     void duplicateDataNamesAreReportedAtTheSecondDeclaration() {
         Program p = parse(source(List.of("01 G.", "   05 DUP PIC 9.", "   05 SPARE PIC 9.", "77 DUP PIC 9."), "STOP RUN."));
-        ParseException e = catchThrowableOfType(ParseException.class, () -> new SymbolTable(p));
+        UnsupportedFeatureException e = catchThrowableOfType(UnsupportedFeatureException.class, () -> new SymbolTable(p));
         assertThat(e.getMessage()).contains("DUP");
         assertThat(e.line()).isEqualTo(D + 3);
         assertThat(e.column()).isEqualTo(11);
@@ -47,7 +48,7 @@ class SymbolTableTest {
     @Test
     void duplicateNestedDataNames() {
         Program p = parse(source(List.of("01 A.", "   05 X PIC 9.", "01 B.", "   05 X PIC 9."), "STOP RUN."));
-        ParseException e = catchThrowableOfType(ParseException.class, () -> new SymbolTable(p));
+        UnsupportedFeatureException e = catchThrowableOfType(UnsupportedFeatureException.class, () -> new SymbolTable(p));
         assertThat(e.line()).isEqualTo(D + 3);
         assertThat(e.column()).isEqualTo(14);
     }
@@ -55,7 +56,7 @@ class SymbolTableTest {
     @Test
     void duplicateParagraphNames() {
         Program p = parse(source(List.of("77 N PIC 9."), "P1.", "CONTINUE.", "  P1.", "STOP RUN."));
-        ParseException e = catchThrowableOfType(ParseException.class, () -> new SymbolTable(p));
+        UnsupportedFeatureException e = catchThrowableOfType(UnsupportedFeatureException.class, () -> new SymbolTable(p));
         assertThat(e.getMessage()).contains("P1");
         assertThat(e.line()).isEqualTo(D + 1 + 1 + 2);
         assertThat(e.column()).isEqualTo(10);

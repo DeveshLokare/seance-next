@@ -40,7 +40,9 @@ public final class Parser {
         try {
             return program();
         } catch (ParseException e) {
-            cursor.stop(e);
+            if (!cursor.behindCopybook() || cursor.current().type() != TokenType.EOF) { // else the rest is in the copybook
+                cursor.stop(e);
+            }
         }
         return null;
     }
@@ -53,6 +55,11 @@ public final class Parser {
     /** Whether a scan skipped the token at this position as part of an unsupported construct. */
     boolean wasSkipped(int line, int column) {
         return cursor.wasSkipped(line, column);
+    }
+
+    /** Whether the token at this position belongs to a comment entry such as AUTHOR. */
+    boolean isComment(int line, int column) {
+        return cursor.isComment(line, column);
     }
 
     private Program program() {
@@ -82,6 +89,8 @@ public final class Parser {
     public Token currentToken() {
         return cursor == null ? null : cursor.current();
     }
+
+    private static final Set<String> PROGRAM_ATTRIBUTES = Set.of("INITIAL", "COMMON", "RECURSIVE");
 
     private String programId;
     /** The program name in the case of the source. */
@@ -137,14 +146,24 @@ public final class Parser {
         c.advance();
         programId = name.text();
         writtenId = name.raw();
+        int attribute = c.peek().isWord("IS") ? 1 : 0;
+        if (PROGRAM_ATTRIBUTES.contains(c.peek(attribute).text())) {
+            report(c, TokenCursor.unsupported(c.peek(attribute), "PROGRAM-ID ... " + c.peek(attribute).text()));
+            skipPhrase(c);
+        }
         c.expectPeriod("after the program name");
 
         while (c.peek().type() == TokenType.WORD && Keywords.IGNORABLE_ID_PARAGRAPHS.contains(c.peek().text())) {
             Token header = c.advance();
             c.expectPeriod("after " + header.text());
-            // Comment entry: skip everything up to the next header.
-            while (!c.atEof() && !atIdentificationParagraph(c) && !atDivisionHeader(c)) {
-                c.advance();
+            // Comment entry: skip everything up to the next header, also text that is no COBOL (probe S25c).
+            int from = c.position();
+            try {
+                while (!c.atEof() && !atIdentificationParagraph(c) && !atDivisionHeader(c)) {
+                    c.advance();
+                }
+            } finally {
+                c.markComment(from);
             }
         }
     }

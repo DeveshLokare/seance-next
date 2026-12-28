@@ -28,7 +28,7 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   - Multi-line commands do not run reliably through the agent's PowerShell tool; put longer scripts in
     a `.ps1` file and run that.
 - Next version: batch COBOL-85 in six milestones (`docs/ROADMAP.md`). Spec `coverage-and-syntax` (milestone 1):
-  all tasks done except 2.6: the baseline ran on 20 generated programs (`baseline/`), the NIST suite is still open. Tasks 1 (probes S1 to S11,
+  all tasks done. The baseline ran on 20 generated programs (`baseline/`) and on the NIST suite (`baseline/nist/README.md` says how to repeat it). Tasks 1 (probes S1 to S11,
   steering split into `semantics-*.md`), 2 (coverage report), 3 (source formats, separators), 4 (data entries, 88-levels, constants), 5 (abbreviated conditions,
   EVALUATE, NEXT SENTENCE), 6 (ON SIZE ERROR, REMAINDER), 7 (INITIALIZE, EXIT, END PROGRAM), 8 (verification) and 9 (the sample `ticket-pricing`) done; next is milestone 2, `byte-storage`. A new AST node breaks the switches in `GeneratorSanityTest`, `SampleCoverageTest` and
   `InputGeneratorProperties`; extend `ProgramArbitraries` in the same task.

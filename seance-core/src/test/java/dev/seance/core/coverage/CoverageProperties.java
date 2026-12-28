@@ -156,6 +156,10 @@ class CoverageProperties {
             "MOVE ZZ-T(3) TO ZZ-A",
             "MOVE ZZ-T (3) TO ZZ-A",
             "MOVE 16 TO RETURN-CODE",
+            "STOP 'X'",
+            "ADD ZZ-A ZERO 5 GIVING ZZ-B ON SIZE ERROR|DISPLAY 'S' END-ADD",
+            "ENABLE INPUT ZZ-A WITH KEY 'K'",
+            "ACCEPT ZZ-A MESSAGE COUNT",
             "IF ZZ-A IS NOT NUMERIC OR ZZ-B = 1|DISPLAY 'A' ELSE|DISPLAY 'B'|END-IF",
             "PERFORM UNTIL (ZZ-A ALPHABETIC)|DISPLAY 'L'|END-PERFORM",
             "EVALUATE ZZ-A (1:2) WHEN NUMERIC|DISPLAY 'A' WHEN OTHER|DISPLAY 'B' END-EVALUATE",
@@ -174,6 +178,11 @@ class CoverageProperties {
             "01 ZD# PIC ZZ9.|   88 ZC# VALUE 5.",
             "01 ZD# PIC S9(5) COMP-3 VALUE ZERO.",
             "COPY ZB# REPLACING ==:TAG:== BY ==ZT#==.",
+            "REPLACE ==:TAG:== BY ==ZT#==.",
+            "77 COPY ZB#. VALUE 5.",
+            "01 ZD# PIC S9 TRAILING SEPARATE.",
+            "01 ZD# IS EXTERNAL.|   05 ZE# PIC 9.",
+            "01 ZD# USAGE IS INDEX.|   05 ZE#.|   05 ZF#.",
             "COPY ZB# REPLACING ==01 :TAG:-REC.==|   BY ==01 ZT#-REC.==.",
             "01 ZD# OCCURS 5 TIMES INDEXED BY ZI#.|   05 ZE# PIC 9.|   05 ZF# PIC X.",
             "01 ZD# REDEFINES ZX.|   05 ZE# PIC 9.");
@@ -232,6 +241,10 @@ class CoverageProperties {
             lines.addAll(at, text.stream().map(l -> "       " + l).toList());
             insertedAt.replaceAll(line -> line + text.size());
             insertedAt.add(at + 3);
+        }
+        if (r.nextInt(4) == 0) { // text that no rule reads
+            lines.add(2, "       AUTHOR. JOHN'S (OLD CODE @ 1234567890123456789012.");
+            insertedAt.replaceAll(line -> line + 1);
         }
         insertedAt.sort(null);
         return new Inserted(lines, insertedAt);

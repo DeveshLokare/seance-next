@@ -173,7 +173,23 @@ class UnsupportedConstructsTest {
                 proc("NOT class condition in WHEN", "EVALUATE N WHEN NOT NUMERIC CONTINUE.", "NUMERIC", "IS NUMERIC"),
                 proc("IS class condition in WHEN", "EVALUATE N WHEN IS NOT NUMERIC CONTINUE.", "NUMERIC", "IS NUMERIC"),
                 proc("class condition as subject", "EVALUATE X NUMERIC WHEN TRUE CONTINUE.", "NUMERIC", "IS NUMERIC"),
+                proc("STOP literal", "STOP 'WAIT'.", "'WAIT'", "STOP literal"),
+                proc("ZERO as an addend", "ADD N ZERO GIVING N.", "ZERO", "ZERO as an operand"),
+                proc("ZEROES as a minuend", "SUBTRACT N FROM ZEROES GIVING N.", "ZEROES", "ZEROES as an operand"),
+                proc("ACCEPT MESSAGE COUNT", "ACCEPT N MESSAGE COUNT.", "MESSAGE", "MESSAGE COUNT"),
+                proc("ACCEPT COUNT", "ACCEPT N COUNT.", "COUNT", "MESSAGE COUNT"),
+                proc("numeric paragraph", "10", "numeric paragraph name 10", 1, "DISPLAY N.", "10.", "DISPLAY N."),
+                proc("numeric section", "00", "numeric paragraph name 00", 1, "DISPLAY N.", "00 SECTION 50.", "P1."),
+                proc("PERFORM of a numeric paragraph", "10", "numeric paragraph name 10", 0, "PERFORM 10.", "10.", "DISPLAY N."),
+                proc("REPLACE statement", "REPLACE ==A== BY ==B==.", "REPLACE", "REPLACE statement"),
+                proc("DECLARATIVES", "DECLARATIVES.", "DECLARATIVES", "DECLARATIVES"),
+                data("IS EXTERNAL", "01 E PIC X IS EXTERNAL.", "EXTERNAL", "EXTERNAL"),
+                data("TRAILING without SIGN", "01 E PIC S9 TRAILING SEPARATE.", "TRAILING", "SIGN clause"),
+                data("duplicate item", "01 E. 05 GC PIC 9.", "GC", "Duplicate data name GC (first declared at line 8)"),
                 // validator
+                proc("duplicate paragraph", "P2.", "Duplicate paragraph name P2", 3, "DISPLAY N.", "P2.", "DISPLAY N.",
+                        "P2.", "DISPLAY N."),
+                proc("LINE-COUNTER", "DISPLAY LINE-COUNTER.", "LINE-COUNTER", "special register LINE-COUNTER"),
                 proc("RETURN-CODE", "MOVE 8 TO RETURN-CODE.", "RETURN-CODE", "special register RETURN-CODE"),
                 proc("RETURN-CODE in a condition", "IF RETURN-CODE > 4 CONTINUE END-IF.", "RETURN-CODE", "register"),
                 proc("TALLY", "ADD 1 TO TALLY.", "TALLY", "special register TALLY"),
@@ -185,7 +201,8 @@ class UnsupportedConstructsTest {
                 proc("alphanumeric vs numeric comparison", "IF X = N CONTINUE END-IF.", "X =", "Comparing"),
                 proc("sign test on alphanumeric", "IF X IS POSITIVE CONTINUE END-IF.", "X IS", "sign condition")));
         for (String verb : List.of("GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN",
-                "CLOSE", "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET")) {
+                "CLOSE", "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET", "USE", "SEND", "RECEIVE",
+                "ENABLE", "DISABLE", "SUPPRESS", "EXHIBIT", "TRANSFORM", "UNLOCK")) {
             cases.add(proc(verb + " statement", verb, verb, 1, "DISPLAY N", "   " + verb + " SOMETHING."));
         }
         return cases.stream().map(Arguments::of);

@@ -586,7 +586,8 @@ class ParserTest {
 
         @Test
         void stopWithoutRun() {
-            error(proc("STOP 'X'."), ParseException.class, P, 13);
+            error(proc("STOP X."), ParseException.class, P, 13);
+            error(proc("STOP 'X'."), UnsupportedFeatureException.class, P, 13);
         }
 
         @Test

@@ -23,6 +23,8 @@ final class TokenCursor {
     private final CoverageCollector coverage;
     private Token stoppedAt;
     private final Set<Long> skipped = new HashSet<>();
+    private final Set<Long> comments = new HashSet<>();
+    private Set<String> numericParagraphs;
 
     TokenCursor(List<Token> tokens) {
         this(tokens, null);
@@ -36,10 +38,10 @@ final class TokenCursor {
         this.tokens = tokens;
     }
 
-    /** The current token. A COPY word is rejected as soon as the parser reaches it (Req 16.3). */
+    /** The current token. A COPY or REPLACE word is rejected as soon as the parser reaches it (Req 16.3). */
     Token peek() {
         Token t = tokens.get(pos);
-        if (t.isWord("COPY")) {
+        if (t.isWord("COPY") || t.isWord("REPLACE")) {
             throw copy(t);
         }
         return t;
@@ -60,6 +62,39 @@ final class TokenCursor {
 
     int position() {
         return pos;
+    }
+
+    /** Remembers the tokens from {@code from} up to the current one as a comment, which may hold any text. */
+    void markComment(int from) {
+        for (int i = from; i < pos; i++) {
+            comments.add(position(tokens.get(i).line(), tokens.get(i).column()));
+        }
+    }
+
+    boolean isComment(int line, int column) {
+        return comments.contains(position(line, column));
+    }
+
+    /** The numbers in the source that stand where a paragraph or section name does. */
+    boolean isNumericParagraph(Token t) {
+        if (t.type() != TokenType.NUMERIC_LITERAL) {
+            return false;
+        }
+        if (numericParagraphs == null) {
+            numericParagraphs = new HashSet<>();
+            for (int i = 1; i + 1 < tokens.size(); i++) {
+                if (tokens.get(i).type() == TokenType.NUMERIC_LITERAL && isWhole(tokens.get(i))
+                        && tokens.get(i - 1).type() == TokenType.PERIOD
+                        && (tokens.get(i + 1).type() == TokenType.PERIOD || tokens.get(i + 1).isWord("SECTION"))) {
+                    numericParagraphs.add(tokens.get(i).text());
+                }
+            }
+        }
+        return numericParagraphs.contains(t.text());
+    }
+
+    private static boolean isWhole(Token number) {
+        return number.text().chars().allMatch(ch -> ch >= '0' && ch <= '9');
     }
 
     /** Position of the current token, for the exception boundary. */
@@ -120,6 +155,9 @@ final class TokenCursor {
     }
 
     static UnsupportedFeatureException copy(Token t) {
+        if (t.isWord("REPLACE")) {
+            return unsupported(t, "REPLACE", "The REPLACE statement");
+        }
         return new UnsupportedFeatureException("COPY", "COPY is not supported (copybooks are out of scope)",
                 t.line(), t.column());
     }
@@ -156,6 +194,11 @@ final class TokenCursor {
     }
 
     // ------------------------------------------------------------------ coverage scan
+
+    /** Whether a scan skipped a copybook in front of the current token, which may then be the rest of its text. */
+    boolean behindCopybook() {
+        return coverage != null && coverage.hasCopybookBefore(current().line(), current().column());
+    }
 
     boolean collecting() {
         return coverage != null;

@@ -118,13 +118,36 @@ final class ProcedureParser {
         Token paraName = null;
         List<Statement> current = leading;
 
+        boolean declaratives = c.atWord("DECLARATIVES") && c.peek(1).type() == TokenType.PERIOD;
+        if (declaratives) {
+            UnsupportedFeatureException e = TokenCursor.unsupported(c.peek(), "DECLARATIVES");
+            if (!c.collecting()) {
+                throw e;
+            }
+            c.coverage().unsupported(e);
+            c.advance();
+            c.advance();
+        }
         while (!c.atEof() && !atEndProgram(c)) {
             Token t = c.peek();
+            if (declaratives && t.isWord("END") && c.peek(1).isWord("DECLARATIVES")) {
+                c.advance();
+                c.advance();
+                continue;
+            }
             if (atProgramStart(c)) {
                 secondProgram(c);
                 break;
             }
-            if (t.type() == TokenType.WORD && !Keywords.isReserved(t.text())) {
+            boolean number = c.isNumericParagraph(t);
+            if (number && (c.peek(1).isWord("SECTION") || c.peek(1).type() == TokenType.PERIOD)) {
+                UnsupportedFeatureException e = numericName(t);
+                if (!c.collecting()) {
+                    throw e;
+                }
+                c.coverage().unsupported(e);
+            }
+            if (number || t.type() == TokenType.WORD && !Keywords.isReserved(t.text())) {
                 if (c.peek(1).isWord("SECTION")) {
                     UnsupportedFeatureException e = new UnsupportedFeatureException("PROCEDURE DIVISION section",
                             "SECTIONs in the PROCEDURE DIVISION are not supported ("
@@ -170,6 +193,10 @@ final class ProcedureParser {
         return new Body(leading, paragraphs);
     }
 
+    private static UnsupportedFeatureException numericName(Token t) {
+        return TokenCursor.unsupported(t, "Numeric paragraph name", "The numeric paragraph name " + t.text());
+    }
+
     /** Whether {@code END PROGRAM} comes next. It ends no open sentence: a period has to stand before it. */
     static boolean atEndProgram(TokenCursor c) {
         return c.peek().isWord("END") && c.peek(1).isWord("PROGRAM");
@@ -206,7 +233,7 @@ final class ProcedureParser {
     private List<Statement> sentenceStatements() {
         afterFinding = false;
         List<Statement> statements = statementList();
-        while (afterFinding && (c.atWord("ELSE") || c.atWord("END-IF") || c.atWord("END-PERFORM"))) {
+        while ((afterFinding || c.behindCopybook()) && (c.atWord("ELSE") || c.atWord("END-IF") || c.atWord("END-PERFORM"))) {
             c.advance(); // belongs to a skipped construct
             statements.addAll(statementList());
         }
@@ -391,6 +418,9 @@ final class ProcedureParser {
             case "ACCEPT" -> parseAccept(start);
             case "STOP" -> {
                 c.advance();
+                if (c.peek().type() == TokenType.NUMERIC_LITERAL || c.peek().type() == TokenType.ALPHANUMERIC_LITERAL) {
+                    throw TokenCursor.unsupported(c.peek(), "STOP literal");
+                }
                 if (!c.atWord("RUN")) {
                     throw c.expected("RUN after STOP");
                 }
@@ -667,7 +697,8 @@ final class ProcedureParser {
     private List<Operand> operands(String verb) {
         List<Operand> out = new ArrayList<>();
         out.add(operand("an identifier or numeric literal after " + verb));
-        while (StatementSupport.atIdentifier(c) || c.peek().type() == TokenType.NUMERIC_LITERAL) {
+        while (StatementSupport.atIdentifier(c) || c.peek().type() == TokenType.NUMERIC_LITERAL
+                || StatementSupport.atZero(c)) {
             out.add(operand("an identifier or numeric literal"));
         }
         return out;
@@ -681,6 +712,10 @@ final class ProcedureParser {
         }
         if (StatementSupport.atIdentifier(c)) {
             return StatementSupport.identifier(c);
+        }
+        if (StatementSupport.atZero(c)) {
+            throw TokenCursor.unsupported(t, "ZERO in an arithmetic statement",
+                    t.text() + " as an operand here (write 0)");
         }
         rejectUnsupportedOperandWord(t);
         throw c.expected(expected);
@@ -937,6 +972,9 @@ final class ProcedureParser {
         boolean inline;
         boolean once = false;
         if (t.type() == TokenType.NUMERIC_LITERAL) {
+            if (c.isNumericParagraph(t) && !c.peek(1).isWord("TIMES")) {
+                throw numericName(t);
+            }
             inline = true;
         } else if (t.isWord("UNTIL") || t.isWord("VARYING") || t.isWord("WITH") || t.isWord("TEST")) {
             inline = true;
@@ -1092,6 +1130,9 @@ final class ProcedureParser {
         Identifier target = StatementSupport.identifier(c);
         if (c.atWord("FROM")) {
             throw TokenCursor.unsupported(c.peek(), "ACCEPT FROM");
+        }
+        if (c.atWord("COUNT") || c.atWord("MESSAGE") && c.peek(1).isWord("COUNT")) {
+            throw TokenCursor.unsupported(c.peek(), "ACCEPT MESSAGE COUNT");
         }
         return new Accept(target, verb.line(), verb.column(), text(start));
     }

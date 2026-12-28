@@ -50,18 +50,23 @@ public final class FrontEnd {
     private Program run(String source, Parser parser) {
         SourceNormalizer.Result normalized = normalizer.normalizePartial(source);
         Lexer.LenientResult lexed = lexer.tokenizeLenient(normalized.lines());
-        SeanceException pending = lexed.errors().isEmpty() ? normalized.error() : lexed.errors().get(0);
-        if (pending == null) {
-            return parser.parse(lexed.tokens());
-        }
+        Program program = null;
+        SeanceException parseError = null;
         try {
-            parser.parse(lexed.tokens());
-        } catch (SeanceException parseError) {
-            if (parserFirst(parseError, parser.currentToken(), pending, normalized)) {
-                throw parseError;
-            }
+            program = parser.parse(lexed.tokens());
+        } catch (SeanceException e) {
+            parseError = e;
         }
-        throw pending;
+        SeanceException pending = lexed.errors().stream().filter(e -> !parser.isComment(e.line(), e.column())).findFirst()
+                .orElse(normalized.error());
+        if (parseError != null
+                && (pending == null || parserFirst(parseError, parser.currentToken(), pending, normalized))) {
+            throw parseError;
+        }
+        if (pending != null) {
+            throw pending;
+        }
+        return program;
     }
 
     private static boolean parserFirst(SeanceException parseError, Token reached, SeanceException pending,
@@ -82,21 +87,24 @@ public final class FrontEnd {
         if (hasDecimalComma(lexed.tokens())) {
             lexed = lexer.tokenizeLenient(normalized.lines(), true);
         }
-        for (SeanceException e : lexed.errors()) {
-            if (e instanceof UnsupportedFeatureException u) {
-                coverage.unsupported(u);
-            }
-        }
         Set<Token> copied = Collections.newSetFromMap(new IdentityHashMap<>());
         List<Token> tokens = withoutCopy(lexed.tokens(), coverage, copied);
         Set<List<Integer>> copiedAt = copied.stream().map(t -> List.of(t.line(), t.column())).collect(Collectors.toSet());
         Parser parser = new Parser();
         Program program = parser.scan(tokens, coverage);
 
+        List<SeanceException> errors =
+                lexed.errors().stream().filter(e -> !parser.isComment(e.line(), e.column())).toList();
+        for (SeanceException e : errors) {
+            if (e instanceof UnsupportedFeatureException u) {
+                coverage.unsupported(u);
+            }
+        }
+
         // The scan ends at the first error that no unsupported construct explains. Its order
         // is that of run().
         SeanceException unreadable = normalized.error();
-        for (SeanceException e : lexed.errors()) {
+        for (SeanceException e : errors) {
             // Text inside a skipped construct may be unreadable, but not the text that the construct was found at.
             boolean explained = copiedAt.contains(List.of(e.line(), e.column()))
                     || parser.wasSkipped(e.line(), e.column()) && !coverage.hasFindingAt(e.line(), e.column());
@@ -134,7 +142,7 @@ public final class FrontEnd {
     }
 
     /**
-     * Removes COPY statements; the period stays when it ends an entry or a sentence that began before COPY.
+     * Removes COPY and REPLACE statements; the period stays when it ends an entry or a sentence that began before COPY.
      *
      * @param copied receives the tokens behind each COPY; REPLACING may hold text that is no COBOL, such as {@code :TAG:}
      */
@@ -142,7 +150,7 @@ public final class FrontEnd {
         List<Token> out = new ArrayList<>(tokens.size());
         for (int i = 0; i < tokens.size(); i++) {
             Token t = tokens.get(i);
-            if (!t.isWord("COPY")) {
+            if (!t.isWord("COPY") && !t.isWord("REPLACE")) {
                 out.add(t);
                 continue;
             }

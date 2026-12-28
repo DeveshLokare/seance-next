@@ -67,7 +67,7 @@ class ConditionNameValidationTest {
 
     @Test
     void aNameIsUniqueAcrossItemsConditionsAndParagraphs() {
-        assertThat(error(source(List.of("01 A PIC 9.", "   88 A VALUE 1.")), ParseException.class, 6, 14))
+        assertThat(error(source(List.of("01 A PIC 9.", "   88 A VALUE 1.")), UnsupportedFeatureException.class, 6, 14))
                 .hasMessageContaining("Duplicate data name A");
         assertThat(error(source(List.of("01 A PIC 9.", "   88 B VALUE 1."), "B.", "    STOP RUN."),
                 ParseException.class, 8, 8)).hasMessageContaining("already a condition name");

@@ -19,7 +19,7 @@ Each milestone is one Kiro spec in `.kiro/specs/` and ships on its own.
 | 5 | [`files-and-copybooks`](../.kiro/specs/files-and-copybooks/requirements.md) | `COPY`, sequential files, `RETURN-CODE`, `SORT`/`MERGE`, relative and indexed files | 2, 3, 4 |
 | 6 | [`multi-program`](../.kiro/specs/multi-program/requirements.md) | `CALL`, `LINKAGE SECTION`, `CANCEL`, `RETURN-CODE` of a subprogram | 2, 5 (multi-file upload) |
 
-Milestone 1 is built (2026-12-27); only its run of the NIST suite (task 2.6) is open.
+Milestone 1 is built (2026-12-28).
 
 Milestone 4 does not depend on 2 or 3, so it can move earlier if the coverage report shows that real
 programs need it more. The 20 generated programs in `baseline/` do not: moving 4
@@ -51,6 +51,12 @@ These apply to all six specs and are not repeated in them.
 - **NIST COBOL-85 test suite**: run the coverage report over its programs after each milestone and record
   the share that translates and the share that verifies. Its licence and source are checked before any file
   is added to this repository; until then it stays outside.
+  Its licence is not stated, so only a splitter and the numbers are here (`baseline/nist/`).
+  After milestone 1: 0 of 458 programs translate, 65 % of the statements are supported. Every program writes its
+  result to a print file, so none can translate before milestone 5. By the constructs found, milestones 2 to 6
+  unlock at most 0, 0, 4, 226 and 262 programs (cumulative; the report names only the first construct of a statement).
+  What no milestone has yet: declaratives (`USE`, with `DEBUGGING MODE`) hold back 77 more programs, `PIC A` 28,
+  and a `COLLATING SEQUENCE` 10. Arithmetic with several receiving fields occurs in 9 programs.
 - **Real programs**: a small set chosen by the project owner. These decide the order of work when they
   disagree with the NIST numbers.
 

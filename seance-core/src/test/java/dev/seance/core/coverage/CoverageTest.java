@@ -163,6 +163,35 @@ class CoverageTest {
     }
 
     @Test
+    void formsOfTheNistSuiteDoNotEndTheScan() {
+        CoverageReport r = Seance.coverage(source("IDENTIFICATION DIVISION.", "PROGRAM-ID. T IS INITIAL.",               // 2
+                "REMARKS. THE COMPILER'S ABILITY TO (READ @.", "DATA DIVISION.", "WORKING-STORAGE SECTION.",
+                "01 G. 05 A PIC 9.", "01 H.", "   05 A PIC X.",                                                          // 8
+                "PROCEDURE DIVISION.", "DECLARATIVES.",                                                                 // 10
+                "D-1 SECTION.", "    USE AFTER STANDARD ERROR PROCEDURE ON F.",                                          // 12
+                "D-1-1.", "    DISPLAY A.", "END DECLARATIVES.",
+                "MAIN SECTION.", "00.", "    MOVE 5 TO A PERFORM 00 THRU 10.",                                           // 18
+                "10.", "    ADD 1 ZERO GIVING A STOP 'WAIT' GO TO 00."));                                               // 20
+        assertThat(found(r)).containsExactly("2 PROGRAM-ID ... INITIAL", "8 Duplicate name", "10 DECLARATIVES",
+                "11 PROCEDURE DIVISION section", "12 USE", "16 PROCEDURE DIVISION section", "17 Numeric paragraph name",
+                "18 Numeric paragraph name", "19 Numeric paragraph name", "20 ZERO in an arithmetic statement",
+                "20 STOP literal", "20 GO TO");
+        assertThat(r.stoppedAt()).isEmpty();
+    }
+
+    @Test
+    void theRestOfAProgramMayBeInACopybook() {
+        assertThat(Seance.coverage(source("IDENTIFICATION DIVISION.", "PROGRAM-ID. T.", "ENVIRONMENT DIVISION.",
+                "COPY REST.")).stoppedAt()).isEmpty();
+        assertThat(Seance.coverage(source("IDENTIFICATION DIVISION.", "PROGRAM-ID. T.", "ENVIRONMENT DIVISION."))
+                .stoppedAt()).isPresent();
+        CoverageReport r = Seance.coverage(program(List.of("77 COPY A.", "    14003.", "77 COPY B. VALUE 5.", "77 C PIC 9."),
+                "    COPY IF-HEADER.", "    DISPLAY C ELSE DISPLAY 'N'.", "    GO TO MAIN-PARA."));
+        assertThat(r.stoppedAt()).isEmpty();
+        assertThat(found(r)).containsExactly("5 COPY", "7 COPY", "11 COPY", "13 GO TO");
+    }
+
+    @Test
     void aCopybookExplainsNoErrorInFrontOfIt() {
         assertThat(Seance.coverage(program(List.of("01 A PIC 9 : .", "COPY R."), "    DISPLAY A."))
                 .stoppedAt().orElseThrow().message()).isEqualTo("Unexpected character ':'");

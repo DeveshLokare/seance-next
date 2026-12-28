@@ -77,8 +77,8 @@ final class DataDivisionParser {
     List<DataItem> entries() {
         List<Entry> top = new ArrayList<>();
         Deque<Entry> open = new ArrayDeque<>();
-        while (c.peek().type() == TokenType.NUMERIC_LITERAL || atFileDescription()) {
-            if (atFileDescription()) {
+        while (c.peek().type() == TokenType.NUMERIC_LITERAL || atFileDescription() || atRestOfCopybookEntry()) {
+            if (atFileDescription() || atRestOfCopybookEntry()) {
                 skipEntry();
                 continue;
             }
@@ -92,6 +92,12 @@ final class DataDivisionParser {
                 report(e);
                 c.coverage().uncertain(c.peek().text());
                 skipEntry();
+                continue;
+            } catch (ParseException e) {
+                if (!lenient(levelToken)) {
+                    throw e;
+                }
+                skipEntry(); // the rest of an entry that began in the copybook
                 continue;
             }
             if (level == 88) {
@@ -108,7 +114,7 @@ final class DataDivisionParser {
             // A level-77 item is never closed by level comparison, so a following 05-49 entry is
             // reported as "level 77 as a group" below.
             while (!open.isEmpty() && open.peek().level != 77 && open.peek().level >= level) {
-                close(open.pop(), levelToken);
+                close(open.pop(), open, levelToken);
             }
             Entry parent = open.peek();
             if (parent == null && lenient(levelToken)) {
@@ -175,6 +181,11 @@ final class DataDivisionParser {
         return c.collecting() && (c.atWord("FD") || c.atWord("SD"));
     }
 
+    /** Clauses of an entry that began in a skipped copybook: {@code 77 COPY ENTRY. VALUE 5.} */
+    private boolean atRestOfCopybookEntry() {
+        return lenient(c.peek()) && atClause();
+    }
+
     private void skipEntry() {
         int from = c.position();
         while (!c.atEof() && !c.atPeriod()) {
@@ -187,10 +198,10 @@ final class DataDivisionParser {
     }
 
     /** Skips the rest of an unsupported clause and remembers the index names that it declares. */
-    private void skipClause(UnsupportedFeatureException e) {
+    private void skipClause(int line, int column) {
         int from = c.position();
         Token at = c.peek();
-        if (at.line() == e.line() && at.column() == e.column() && !c.atPeriod()) {
+        if (at.line() == line && at.column() == column && !c.atPeriod()) {
             c.advance();
         }
         boolean indexes = false;
@@ -212,13 +223,16 @@ final class DataDivisionParser {
 
     private void closeAll(Deque<Entry> open, Token next) {
         while (!open.isEmpty()) {
-            close(open.pop(), next);
+            close(open.pop(), open, next);
         }
     }
 
-    /** An item without PIC must have children (Req 9.9). {@code next} is the first token behind them. */
-    private void close(Entry e, Token next) {
-        if (e.incomplete || lenient(next)) {
+    /**
+     * An item without PIC must have children (Req 9.9). {@code next} is the first token behind them.
+     * The USAGE of a group around it may stand in for the PIC (USAGE INDEX), but is unsupported.
+     */
+    private void close(Entry e, Deque<Entry> around, Token next) {
+        if (e.incomplete || around.stream().anyMatch(group -> group.incomplete) || lenient(next)) {
             return;
         }
         if (e.pic.isEmpty() && e.children.isEmpty()) {
@@ -357,6 +371,13 @@ final class DataDivisionParser {
                         usage(usageSeen, nameToken);
                         usageSeen = true;
                     }
+                    case "IS" -> {
+                        if (!c.peek(1).isWord("EXTERNAL") && !c.peek(1).isWord("GLOBAL")) {
+                            throw c.expected("'.' to end the data description entry for " + shown(nameToken));
+                        }
+                        c.advance();
+                    }
+                    case "LEADING", "TRAILING" -> throw TokenCursor.unsupported(t, "SIGN", "The SIGN clause");
                     case "OCCURS" -> throw TokenCursor.unsupported(t, "OCCURS", "OCCURS (tables)");
                     case "REDEFINES" -> throw TokenCursor.unsupported(t, "REDEFINES");
                     default -> {
@@ -374,7 +395,14 @@ final class DataDivisionParser {
                 }
             } catch (UnsupportedFeatureException e) {
                 report(e);
-                skipClause(e);
+                skipClause(e.line(), e.column());
+                incomplete = true;
+                c.coverage().uncertain(nameToken.text());
+            } catch (ParseException e) {
+                if (!lenient(c.peek())) {
+                    throw e;
+                }
+                skipClause(c.peek().line(), c.peek().column());
                 incomplete = true;
                 c.coverage().uncertain(nameToken.text());
             }

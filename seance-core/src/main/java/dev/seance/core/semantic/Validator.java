@@ -125,7 +125,11 @@ public final class Validator {
             + " first (COMPUTE WS-TEMP = A / B) and compare that field instead.";
 
     private static final Set<String> REGISTERS = Set.of("RETURN-CODE", "TALLY", "SORT-RETURN",
-            "NUMBER-OF-CALL-PARAMETERS", "WHEN-COMPILED", "XML-CODE", "JSON-CODE");
+            "NUMBER-OF-CALL-PARAMETERS", "WHEN-COMPILED", "XML-CODE", "JSON-CODE", "LINE-COUNTER", "PAGE-COUNTER",
+            "LINAGE-COUNTER");
+    /** Registers whose names a program may declare itself. */
+    private static final Set<String> SOFT_REGISTERS = Set.of("COB-CRT-STATUS", "DEBUG-ITEM", "DEBUG-LINE", "DEBUG-NAME",
+            "DEBUG-SUB-1", "DEBUG-SUB-2", "DEBUG-SUB-3", "DEBUG-CONTENTS");
 
     /** Ends one check of a coverage scan without a result, because a name in it was not read completely. */
     private static final class UncertainName extends RuntimeException {
@@ -916,9 +920,9 @@ public final class Validator {
 
         /** Resolves a data reference that must be an elementary item. */
         private DataItem elementary(Identifier id, String context) {
-            // For GnuCOBOL an item with the name of a register is ambiguous, except COB-CRT-STATUS.
+            // For GnuCOBOL an item with the name of a register is ambiguous or not allowed (probe S23).
             if (REGISTERS.contains(id.name())
-                    || id.name().equals("COB-CRT-STATUS") && symbols.dataItem(id.name()).isEmpty()) {
+                    || SOFT_REGISTERS.contains(id.name()) && symbols.dataItem(id.name()).isEmpty()) {
                 throw new UnsupportedFeatureException(id.name(), "The special register " + id.name()
                         + " is not supported", pos(id.line()), pos(id.column()));
             }

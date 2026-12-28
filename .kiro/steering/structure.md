@@ -43,6 +43,7 @@ seance/
 │           └── application.yml
 ├── samples/                       # demo programs: <name>.cbl (fixed format) + <name>.md (title + one-line description) + <name>.explain.json (stored explanation); ticket-pricing shows the syntax of milestone 1
 ├── baseline/                      # 20 generated batch programs with data, to measure coverage; README.md explains them
+├── baseline/nist/                 # splitter, instructions and results for the NIST COBOL-85 suite, which is not in the repository
 ├── verification/                  # GnuCOBOL probes: <probe>.cbl + optional .in + recorded .expected; README.md lists them
 ├── scripts/                       # cobc-run.sh/.ps1 (compile+run one .cbl in the dev image), run-probes.sh/.ps1,
 │                                  # coverage.sh/.ps1 <folder> (what blocks each COBOL file),

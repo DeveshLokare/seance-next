@@ -17,7 +17,8 @@ final class Keywords {
     static final Set<String> UNSUPPORTED_VERBS = Set.of(
             "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN", "CLOSE",
             "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SORT", "MERGE",
-            "RELEASE", "RETURN", "CANCEL", "GENERATE", "INITIATE", "TERMINATE");
+            "RELEASE", "RETURN", "CANCEL", "GENERATE", "INITIATE", "TERMINATE", "SUPPRESS", "USE",
+            "ENABLE", "DISABLE", "SEND", "RECEIVE", "PURGE", "UNLOCK", "COMMIT", "ROLLBACK", "ENTRY", "EXHIBIT", "TRANSFORM");
 
     static final Set<String> IGNORABLE_ID_PARAGRAPHS = Set.of(
             "AUTHOR", "INSTALLATION", "DATE-WRITTEN", "DATE-COMPILED", "SECURITY", "REMARKS");
@@ -68,7 +69,7 @@ final class Keywords {
             "QUOTE", "QUOTES", "NULL", "NULLS", "OF", "IN", "DIVISION", "SECTION", "PIC", "PICTURE",
             "VALUE", "VALUES", "USAGE", "OCCURS", "REDEFINES", "FILLER", "IDENTIFICATION", "ENVIRONMENT",
             "DATA", "PROCEDURE", "WORKING-STORAGE", "NEXT", "SENTENCE", "TRUE", "FALSE", "PROGRAM-ID", "USING", "RETURNING",
-            "REPLACING", "DEFAULT", "END");
+            "REPLACING", "DEFAULT", "END", "DECLARATIVES", "REPLACE");
 
     static boolean isReserved(String word) {
         return SUPPORTED_VERBS.contains(word) || UNSUPPORTED_VERBS.contains(word) || OTHER_RESERVED.contains(word)

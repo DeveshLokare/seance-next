@@ -5,7 +5,7 @@ for `seance-runtime` and the translator (`.kiro/steering/semantics-verified.md`)
 
 - **GnuCOBOL version:** 3.2.0 (Docker dev image `seance-cobc-dev`, built from `Dockerfile.dev`:
   `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04; probes S1 to S17 on 2026-12-26; S1b to S1i, S3b to
-  S3e, S10c, S18 to S21b, S7b to S7h, S11b to S11j, N19d, S5p, S15b and S22 on 2026-12-27; S23 to S24e on 2026-12-28.
+  S3e, S10c, S18 to S21b, S7b to S7h, S11b to S11j, N19d, S5p, S15b and S22 on 2026-12-27; S23 to S25d on 2026-12-28.
 - Each probe prints every value between `[` `]` so trailing spaces are visible.
 - `<probe>.in` is the stdin file (absent means empty stdin). `<probe>.expected` is the exact stdout
   from the Docker image, or the single line `COMPILE ERROR` when `cobc` rejected the program.
@@ -129,5 +129,6 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `S22-constant-comparison` | comparisons of two constants | S22 |
 | `S23-register-name` | an item with the name of a special register | S23 |
 | `S24-decimal-comma` ... `S24e-harmless-configuration` | entries of the CONFIGURATION SECTION that change a program, and those that do not | S24–S24e |
+| `S25-duplicate-names` ... `S25d-numeric-names-zero` | names used twice, free text in comment entries, numeric paragraph names, ZERO in arithmetic | S25–S25d |
 | `S11-structure` | levels, FILLER, EXIT paragraph, END PROGRAM | S11 |
 | `S11b-exit-end-program` ... `S11j-exit-in-blocks` | EXIT paragraphs and EXIT elsewhere; END PROGRAM: name, case, period, open sentence, second program | S11b–S11j |

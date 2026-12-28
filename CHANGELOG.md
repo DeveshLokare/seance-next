@@ -6,6 +6,12 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Fixed (found with the NIST COBOL-85 suite)
+- A comment entry may hold any text: `AUTHOR. JOHN'S CODE.` was rejected because of the apostrophe.
+- Reported as unsupported by name, where they were syntax errors that ended the coverage report: `DECLARATIVES` and `USE`, two items or two paragraphs of the same name, numeric paragraph names, `REPLACE`, `STOP` with a literal, `ZERO` as an operand of `ADD`, `SUBTRACT`, `MULTIPLY` and `DIVIDE`, `IS EXTERNAL`, `LEADING` / `TRAILING` without `SIGN`, `PROGRAM-ID ... IS INITIAL`, `LINE-COUNTER` and `PAGE-COUNTER`, and the verbs of the Communication Section and of older compilers (`SEND`, `EXHIBIT`, `TRANSFORM` and others).
+- The coverage report reads on when a skipped copybook holds the beginning of an entry, an `IF`, or the rest of the program.
+### Added (NIST suite)
+- `baseline/nist/`: a splitter for the suite, how to get it, and the coverage after milestone 1.
 ### Fixed (configuration section)
 - Entries of the CONFIGURATION SECTION that change what a program does were skipped without a word, so the Java gave other output than GnuCOBOL. They are reported as unsupported now: `DECIMAL-POINT IS COMMA` (`007,00`), `COLLATING SEQUENCE`, `WITH DEBUGGING MODE`, `CONSOLE IS CRT`, `NUMERIC SIGN`, `SYMBOLIC CHARACTERS` and switches. Names of computers and devices, alphabets, the currency sign and unused classes are still skipped.
 - A condition with a class of `SPECIAL-NAMES` (`IF X IS VOWEL`) is reported as unsupported, not as a syntax error.

@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import dev.seance.core.ParseException;
+import dev.seance.core.UnsupportedFeatureException;
 import dev.seance.core.ast.ConditionName;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Paragraph;
@@ -14,7 +15,8 @@ import dev.seance.core.coverage.CoverageCollector;
 /**
  * Indexes every data item (at any nesting depth) and every paragraph of a program by upper-case name
  * (Req 17.1). Names are unique across both kinds; a duplicate is reported at its second declaration
- * (Req 17.3).
+ * (Req 17.3). GnuCOBOL accepts two items or two paragraphs of one name while nothing uses it without qualification
+ * (probe S25), so such a duplicate is unsupported; an item and a paragraph of one name are an error.
  */
 public final class SymbolTable {
 
@@ -47,8 +49,9 @@ public final class SymbolTable {
                 if (coverage != null && coverage.hasSections()) {
                     continue; // allowed in different sections
                 }
-                duplicate(new ParseException("Duplicate paragraph name " + name + " (first declared at line "
-                        + paragraphs.get(name).line() + ")", line(p.line()), column(p.column())));
+                repeated(name, new UnsupportedFeatureException("Duplicate name", "Duplicate paragraph name " + name
+                        + " (first declared at line " + paragraphs.get(name).line() + ") is not supported",
+                        line(p.line()), column(p.column())));
                 continue;
             }
             if (dataItems.containsKey(name)) {
@@ -72,11 +75,20 @@ public final class SymbolTable {
         coverage.stopped(e);
     }
 
+    private void repeated(String name, UnsupportedFeatureException e) {
+        if (coverage == null) {
+            throw e;
+        }
+        coverage.unsupported(e);
+        coverage.uncertain(name);
+    }
+
     private void addData(DataItem item) {
         DataItem previous = dataItems.putIfAbsent(item.name(), item);
         if (previous != null) {
-            duplicate(new ParseException("Duplicate data name " + item.name() + " (first declared at line "
-                    + previous.line() + ")", line(item.line()), column(item.column())));
+            repeated(item.name(), new UnsupportedFeatureException("Duplicate name", "Duplicate data name " + item.name()
+                    + " (first declared at line " + previous.line() + ") is not supported",
+                    line(item.line()), column(item.column())));
         }
         for (DataItem child : item.children()) {
             addData(child);
@@ -88,8 +100,9 @@ public final class SymbolTable {
             Integer previous = conditions.containsKey(c.name()) ? Integer.valueOf(conditions.get(c.name()).condition().line())
                     : dataItems.containsKey(c.name()) ? Integer.valueOf(dataItems.get(c.name()).line()) : null;
             if (previous != null) {
-                duplicate(new ParseException("Duplicate data name " + c.name() + " (first declared at line " + previous
-                        + ")", line(c.line()), column(c.column())));
+                repeated(c.name(), new UnsupportedFeatureException("Duplicate name", "Duplicate data name " + c.name()
+                        + " (first declared at line " + previous + ") is not supported",
+                        line(c.line()), column(c.column())));
                 continue;
             }
             conditions.put(c.name(), new ConditionEntry(c, item));
