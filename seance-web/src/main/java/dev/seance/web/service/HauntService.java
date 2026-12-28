@@ -60,11 +60,11 @@ public class HauntService {
 
     /** The mutant for this seed: the same translation and seed always give the same mutant. */
     static JavaMutator.Mutant select(String javaSource, long seed) {
-        List<JavaMutator.Mutant> mutants = JavaMutator.all(javaSource);
-        if (mutants.isEmpty()) {
+        int count = JavaMutator.count(javaSource);
+        if (count == 0) {
             throw new NothingToHauntException();
         }
-        return mutants.get(new SplittableRandom(seed).nextInt(mutants.size()));
+        return JavaMutator.mutant(javaSource, new SplittableRandom(seed).nextInt(count));
     }
 
     static VerifyResponse.Mutation mutation(String javaSource, JavaMutator.Mutant mutant) {

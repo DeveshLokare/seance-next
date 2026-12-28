@@ -1,0 +1,4 @@
+TERRITORY RATES LOADED       4
+POLICIES READ                7
+POLICIES RATED               5
+TOTAL PREMIUM         3,640.80

@@ -1,0 +1,7 @@
+No student record for 200120 course ENG101 
+Course not in catalog: CHM105  student 200131
+Unknown grade X  student 200148
+Transcripts printed: 00004
+Honors list:         00001
+On probation:        00002
+Problems:            00003

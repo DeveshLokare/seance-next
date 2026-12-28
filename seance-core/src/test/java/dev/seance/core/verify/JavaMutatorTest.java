@@ -79,6 +79,168 @@ class JavaMutatorTest {
         }
     }
 
+    private static List<String> changes(Operator operator, String... lines) {
+        String source = String.join("\n", lines);
+        return JavaMutator.mutants(source, operator).stream().map(m -> {
+            String[] mutated = m.source().split("\n", -1);
+            assertThat(mutated).hasSameSizeAs(lines);
+            for (int i = 0; i < lines.length; i++) {
+                assertThat(mutated[i].equals(lines[i])).isEqualTo(i != m.line() - 1);
+            }
+            return m.line() + ": " + mutated[m.line() - 1].strip();
+        }).toList();
+    }
+
+    @Test
+    void comparisonsInLongerConditionsAreNegatedOneByOne() {
+        assertThat(changes(Operator.COMPARISON,
+                "    if (a.value().compareTo(x) >= 0 && a.value()",
+                "            .compareTo(y) <= 0",
+                "            || b.value().signum() < 0) {",
+                "    return t.compareTo(z) == 0;",
+                "    // if (a.compareTo(b) == 0 || c) {",
+                "    CobolIO.display(\"(a) == 0 && b\");",
+                "    for (int i = 0; i < 3; i++) {"))
+                .containsExactly(
+                        "1: if (a.value().compareTo(x) < 0 && a.value()",
+                        "2: .compareTo(y) > 0",
+                        "3: || b.value().signum() >= 0) {",
+                        "4: return t.compareTo(z) != 0;");
+    }
+
+    @Test
+    void textValuesChangeTheirLastCharacterAlsoOnALaterLine() {
+        assertThat(changes(Operator.TEXT_LITERAL,
+                "x.store(\"AB\"); // \"no\"",
+                "return CobolAlphanumeric.compare(x.value(),",
+                "        \"C (\\\"D\\\")\") == 0 || CobolAlphanumeric.compare(\"\", \"~\") > 0;",
+                "x.store(\"\\u00ff\".repeat(50).substring(0, 41));",
+                "x.store(\"a\\\\\");",
+                "x.store(\"!\"); y.store(\"[\"); z.store(\"\\000\");",
+                "CobolIO.display(\"AB\", x);",
+                "/* \" */ y.store(CobolMath.decimal(\"5\"));",
+                "new CobolAlphanumeric(3, \"ABC\");"))
+                .containsExactly(
+                        "1: x.store(\"AC\"); // \"no\"",
+                        "3: \"C (\\\"D\\\"*\") == 0 || CobolAlphanumeric.compare(\"\", \"~\") > 0;",
+                        "3: \"C (\\\"D\\\")\") == 0 || CobolAlphanumeric.compare(\"!\", \"~\") > 0;",
+                        "3: \"C (\\\"D\\\")\") == 0 || CobolAlphanumeric.compare(\"\", \"!\") > 0;",
+                        "4: x.store(\"~\".repeat(50).substring(0, 41));",
+                        "5: x.store(\"a~\");",
+                        "6: x.store(\"#\"); y.store(\"[\"); z.store(\"\\000\");",
+                        "6: x.store(\"!\"); y.store(\"]\"); z.store(\"\\000\");",
+                        "6: x.store(\"!\"); y.store(\"[\"); z.store(\"~\");");
+    }
+
+    @Test
+    void figurativeConstantsChange() {
+        assertThat(changes(Operator.FIGURATIVE,
+                "n.store(CobolMath.ZERO);",
+                "if (n.value().compareTo(CobolMath.ZERO) == 0) {",
+                "x.fill(' ');",
+                "x.fill('0');",
+                "CobolIO.display(\"CobolMath.ZERO\");"))
+                .containsExactly(
+                        "1: n.store(CobolMath.decimal(\"1\"));",
+                        "2: if (n.value().compareTo(CobolMath.decimal(\"1\")) == 0) {",
+                        "3: x.fill('X');",
+                        "4: x.fill('1');");
+    }
+
+    @Test
+    void sizeErrorChecksChangeInEveryForm() {
+        assertThat(changes(Operator.SIZE_ERROR,
+                "    if (a.tryStore(x)) {",
+                "    if (!a.tryStoreRounded(x)) {",
+                "    boolean sizeError = !a.tryStore(x);",
+                "    sizeError2 |= !b.tryStore(x);",
+                "    sizeError2 = true;",
+                "    if (sizeError) {",
+                "    if (!sizeError2) {",
+                "    if (isSizeError()) {",
+                "    // if (sizeError) {"))
+                .containsExactly(
+                        "1: if (!a.tryStore(x)) {",
+                        "2: if (a.tryStoreRounded(x)) {",
+                        "3: boolean sizeError = a.tryStore(x);",
+                        "4: sizeError2 = !b.tryStore(x);",
+                        "5: sizeError2 = false;",
+                        "6: if (!sizeError) {",
+                        "7: if (sizeError2) {");
+    }
+
+    @Test
+    void oneMutantCanBeBuiltWithoutTheOthers() {
+        String java = Seance.translate(SampleFiles.read(SampleFiles.cblFiles().get(1))).javaSource();
+        List<Mutant> all = JavaMutator.all(java);
+        assertThat(JavaMutator.count(java)).isEqualTo(all.size());
+        for (int i = 0; i < all.size(); i++) {
+            assertThat(JavaMutator.mutant(java, i)).isEqualTo(all.get(i));
+            assertThat(JavaMutator.isMutant(java, all.get(i))).isTrue();
+        }
+        Mutant m = all.get(0);
+        for (Mutant other : List.of(new Mutant(m.operator(), m.site(), m.line(), m.description(), m.source() + " "),
+                new Mutant(m.operator(), m.site() + 1, m.line(), m.description(), m.source()),
+                new Mutant(m.operator(), -1, m.line(), m.description(), m.source()),
+                new Mutant(m.operator(), 10_000, m.line(), m.description(), m.source()),
+                new Mutant(Operator.SIZE_ERROR, m.site(), m.line(), m.description(), m.source()),
+                new Mutant(m.operator(), m.site(), m.line() + 1, m.description(), m.source()),
+                new Mutant(m.operator(), m.site(), m.line(), "", m.source()))) {
+            assertThat(JavaMutator.isMutant(java, other)).isFalse();
+            assertThat(all).doesNotContain(other);
+        }
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> JavaMutator.mutant(java, all.size()))
+                .isInstanceOf(IndexOutOfBoundsException.class);
+    }
+
+    /** Haunt the Java picks by index, so a change here changes what a seed shows for a sample. */
+    @Test
+    void theNumberOfMutantsOfEachSample() {
+        java.util.Map<String, Integer> counts = new java.util.TreeMap<>();
+        for (Path sample : SampleFiles.cblFiles()) {
+            counts.put(sample.getFileName().toString().replace(".cbl", ""),
+                    JavaMutator.count(Seance.translate(SampleFiles.read(sample)).javaSource()));
+        }
+        assertThat(counts).hasToString("{compound-interest=10, grade-calculator=35, payroll=14, savings-goal=15, "
+                + "simple-interest=4, tax-calculator=45, ticket-pricing=45}");
+    }
+
+    private static boolean compile(String className, String java) {
+        try (var result = new dev.seance.core.translate.JavaCompilation(VerifySupport.runtimeEntry())
+                .compile(className, java)) {
+            return result.success();
+        }
+    }
+
+    @Test
+    void mutantsOfTheNewSyntaxCompile() throws Exception {
+        java.util.Map<Operator, Integer> compiled = new java.util.EnumMap<>(Operator.class);
+        List<String> sources = new java.util.ArrayList<>();
+        for (String name : List.of("menu", "names", "size-errors")) {
+            sources.add(SampleFiles.read(dev.seance.core.RepoPaths.root()
+                    .resolve("seance-core/src/test/resources/fixtures/mutants/" + name + ".cbl")));
+        }
+        for (long seed = 0; seed < 4; seed++) {
+            sources.add(new dev.seance.core.print.CobolPrinter().print(
+                    dev.seance.core.gen.ProgramArbitraries.program(seed)));
+        }
+        for (String source : sources) {
+            dev.seance.core.TranslationResult t = Seance.translate(source);
+            Operator last = null;
+            int same = 0;
+            for (Mutant m : JavaMutator.all(t.javaSource())) {
+                same = m.operator() == last ? same + 1 : 1;
+                last = m.operator();
+                if (same > 5) {
+                    continue; // the thorough tier runs every mutant of the fixtures
+                }
+                assertThat(compile(t.className(), m.source())).as(m.description() + "\n" + m.source()).isTrue();
+                compiled.merge(m.operator(), 1, Integer::sum);
+            }
+        }
+        assertThat(compiled).containsOnlyKeys(Operator.values());
+    }
+
     @Test
     void everySampleHasMutantsAndEveryMutantCompiles() throws Exception {
         int total = 0;
@@ -87,7 +249,7 @@ class JavaMutatorTest {
             for (Operator operator : Operator.values()) {
                 for (Mutant m : JavaMutator.mutants(java, operator)) {
                     assertThat(m.source()).isNotEqualTo(java);
-                    assertThat(Math.abs(m.source().length() - java.length())).isLessThanOrEqualTo(9);
+                    assertThat(Math.abs(m.source().length() - java.length())).isLessThanOrEqualTo(12);
                     total++;
                 }
             }

@@ -1,0 +1,226 @@
+      * EACH DIVIDE WITH AND WITHOUT A SIZE ERROR PHRASE.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S3B-REMAINDER-MORE.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 A PIC S99.
+       01 B PIC S99.
+       01 Q PIC S99.
+       01 R PIC S99.
+       01 U PIC 9.
+       01 V PIC V9.
+       01 QD PIC S9V9.
+       01 RX PIC S9V99.
+       01 Z PIC 9.
+       01 E9 PIC 9(18) VALUE 300000000000000007.
+       01 T9 PIC V9(17) VALUE 0.00000000000000007.
+       01 F9 PIC V9(17) VALUE 0.00000000000000001.
+       01 QF PIC V9(18).
+       01 QN PIC 9(18).
+       01 RL PIC SV9(18).
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           PERFORM INIT-PARA
+           DIVIDE 17 BY 5 GIVING Q REMAINDER Q
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' Q '][' Q ']'
+           PERFORM INIT-PARA
+           DIVIDE 17 BY 5 GIVING Q REMAINDER Q
+           DISPLAY ' [' Q '][' Q ']'
+           PERFORM INIT-PARA
+           DIVIDE A BY B GIVING B REMAINDER A
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' B '][' A ']'
+           PERFORM INIT-PARA
+           DIVIDE A BY B GIVING B REMAINDER A
+           DISPLAY ' [' B '][' A ']'
+           PERFORM INIT-PARA
+           DIVIDE A BY B GIVING A REMAINDER B
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' A '][' B ']'
+           PERFORM INIT-PARA
+           DIVIDE A BY B GIVING A REMAINDER B
+           DISPLAY ' [' A '][' B ']'
+           PERFORM INIT-PARA
+           DIVIDE A INTO 40 GIVING B REMAINDER R
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' B '][' R ']'
+           PERFORM INIT-PARA
+           DIVIDE A INTO 40 GIVING B REMAINDER R
+           DISPLAY ' [' B '][' R ']'
+           PERFORM INIT-PARA
+           DIVIDE 1000 BY 7 GIVING Q REMAINDER Q
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' Q '][' Q ']'
+           PERFORM INIT-PARA
+           DIVIDE 1000 BY 7 GIVING Q REMAINDER Q
+           DISPLAY ' [' Q '][' Q ']'
+           PERFORM INIT-PARA
+           DIVIDE -17 BY 5 GIVING Q REMAINDER U
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' Q '][' U ']'
+           PERFORM INIT-PARA
+           DIVIDE -17 BY 5 GIVING Q REMAINDER U
+           DISPLAY ' [' Q '][' U ']'
+           PERFORM INIT-PARA
+           DIVIDE 1000 BY 95 GIVING U REMAINDER U
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' U '][' U ']'
+           PERFORM INIT-PARA
+           DIVIDE 1000 BY 95 GIVING U REMAINDER U
+           DISPLAY ' [' U '][' U ']'
+           PERFORM INIT-PARA
+           DIVIDE 17 BY 7 GIVING QD REMAINDER V
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' QD '][' V ']'
+           PERFORM INIT-PARA
+           DIVIDE 17 BY 7 GIVING QD REMAINDER V
+           DISPLAY ' [' QD '][' V ']'
+           PERFORM INIT-PARA
+           DIVIDE -1.239 BY 0.5 GIVING QD REMAINDER RX
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' QD '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE -1.239 BY 0.5 GIVING QD REMAINDER RX
+           DISPLAY ' [' QD '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE 1.234 BY 0.5 GIVING QD ROUNDED REMAINDER RX
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' QD '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE 1.234 BY 0.5 GIVING QD ROUNDED REMAINDER RX
+           DISPLAY ' [' QD '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE 20 BY 7 GIVING Q ROUNDED REMAINDER R
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' Q '][' R ']'
+           PERFORM INIT-PARA
+           DIVIDE 20 BY 7 GIVING Q ROUNDED REMAINDER R
+           DISPLAY ' [' Q '][' R ']'
+           PERFORM INIT-PARA
+           DIVIDE 7 BY 4 GIVING V REMAINDER RX
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' V '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE 7 BY 4 GIVING V REMAINDER RX
+           DISPLAY ' [' V '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE 99 BY 0.1 GIVING Q REMAINDER RX
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' Q '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE 99 BY 0.1 GIVING Q REMAINDER RX
+           DISPLAY ' [' Q '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE 999 BY 1000 GIVING Q REMAINDER R
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' Q '][' R ']'
+           PERFORM INIT-PARA
+           DIVIDE 999 BY 1000 GIVING Q REMAINDER R
+           DISPLAY ' [' Q '][' R ']'
+           PERFORM INIT-PARA
+           DIVIDE Z BY 4 GIVING V REMAINDER RX
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' V '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE Z BY 4 GIVING V REMAINDER RX
+           DISPLAY ' [' V '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE 4 BY Z GIVING V REMAINDER RX
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' V '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE 4 BY Z GIVING V REMAINDER RX
+           DISPLAY ' [' V '][' RX ']'
+           PERFORM INIT-PARA
+           DIVIDE 5 INTO Z GIVING V REMAINDER Z
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' V '][' Z ']'
+           PERFORM INIT-PARA
+           DIVIDE 5 INTO Z GIVING V REMAINDER Z
+           DISPLAY ' [' V '][' Z ']'
+           PERFORM INIT-PARA
+           DIVIDE E9 BY T9 GIVING QF REMAINDER RL
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' QF '][' RL ']'
+           PERFORM INIT-PARA
+           DIVIDE E9 BY T9 GIVING QF REMAINDER RL
+           DISPLAY ' [' QF '][' RL ']'
+           PERFORM INIT-PARA
+           DIVIDE E9 BY T9 GIVING QN REMAINDER RL
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' QN '][' RL ']'
+           PERFORM INIT-PARA
+           DIVIDE E9 BY T9 GIVING QN REMAINDER RL
+           DISPLAY ' [' QN '][' RL ']'
+           PERFORM INIT-PARA
+           DIVIDE T9 INTO F9 GIVING QF REMAINDER RL
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' QF '][' RL ']'
+           PERFORM INIT-PARA
+           DIVIDE T9 INTO F9 GIVING QF REMAINDER RL
+           DISPLAY ' [' QF '][' RL ']'
+           PERFORM INIT-PARA
+           DIVIDE F9 BY E9 GIVING QF REMAINDER RL
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' QF '][' RL ']'
+           PERFORM INIT-PARA
+           DIVIDE F9 BY E9 GIVING QF REMAINDER RL
+           DISPLAY ' [' QF '][' RL ']'
+           PERFORM INIT-PARA
+           DIVIDE 5 BY 0 GIVING Q REMAINDER R
+               ON SIZE ERROR DISPLAY 'S' WITH NO ADVANCING
+               NOT ON SIZE ERROR DISPLAY 'N' WITH NO ADVANCING
+           END-DIVIDE
+           DISPLAY ' [' Q '][' R ']'
+           PERFORM INIT-PARA
+           DIVIDE 5 BY 0 GIVING Q REMAINDER R
+           DISPLAY ' [' Q '][' R ']'
+           STOP RUN.
+       INIT-PARA.
+           MOVE 17 TO A MOVE 5 TO B MOVE 77 TO Q MOVE 66 TO R
+           MOVE 9 TO U MOVE 0 TO Z
+           COMPUTE V = 0.1 COMPUTE QD = 1 COMPUTE RX = 1
+           MOVE ZERO TO QF QN RL.

@@ -29,6 +29,12 @@ class CobolPrinterProperties {
         assertThat(AstEquality.equal(parsed, ast)).as("round trip of:%n%s", text).isTrue();
     }
 
+    @Property(tries = 200)
+    void endProgramChangesNothing(@ForAll("programs") Program ast) {
+        String text = printer.print(ast) + "       END PROGRAM " + ast.programId() + ".\n";
+        assertThat(AstEquality.equal(new FrontEnd().parse(text), ast)).as(text).isTrue();
+    }
+
     // Feature: cobol-parser, Property 2: Print idempotence
     @Property(tries = 200)
     void printIdempotence(@ForAll("programs") Program ast) {

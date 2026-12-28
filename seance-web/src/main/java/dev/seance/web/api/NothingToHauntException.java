@@ -5,7 +5,7 @@ public class NothingToHauntException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     public static final String MESSAGE = "This program has nothing for the spirits to haunt: "
-            + "no arithmetic, decimal literal, or comparison";
+            + "no arithmetic, comparison, or stored constant";
 
     public NothingToHauntException() {
         super(MESSAGE);

@@ -114,7 +114,7 @@ sequenceDiagram
 | Web | `SourceTooLargeException` | 413 | `Source is <n> bytes; the limit is 50 KB (51,200 bytes)` | 0, 0 |
 | Web | `BodyTooLargeException` (filter, or as the cause of `HttpMessageNotReadableException`) | 413 | `Request body is larger than 128 KB` | 0, 0 |
 | Web | `BadRequestException` from `RequestReader` | 400 | names the field and the allowed values (for `/api/haunt`, also an unknown field) | 0, 0 |
-| Web | `NothingToHauntException` (`/api/haunt` only) | 422 | `This program has nothing for the spirits to haunt: no arithmetic, decimal literal, or comparison` | 0, 0 |
+| Web | `NothingToHauntException` (`/api/haunt` only) | 422 | `This program has nothing for the spirits to haunt: no arithmetic, comparison, or stored constant` | 0, 0 |
 | Spring | `HttpMessageNotReadableException` | 400 | `Request body must be a JSON object with a string "source" field` | 0, 0 |
 | Spring | `HttpMediaTypeNotSupportedException` | 415 | `Content-Type must be application/json` | 0, 0 |
 | Spring | `HttpRequestMethodNotSupportedException` | 405 | `Method <m> is not allowed here` | 0, 0 |
@@ -644,8 +644,8 @@ haunt(body):
 - **Unknown fields.** The endpoint keeps the `JsonNode` binding of the other endpoints and adds an explicit allow-list: `RequestReader.rejectUnknownFields` iterates `body.fieldNames()` and throws `BadRequestException("Unknown field \"<name>\"; /api/haunt accepts only \"source\", \"runs\" and \"seed\"")` for the first name outside the set, with the name truncated to 64 characters and control characters escaped. This is chosen over a DTO with `FAIL_ON_UNKNOWN_PROPERTIES` because it keeps one parsing path, gives a message naming the field, and cannot be weakened by a global Jackson setting. A `java`, `javaSource`, or `mutant` field therefore gives 400 even when its value is `null` or empty. `/api/verify` and the other endpoints keep ignoring unknown fields.
 - **Same limits as `/api/verify`** (Requirement 33.8, 33.9): the `RateLimitFilter` counts `/api/haunt` in the verify bucket; the body filter, `SourceGuard`, `RequestReader.runs`/`seed`, `ApiExceptionHandler`, and the Verifier's semaphore apply unchanged. Validation precedes cobc because `verifyMutant` translates before `cobc.status()`, exactly like `verify`.
 - **Determinism** (Requirement 33.5): the mutant index depends only on the seed and the translation, which is deterministic for a given source. When `seed` is absent, the server draws one and returns it in `seed`, so the result is reproducible.
-- **`mutation` object**: `operator` (`ARITHMETIC`, `DECIMAL_LITERAL`, `COMPARISON`), `line` (1-based Java line), `original` (that line of `translation.javaSource()`), `mutated` (the same line of `mutant.source()`; a single-site mutation never adds or removes lines).
-- **No mutation site**: 422 with `This program has nothing for the spirits to haunt: no arithmetic, decimal literal, or comparison`, line and column 0.
+- **`mutation` object**: `operator` (`ARITHMETIC`, `DECIMAL_LITERAL`, `COMPARISON`, and since `coverage-and-syntax` `TEXT_LITERAL`, `FIGURATIVE`, `SIZE_ERROR`), `line` (1-based Java line), `original` (that line of `translation.javaSource()`), `mutated` (the same line of `mutant.source()`; a single-site mutation never adds or removes lines).
+- **No mutation site**: 422 with `This program has nothing for the spirits to haunt: no arithmetic, comparison, or stored constant`, line and column 0.
 - **UI**: a "Haunt the Java" button in the Verification_Panel sends the editor text, the selected run count, and no Java. The result shows the original and mutated Java lines side by side above the usual verdict (Requirement 33.11).
 
 ## Data Models

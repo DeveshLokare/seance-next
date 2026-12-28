@@ -31,14 +31,20 @@ public final class AstEquality {
                 && a.name().equals(b.name())
                 && a.pic().equals(b.pic())
                 && optional(a.value(), b.value(), AstEquality::equal)
+                && list(a.conditionNames(), b.conditionNames(), AstEquality::equal)
                 && list(a.children(), b.children(), AstEquality::equal);
+    }
+
+    private static boolean equal(ConditionName a, ConditionName b) {
+        return a.name().equals(b.name()) && list(a.values(), b.values(), (ValueRange x, ValueRange y) ->
+                equal(x.low(), y.low()) && optional(x.high(), y.high(), AstEquality::equal));
     }
 
     public static boolean equal(Value a, Value b) {
         return switch (a) {
             case NumericValue x -> b instanceof NumericValue y && num(x.value(), y.value());
             case StringValue x -> b instanceof StringValue y && x.value().equals(y.value());
-            case FigurativeValue x -> b instanceof FigurativeValue y && x.kind() == y.kind();
+            case FigurativeValue x -> b instanceof FigurativeValue y && x.equals(y);
         };
     }
 
@@ -49,39 +55,51 @@ public final class AstEquality {
                     && list(x.targets(), y.targets(), AstEquality::equal);
             case AddTo x -> b instanceof AddTo y
                     && list(x.addends(), y.addends(), AstEquality::equal)
-                    && list(x.targets(), y.targets(), AstEquality::equal);
+                    && list(x.targets(), y.targets(), AstEquality::equal)
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case AddGiving x -> b instanceof AddGiving y
                     && list(x.addends(), y.addends(), AstEquality::equal)
-                    && equal(x.giving(), y.giving());
+                    && equal(x.giving(), y.giving())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case SubtractFrom x -> b instanceof SubtractFrom y
                     && list(x.subtrahends(), y.subtrahends(), AstEquality::equal)
-                    && equal(x.target(), y.target());
+                    && equal(x.target(), y.target())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case SubtractGiving x -> b instanceof SubtractGiving y
                     && list(x.subtrahends(), y.subtrahends(), AstEquality::equal)
                     && equal(x.minuend(), y.minuend())
-                    && equal(x.giving(), y.giving());
+                    && equal(x.giving(), y.giving())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case MultiplyBy x -> b instanceof MultiplyBy y
                     && equal(x.multiplier(), y.multiplier())
-                    && equal(x.target(), y.target());
+                    && equal(x.target(), y.target())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case MultiplyGiving x -> b instanceof MultiplyGiving y
                     && equal(x.a(), y.a())
                     && equal(x.b(), y.b())
-                    && equal(x.giving(), y.giving());
+                    && equal(x.giving(), y.giving())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case DivideInto x -> b instanceof DivideInto y
                     && equal(x.divisor(), y.divisor())
-                    && equal(x.target(), y.target());
+                    && equal(x.target(), y.target())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case DivideIntoGiving x -> b instanceof DivideIntoGiving y
                     && equal(x.divisor(), y.divisor())
                     && equal(x.dividend(), y.dividend())
-                    && equal(x.giving(), y.giving());
+                    && equal(x.giving(), y.giving())
+                    && optional(x.remainder(), y.remainder(), AstEquality::equal)
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case DivideByGiving x -> b instanceof DivideByGiving y
                     && equal(x.dividend(), y.dividend())
                     && equal(x.divisor(), y.divisor())
-                    && equal(x.giving(), y.giving());
+                    && equal(x.giving(), y.giving())
+                    && optional(x.remainder(), y.remainder(), AstEquality::equal)
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case Compute x -> b instanceof Compute y
                     && equal(x.target(), y.target())
                     && x.rounded() == y.rounded()
-                    && equal(x.expr(), y.expr());
+                    && equal(x.expr(), y.expr())
+                    && optional(x.sizeError(), y.sizeError(), AstEquality::equal);
             case If x -> b instanceof If y
                     && equal(x.condition(), y.condition())
                     && list(x.thenBranch(), y.thenBranch(), AstEquality::equal)
@@ -97,6 +115,47 @@ public final class AstEquality {
             case StopRun x -> b instanceof StopRun;
             case Goback x -> b instanceof Goback;
             case Continue x -> b instanceof Continue;
+            case SetTrue x -> b instanceof SetTrue y && list(x.names(), y.names(), AstEquality::equal);
+            case Initialize x -> b instanceof Initialize y
+                    && list(x.targets(), y.targets(), AstEquality::equal)
+                    && list(x.replacing(), y.replacing(), (Initialize.Replacement r, Initialize.Replacement s) ->
+                            r.category() == s.category() && equal(r.value(), s.value()));
+            case Exit x -> b instanceof Exit;
+            case Evaluate x -> b instanceof Evaluate y
+                    && list(x.subjects(), y.subjects(), AstEquality::equal)
+                    && list(x.branches(), y.branches(), AstEquality::equal);
+            case NextSentence x -> b instanceof NextSentence;
+            case Sentence x -> b instanceof Sentence y && list(x.statements(), y.statements(), AstEquality::equal);
+        };
+    }
+
+    private static boolean equal(SizeErrorPhrase a, SizeErrorPhrase b) {
+        return list(a.onError(), b.onError(), AstEquality::equal)
+                && list(a.notOnError(), b.notOnError(), AstEquality::equal);
+    }
+
+    private static boolean equal(WhenBranch a, WhenBranch b) {
+        return list(a.phrases(), b.phrases(), (WhenPhrase x, WhenPhrase y) ->
+                        list(x.objects(), y.objects(), AstEquality::equal))
+                && list(a.statements(), b.statements(), AstEquality::equal);
+    }
+
+    private static boolean equal(EvaluateSubject a, EvaluateSubject b) {
+        return switch (a) {
+            case EvaluateSubject.Of x -> b instanceof EvaluateSubject.Of y && equal(x.value(), y.value());
+            case EvaluateSubject.Test x -> b instanceof EvaluateSubject.Test y && equal(x.condition(), y.condition());
+            case EvaluateSubject.Truth x -> x.equals(b);
+        };
+    }
+
+    private static boolean equal(WhenObject a, WhenObject b) {
+        return switch (a) {
+            case WhenObject.Any x -> b instanceof WhenObject.Any;
+            case WhenObject.Range x -> b instanceof WhenObject.Range y && x.negated() == y.negated()
+                    && equal(x.low(), y.low()) && optional(x.high(), y.high(), AstEquality::equal);
+            case WhenObject.Partial x -> b instanceof WhenObject.Partial y && equal(x.condition(), y.condition());
+            case WhenObject.Test x -> b instanceof WhenObject.Test y && equal(x.condition(), y.condition());
+            case WhenObject.Truth x -> x.equals(b);
         };
     }
 
@@ -127,7 +186,8 @@ public final class AstEquality {
                     && equal(x.left(), y.left())
                     && equal(x.right(), y.right());
             case StringLiteral x -> b instanceof StringLiteral y && x.value().equals(y.value());
-            case FigurativeOperand x -> b instanceof FigurativeOperand y && x.kind() == y.kind();
+            case FigurativeOperand x -> b instanceof FigurativeOperand y
+                    && x.kind() == y.kind() && x.all().equals(y.all());
         };
     }
 
@@ -140,7 +200,8 @@ public final class AstEquality {
             case Identifier x -> b instanceof Identifier y && x.name().equals(y.name());
             case NumberLiteral x -> b instanceof NumberLiteral y && num(x.value(), y.value());
             case StringLiteral x -> b instanceof StringLiteral y && x.value().equals(y.value());
-            case FigurativeOperand x -> b instanceof FigurativeOperand y && x.kind() == y.kind();
+            case FigurativeOperand x -> b instanceof FigurativeOperand y
+                    && x.kind() == y.kind() && x.all().equals(y.all());
         };
     }
 
@@ -154,6 +215,7 @@ public final class AstEquality {
                     && x.sign() == y.sign()
                     && x.negated() == y.negated()
                     && equal(x.operand(), y.operand());
+            case ConditionNameTest x -> b instanceof ConditionNameTest y && equal(x.name(), y.name());
             case Not x -> b instanceof Not y && equal(x.inner(), y.inner());
             case And x -> b instanceof And y && equal(x.left(), y.left()) && equal(x.right(), y.right());
             case Or x -> b instanceof Or y && equal(x.left(), y.left()) && equal(x.right(), y.right());

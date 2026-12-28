@@ -1,0 +1,4 @@
+200115Achterberg        Lena        ACCT0000
+200131Boateng           Samuel      BIOL0120
+200148De La Cruz        Marisol     ACCT0000
+200160Eide              Torvald     GENS0060

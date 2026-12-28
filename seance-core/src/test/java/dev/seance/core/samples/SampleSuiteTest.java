@@ -21,8 +21,8 @@ class SampleSuiteTest {
     }
 
     @Test
-    void atLeastSixSamplesExist() {
-        assertThat(samples()).hasSizeGreaterThanOrEqualTo(6);
+    void noSampleIsMissing() {
+        assertThat(samples()).hasSizeGreaterThanOrEqualTo(SampleFiles.REQUIRED.size());
     }
 
     @ParameterizedTest

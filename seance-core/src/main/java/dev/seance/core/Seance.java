@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.function.UnaryOperator;
 
 import dev.seance.core.ast.Program;
+import dev.seance.core.coverage.CoverageCollector;
+import dev.seance.core.coverage.CoverageReport;
 import dev.seance.core.parser.FrontEnd;
 import dev.seance.core.semantic.Validator;
 import dev.seance.core.translate.JavaEmitter;
@@ -50,6 +52,24 @@ public final class Seance {
             throw new TranslationException("Internal error while translating the statement at line "
                     + emitter.currentLine() + ": " + e, emitter.currentLine(), emitter.currentColumn(), e);
         }
+    }
+
+    /**
+     * Lists everything in {@code cobolSource} that cannot be translated yet, not only the first error. Runs no
+     * program and never throws a {@link SeanceException}.
+     */
+    public static CoverageReport coverage(String cobolSource) {
+        CoverageCollector coverage = new CoverageCollector();
+        try {
+            Program program = new FrontEnd().scan(cobolSource, coverage);
+            if (program != null) {
+                new Validator().scan(program, coverage);
+            }
+        } catch (RuntimeException | StackOverflowError e) {
+            coverage.stopped(new ParseException("Internal error while scanning the program ("
+                    + e.getClass().getSimpleName() + "); please report this source", 1, 1, e));
+        }
+        return coverage.report();
     }
 
     /** {@link #verify(String, VerifyOptions)} with the default options (100 runs, random seed). */

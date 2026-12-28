@@ -115,4 +115,31 @@ class NumericDomainTest {
         NumericDomain d = new NumericDomain(new NumericPic(3, 0, false), true, List.of(BigDecimal.ONE));
         assertThat(d.boundaryKeys()).doesNotContain("0").contains("1", "2");
     }
+
+    @Test
+    void theNextNumberThatHasALine() {
+        NumericPic pic = new NumericPic(3, 2, false);
+        assertThat(NumericDomain.next(pic, new BigDecimal("5"), true)).hasValue(new BigDecimal("5.01"));
+        assertThat(NumericDomain.next(pic, new BigDecimal("5"), false)).hasValue(new BigDecimal("4.99"));
+        // Five characters: 500.01 does not fit, and 499.9 does.
+        assertThat(NumericDomain.next(pic, new BigDecimal("500"), true)).hasValue(new BigDecimal("500.1"));
+        assertThat(NumericDomain.next(pic, new BigDecimal("500"), false)).hasValue(new BigDecimal("499.9"));
+        assertThat(NumericDomain.next(pic, new BigDecimal("1.0001"), true)).hasValue(new BigDecimal("1.01"));
+        assertThat(NumericDomain.next(pic, new BigDecimal("0"), false)).isEmpty();
+        assertThat(NumericDomain.next(pic, new BigDecimal("999.9"), true)).isEmpty();
+        assertThat(NumericDomain.next(new NumericPic(2, 1, true), new BigDecimal("-5"), false))
+                .hasValue(new BigDecimal("-6"));
+        assertThat(NumericDomain.next(new NumericPic(0, 2, true), new BigDecimal("0.5"), true)).isEmpty();
+    }
+
+    @Test
+    void theLinesOutsideARangeAreBoundaryItemsBehindTheConstants() {
+        NumericPic pic = new NumericPic(3, 2, false);
+        List<BigDecimal> constants = List.of(new BigDecimal("500"));
+        List<String> before = new NumericDomain(pic, false, constants).boundaryKeys();
+        List<String> after = new NumericDomain(pic, false, constants, List.of("500", "500.1")).boundaryKeys();
+        assertThat(before).doesNotContain("500.1");
+        assertThat(after.subList(0, before.size())).isEqualTo(before);
+        assertThat(after.subList(before.size(), after.size())).containsExactly("500.1");
+    }
 }

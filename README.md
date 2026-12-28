@@ -41,6 +41,7 @@ Requirements: JDK 21, Maven 3.9+, and GnuCOBOL 3.x (`cobc` on `PATH`) for the `c
 - Fast tests (no GnuCOBOL needed): `mvn test -DexcludedGroups=cobc`
 - Run locally: `mvn -q install -DskipTests`, then `mvn -pl seance-web spring-boot:run`
 - Building or testing `seance-web` on its own needs the reactor: `mvn -pl seance-web -am test` (or any other goal with `-pl seance-web -am`), or a prior `mvn install`. `seance-web` uses the `seance-core` test-jar, which `mvn -pl seance-web` without `-am` does not build.
+- How much of your own COBOL is supported: `scripts/coverage.sh <folder>` (or `scripts\coverage.ps1 <folder>`) lists what blocks each file. It runs none of it.
 - Linux build with GnuCOBOL in Docker: `scripts/test-in-docker.sh` (or `scripts\test-in-docker.ps1`).
 
 ## Architecture
@@ -67,11 +68,13 @@ verifier; no Spring), `seance-web` (Spring Boot API and the static UI). The HTTP
 | Endpoint | Purpose |
 |---|---|
 | `POST /api/translate` `{ source }` | `{ java, className, warnings[], names{} }`: the Java, its public class name (the UI saves it as `<className>.java`), warnings, COBOL-to-Java names |
+| ↳ when something is unsupported | HTTP 422 `{ error, line, column, coverage }`; `coverage` is `{ complete, statements, supported, counts{}, findings[{ construct, message, line, column }] }` and lists every unsupported place (at most 500) |
 | `POST /api/verify` `{ source, runs?, seed? }` | verdict, run counts, seed, failures, minimal counterexample |
 | `POST /api/explain` `{ source }` | summary, paragraph explanations, name suggestions (AI-generated) |
 | `POST /api/haunt` `{ source, runs?, seed? }` | "Haunt the Java": verifies one deliberately broken line of the server's own translation, to show the checker catches it (never accepts Java) |
 | `GET /api/samples`, `GET /api/samples/{id}` | the bundled sample programs |
 | `GET /api/health` | app status and GnuCOBOL availability |
+| `GET /doc` | a page for users: which COBOL is supported, which is not, and what to use instead. `DocPageTest` runs its examples through the translator |
 | `GET /download/seance-runtime.jar` | the runtime jar that downloaded Java needs, from `SEANCE_RUNTIME_JAR` (attachment, `application/java-archive`, cacheable for an hour; not rate limited); 404 with an error body when the file is missing |
 
 `POST /api/verify` (and `/api/haunt`) also return `runRecords`: one entry per executed run, in run
@@ -106,23 +109,41 @@ flowchart LR
 
 ## Supported COBOL subset
 
-GnuCOBOL 3.x (`cobc -x`, default dialect, fixed format) is the reference. Supported (v1):
+New since the first version (milestone 1 of [`docs/ROADMAP.md`](docs/ROADMAP.md), the syntax that batch programs use
+most): `EVALUATE`, level-88 condition names and `SET ... TO TRUE`, `ON SIZE ERROR` and `REMAINDER`, abbreviated
+conditions, `INITIALIZE`, `NEXT SENTENCE`, `EXIT`, `END PROGRAM`, `FILLER`, levels 02 to 49, `HIGH-VALUES`,
+`LOW-VALUES`, `QUOTES` and `ALL`, continuation lines, inline comments and free format, and a coverage report that lists every
+unsupported place of a program. The sample **Ticket Pricing** shows several of them. Files, tables, packed numbers and
+`CALL` are planned for the next milestones, so most real batch programs do not translate yet.
 
+GnuCOBOL 3.x (`cobc -x`, default dialect) is the reference. Supported:
+
+- Source: fixed format with continuation lines, and free format after `>>SOURCE FORMAT IS FREE` on the first
+  line; inline comments (`*>`); commas and semicolons as separators.
 - Divisions: IDENTIFICATION (`PROGRAM-ID`), ENVIRONMENT (configuration ignored), DATA with
   WORKING-STORAGE only, PROCEDURE with paragraphs (statements before the first paragraph allowed).
-- Data: levels 01, 05–49, 77; `PIC 9`, `S`, `V`, `X` with repetition, up to 18 digits; USAGE DISPLAY;
-  `VALUE` literals, `ZERO`, `SPACES`. Group items are containers only.
-- Statements: `MOVE`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` (with `GIVING`, `ROUNDED`), `COMPUTE`
-  (`+ - * / **`), `IF/ELSE/END-IF`, `PERFORM` (paragraph, `TIMES`, `UNTIL`, `VARYING`, inline forms),
-  `DISPLAY` (with `NO ADVANCING`), `ACCEPT`, `STOP RUN`, `GOBACK`, `CONTINUE`.
+- Data: levels 01 to 49, 77, and 88 (condition names, with `SET ... TO TRUE`); `FILLER`; `PIC 9`, `S`, `V`, `X` with repetition, up to 18 digits; USAGE DISPLAY;
+  `VALUE` literals and figurative constants. Group items are containers only.
+- Statements: `MOVE`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` (with `GIVING`, `ROUNDED`, `REMAINDER`), `COMPUTE`
+  (`+ - * / **`), each with `ON SIZE ERROR` / `NOT ON SIZE ERROR` and its `END-` word, `IF/ELSE/END-IF`, `EVALUATE` (`ALSO`, `THRU`, `ANY`, conditions), `PERFORM` (paragraph, `TIMES`, `UNTIL`, `VARYING`, inline forms),
+  `DISPLAY` (with `NO ADVANCING`), `ACCEPT`, `STOP RUN`, `GOBACK`, `CONTINUE`, `NEXT SENTENCE`, `INITIALIZE` (items and groups, `REPLACING NUMERIC` / `ALPHANUMERIC`),
+  `EXIT`, and `END PROGRAM`.
 - Conditions: relational operators and their word forms, `AND`, `OR`, `NOT`, parentheses, sign
-  conditions.
+  conditions, condition names, and abbreviations such as `A = 1 OR 2`.
 
-Not supported (each gives a clear error naming the construct and its line): file I/O, `EVALUATE`,
-`GO TO`, `CALL`, `STRING`/`UNSTRING`/`INSPECT`, 88-levels, `OCCURS`, `REDEFINES`, edited PICs,
-`COMP`/`COMP-3`, `COPY`, SECTIONs, `ON SIZE ERROR`, `PERFORM ... THRU`, and a division inside a
-condition unless the divisor is a non-zero literal. The full rules, with every behaviour checked against
-GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-semantics.md).
+Not supported (each gives a clear error naming the construct and its line): file I/O,
+`GO TO`, `CALL`, `STRING`/`UNSTRING`/`INSPECT`, `OCCURS`, `REDEFINES`, edited PICs,
+`COMP`/`COMP-3`, `COPY`, SECTIONs, `PERFORM ... THRU`, `WITH TEST AFTER`, recursive `PERFORM`, `EXIT PARAGRAPH` and its
+like, `FUNCTION`, `ACCEPT ... FROM`, group items as operands, qualified names (`A OF B`), subscripts and reference
+modification, `**` with a variable exponent, a second program in the same source, a division inside a
+condition unless the divisor is a non-zero literal, class conditions (`IS NUMERIC`), special registers
+(`RETURN-CODE`, `TALLY`), and the entries of the CONFIGURATION SECTION that change a program (`DECIMAL-POINT IS COMMA`,
+`COLLATING SEQUENCE`, `WITH DEBUGGING MODE`, `CONSOLE IS CRT`, `NUMERIC SIGN`, `SYMBOLIC CHARACTERS`, switches); its other
+entries are skipped. `DECLARATIVES`, `REPLACE`, `ALTER`, numeric paragraph names, `STOP` with a literal, and two items or
+paragraphs of the same name are not supported either. A few forms that GnuCOBOL 3.2.0 itself gets wrong, such as an `EXIT` directly
+in front of the next `WHEN`, are rejected as well. The full rules, with every behaviour checked against
+GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-semantics.md) and the `semantics-*.md` files
+next to it.
 
 ## Testing
 
@@ -138,7 +159,7 @@ GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-sema
   the field length, in half of its lines, and input `k` gives it literal `k` first, so every literal is
   tried once the run count reaches the number of literals. Without this a menu loop like the fixture
   `seance-core/src/test/resources/fixtures/simple-interest-menu.cbl` ran out of input and timed out.
-  The rules are in `.kiro/steering/cobol-semantics.md` ("Input generation notes").
+  The rules are in `.kiro/steering/semantics-io-inputs.md` ("Input generation notes").
 
 ## Configuration
 

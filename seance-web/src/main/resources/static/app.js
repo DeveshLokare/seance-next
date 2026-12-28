@@ -30,6 +30,11 @@ const el = {
   summon: $('summon'),
   summonLoading: $('summon-loading'),
   translateError: $('translate-error'),
+  coverage: $('coverage'),
+  coverageSummary: $('coverage-summary'),
+  coverageNote: $('coverage-note'),
+  coverageCounts: $('coverage-counts'),
+  coverageFindings: $('coverage-findings'),
   javaView: $('java-view'),
   javaStale: $('java-stale'),
   warnings: $('warnings'),
@@ -190,7 +195,45 @@ function setError(message, line, column) {
   announce(line > 0 ? `Error at line ${line}: ${message}` : `Error: ${message}`);
 }
 
+/** Selects a whole COBOL line and moves the caret to it. */
+function selectCobolLine(line) {
+  const text = editorLines()[line - 1] || '';
+  const offset = lineStartOffset(line);
+  scrollEditorTo(line);
+  el.editor.focus();
+  el.editor.setSelectionRange(offset, offset + text.length);
+}
+
+/** Everything in the program that is not supported, under the first error. */
+function renderCoverage(coverage) {
+  clear(el.coverageCounts);
+  clear(el.coverageFindings);
+  el.coverage.hidden = !coverage;
+  if (!coverage) return;
+  const total = Object.values(coverage.counts).reduce((a, b) => a + b, 0);
+  el.coverageSummary.textContent = `${plural(total, 'unsupported place')} in this program; `
+    + `${coverage.supported} of ${plural(coverage.statements, 'statement')} can be translated`;
+  const notes = [];
+  if (!coverage.complete) notes.push('The rest of the program could not be read, so there may be more.');
+  if (total > coverage.findings.length) notes.push(`The first ${coverage.findings.length} places are listed.`);
+  el.coverageNote.textContent = notes.join(' ');
+  el.coverageNote.hidden = notes.length === 0;
+  Object.entries(coverage.counts).forEach(([construct, n]) => {
+    el.coverageCounts.appendChild(node('li', null, n === 1 ? construct : `${construct} × ${n}`));
+  });
+  coverage.findings.forEach((f) => {
+    const button = node('button', 'finding', `Line ${f.line}: ${f.message}`);
+    button.type = 'button';
+    button.addEventListener('click', () => selectCobolLine(f.line));
+    const item = node('li');
+    item.appendChild(button);
+    el.coverageFindings.appendChild(item);
+  });
+  el.coverage.open = total > 1;
+}
+
 function clearError() {
+  renderCoverage(null);
   el.translateError.hidden = true;
   el.translateError.textContent = '';
   state.errorMark = null;
@@ -408,6 +451,7 @@ async function summon() {
     announce(`Translated to Java class ${r.data.className}.`);
   } else {
     setError(r.data.error, r.data.line || 0, r.data.column || 0);
+    renderCoverage(r.data.coverage);
   }
 }
 
@@ -498,7 +542,7 @@ function outputPre(text, diffLine) {
 }
 
 function failureTable(failures, caption) {
-  const table = node('table');
+  const table = node('table', 'failures');
   if (caption) table.appendChild(node('caption', 'visually-hidden', caption));
   const head = node('tr');
   ['Run', 'Input lines', 'Expected (GnuCOBOL)', 'Actual (Java)'].forEach((h) => head.appendChild(node('th', null, h)));
@@ -523,7 +567,9 @@ function failureTable(failures, caption) {
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
-  return table;
+  const scroller = node('div', 'table-scroll');
+  scroller.appendChild(table);
+  return scroller;
 }
 
 function renderVerdict(data) {
@@ -730,6 +776,25 @@ const OPERATOR_TEXT = {
   ARITHMETIC: 'an arithmetic operation was swapped',
   DECIMAL_LITERAL: 'a decimal constant was changed',
   COMPARISON: 'a comparison was inverted',
+  TEXT_LITERAL: 'a text value was changed',
+  FIGURATIVE: 'a constant for zero or spaces was changed',
+  SIZE_ERROR: 'a size-error check was changed',
+};
+
+/** A mutant is caught or not only if every run could be compared; the other verdicts leave it open. */
+const HAUNT_RESULT = {
+  FAILED: {
+    text: 'Caught: the haunted Java no longer matches GnuCOBOL, so verification failed, as it should.',
+    announce: 'was caught: verification failed.',
+  },
+  PASSED: {
+    text: 'Not caught on these inputs: this change did not alter the output. Try Haunt again for another line.',
+    announce: 'was not caught on these inputs.',
+  },
+};
+const HAUNT_OPEN = {
+  text: 'Not decided: verification did not finish, so this does not show whether the change would be caught. The reason is below.',
+  announce: 'was not decided: verification did not finish.',
 };
 
 /** The haunted line: the translation's original next to the mutated one, above the verdict. */
@@ -749,9 +814,7 @@ function renderMutation(mutation, verdict) {
   grid.appendChild(original);
   grid.appendChild(mutated);
   box.appendChild(grid);
-  box.appendChild(node('p', null, verdict === 'FAILED'
-    ? 'Caught: the haunted Java no longer matches GnuCOBOL, so verification failed, as it should.'
-    : 'Not caught on these inputs: this change did not alter the output. Try Haunt again for another line.'));
+  box.appendChild(node('p', null, (HAUNT_RESULT[verdict] || HAUNT_OPEN).text));
   return box;
 }
 
@@ -775,9 +838,7 @@ async function verify(haunted) {
     renderVerdict(r.data);
     if (r.data.mutation) {
       el.verifyResult.insertBefore(renderMutation(r.data.mutation, r.data.verdict), el.verifyResult.firstChild);
-      announce(r.data.verdict === 'FAILED'
-        ? `Haunted line ${r.data.mutation.line} was caught: verification failed.`
-        : `Haunted line ${r.data.mutation.line} was not caught on these inputs.`);
+      announce(`Haunted line ${r.data.mutation.line} ${(HAUNT_RESULT[r.data.verdict] || HAUNT_OPEN).announce}`);
     } else {
       announce(`Verification ${r.data.verdict}: ${r.data.runsMatched} of ${r.data.runsRequested} runs matched.`);
     }

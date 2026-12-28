@@ -1,0 +1,10 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S13D.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 A PIC X VALUE 'A'.
+          88 C VALUE 'A'.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           IF C = 'A' DISPLAY 'Y' END-IF
+           STOP RUN.

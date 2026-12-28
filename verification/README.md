@@ -1,11 +1,11 @@
 # GnuCOBOL probes
 
 Small COBOL programs that show what GnuCOBOL really does. Their recorded output is the ground truth
-for `seance-runtime` and the translator (`.kiro/steering/cobol-semantics.md`, "Verified against
-GnuCOBOL").
+for `seance-runtime` and the translator (`.kiro/steering/semantics-verified.md`).
 
 - **GnuCOBOL version:** 3.2.0 (Docker dev image `seance-cobc-dev`, built from `Dockerfile.dev`:
-  `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04.
+  `eclipse-temurin:21-jdk` + apt `gnucobol3`). Recorded 2026-12-04; probes S1 to S17 on 2026-12-26; S1b to S1i, S3b to
+  S3e, S10c, S18 to S21b, S7b to S7h, S11b to S11j, N19d, S5p, S15b and S22 on 2026-12-27; S23 to S25d on 2026-12-28.
 - Each probe prints every value between `[` `]` so trailing spaces are visible.
 - `<probe>.in` is the stdin file (absent means empty stdin). `<probe>.expected` is the exact stdout
   from the Docker image, or the single line `COMPILE ERROR` when `cobc` rejected the program.
@@ -83,8 +83,52 @@ means bad arguments or a failed image build; otherwise the exit status is Maven'
 | `N13-varying` | VARYING step truncation, FROM truncation, BY read each step | N13 |
 | `N14-value-alnum-long` ... `N17-value-negative-unsigned` | VALUE clauses that do not fit | N14–N17 |
 | `N18-power`, `N18b-power-zero`, `N18c-unary-minus-power`, `N18d-power-large`, `N18e-power-items` | exponentiation, unary minus, 64-bit folding of literal powers | N18–N18e |
-| `N19-accept-numeric` (+ `.in`), `N19b-accept-numeric-wide` (+ `.in`), `N19c-accept-truncation` (+ `.in`) | ACCEPT numeric text grammar and cutting | N19–N19c |
+| `N19-accept-numeric` (+ `.in`), `N19b-accept-numeric-wide` (+ `.in`), `N19c-accept-truncation` (+ `.in`), `N19d-accept-full-field` (+ `.in`) | ACCEPT numeric text grammar and cutting; what follows the last digit that fits | N19–N19d |
 | `N20-divide-in-condition`, `N20b-divide-in-until`, `N20c-divide-zero-more`, `N20d-divide-zero-arith` | division by zero inside conditions | N20 |
 | `N21-sign-conditions` | POSITIVE / NEGATIVE / ZERO and NOT forms | N21 |
 | `N26-empty-literal` | Zero-length literal in DISPLAY, MOVE and a comparison | N26 |
 | `N22-control-flow` | fall-through, PERFORM return, GOBACK | N22 |
+| `S1-size-error`, `S2-not-size-error` | ON SIZE ERROR and NOT ON SIZE ERROR for every verb | S1, S2 |
+| `S1b-size-error-forms` | which statement a phrase or END- word belongs to | S1b |
+| `S1c-duplicate-phrase`, `S1d-empty-phrase`, `S1e-wrong-end-word` | malformed size-error phrases | S1c–S1e |
+| `S1f-size-error-values` | limits, signs, large intermediate results, zero divisors in expressions | S1f |
+| `S1g-size-error-empty-when`, `S1h-size-error-empty-when-open` | an EVALUATE that ends with an empty WHEN inside a phrase, with and without END-ADD | S1g, S1h |
+| `S1i-zero-power-zero` | `0 ** 0` with ON SIZE ERROR | S1i |
+| `S3-remainder` | DIVIDE ... REMAINDER, signs, decimals, size errors | S3 |
+| `S3b-remainder-more` | REMAINDER with shared items, 18 digits and ROUNDED quotients, with and without a phrase | S3b |
+| `S3c-remainder-rounded`, `S3d-remainder-no-giving`, `S3e-remainder-two-quotients` | REMAINDER forms that are ignored or rejected | S3c–S3e |
+| `S4-condition-names` ... `S4d-value-too-long` | 88-levels, SET TO TRUE, reversed range, wrong kind, values that do not fit | S4–S4d |
+| `S5-evaluate` ... `S5e-empty-when` | EVALUATE forms, partial condition, malformed WHEN | S5–S5e |
+| `S5f-evaluate-more` | 30 EVALUATE forms, each for eight values | S5f |
+| `S5g-condition-object` ... `S5l-name-object`, `S5n-empty-when-end-if`, `S5o-zero-and` | malformed WHEN phrases | S5g–S5o |
+| `S5m-empty-when-nested` | an EVALUATE that ends with an empty WHEN inside another WHEN | S5m |
+| `S5p-empty-other-nested` | the same with an empty WHEN OTHER, in front of WHEN, CONTINUE and END-EVALUATE | S5p |
+| `S6-abbreviated` | abbreviated conditions with NOT in each position | S6 |
+| `S6b-abbreviated-more` | 47 abbreviated conditions, each for eight values | S6b |
+| `S6c-abbreviation-parentheses` ... `S6f-carry-from-name` | abbreviations next to parentheses, sign conditions and level-88 names | S6c–S6f |
+| `S6g-value-lists` | 32 conditions with a list of values in parentheses | S6g |
+| `S6h-not-unequal-list` | a list of values after `NOT <>` | S6h |
+| `S7-initialize` | INITIALIZE and REPLACING | S7 |
+| `S7b-initialize-more` | INITIALIZE with FILLER, repeated targets and every kind of value | S7b |
+| `S7c-initialize-text-to-number` ... `S7h-initialize-then` | values that do not match, other phrases, a category twice, a condition name, THEN | S7c–S7h |
+| `S8-continuation` ... `S8g-other-quote` | continuation lines, inline comments, free format | S8–S8g |
+| `S12-separators`, `S12b-comma-in-parentheses` | commas, semicolons and periods as separators | S12, S12b |
+| `S9-figurative`, `S9b-high-to-numeric` | HIGH-VALUES, LOW-VALUES, QUOTES, ALL | S9, S9b |
+| `S10-next-sentence`, `S10b-next-sentence-blocks` | NEXT SENTENCE and CONTINUE, in every kind of block | S10, S10b |
+| `S13-data-entries` ... `S13e-set-data-item` | FILLER, unnamed items, levels, 88-level values and misuse | S13–S13e |
+| `S14-all-literal` | ALL literal in VALUE, MOVE, DISPLAY and comparisons | S14 |
+| `S15-negative-literal` | order comparison with a negative literal longer than the item | S15 |
+| `S15b-negative-constant` | the same with sums, products and quotients of literals | S15b |
+| `S10c-next-sentence-size-error` | NEXT SENTENCE in the branches of a size-error phrase | S10c |
+| `S16-not-zero` | NOT in front of a comparison that starts with ZERO | S16 |
+| `S17-constant-overflow` | sums and products of literals beyond 64 bits | S17 |
+| `S18-division-precision` | how many decimals a quotient keeps | S18 |
+| `S19-constant-folding`, `S19b-constant-quotient` | what cobc computes while compiling; `x * 0` with a zero divisor in x | S19, S19b |
+| `S20-add-sum-once` | ADD with receivers that are also addends | S20 |
+| `S21-point-literals`, `S21b-sign-point` | literals that start with a point | S21, S21b |
+| `S22-constant-comparison` | comparisons of two constants | S22 |
+| `S23-register-name` | an item with the name of a special register | S23 |
+| `S24-decimal-comma` ... `S24e-harmless-configuration` | entries of the CONFIGURATION SECTION that change a program, and those that do not | S24–S24e |
+| `S25-duplicate-names` ... `S25d-numeric-names-zero` | names used twice, free text in comment entries, numeric paragraph names, ZERO in arithmetic | S25–S25d |
+| `S11-structure` | levels, FILLER, EXIT paragraph, END PROGRAM | S11 |
+| `S11b-exit-end-program` ... `S11j-exit-in-blocks` | EXIT paragraphs and EXIT elsewhere; END PROGRAM: name, case, period, open sentence, second program | S11b–S11j |

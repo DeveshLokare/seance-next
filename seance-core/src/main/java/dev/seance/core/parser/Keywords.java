@@ -10,12 +10,15 @@ final class Keywords {
 
     static final Set<String> SUPPORTED_VERBS = Set.of(
             "MOVE", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "IF", "PERFORM",
-            "DISPLAY", "ACCEPT", "STOP", "GOBACK", "CONTINUE");
+            "DISPLAY", "ACCEPT", "STOP", "GOBACK", "CONTINUE", "SET", "EVALUATE",
+            "INITIALIZE", "EXIT");
 
     /** Req 16.2: statements outside the subset that are rejected as unsupported. */
     static final Set<String> UNSUPPORTED_VERBS = Set.of(
-            "EVALUATE", "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN", "CLOSE",
-            "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET", "INITIALIZE", "EXIT");
+            "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "COPY", "OPEN", "CLOSE",
+            "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SORT", "MERGE",
+            "RELEASE", "RETURN", "CANCEL", "GENERATE", "INITIATE", "TERMINATE", "SUPPRESS", "USE",
+            "ENABLE", "DISABLE", "SEND", "RECEIVE", "PURGE", "UNLOCK", "COMMIT", "ROLLBACK", "ENTRY", "EXHIBIT", "TRANSFORM");
 
     static final Set<String> IGNORABLE_ID_PARAGRAPHS = Set.of(
             "AUTHOR", "INSTALLATION", "DATE-WRITTEN", "DATE-COMPILED", "SECURITY", "REMARKS");
@@ -25,7 +28,10 @@ final class Keywords {
 
     /** Figurative constants outside the subset. */
     static final Set<String> UNSUPPORTED_FIGURATIVES = Set.of(
-            "HIGH-VALUE", "HIGH-VALUES", "LOW-VALUE", "LOW-VALUES", "QUOTE", "QUOTES", "NULL", "NULLS", "ALL");
+            "NULL", "NULLS");
+    /** The remaining figurative constants; ALL is followed by a literal or another constant. */
+    static final Set<String> OTHER_FIGURATIVES = Set.of(
+            "HIGH-VALUE", "HIGH-VALUES", "LOW-VALUE", "LOW-VALUES", "QUOTE", "QUOTES", "ALL");
 
     /** USAGE values other than DISPLAY. */
     static final Set<String> UNSUPPORTED_USAGES = Set.of(
@@ -39,26 +45,36 @@ final class Keywords {
             "OCCURS", "REDEFINES", "RENAMES", "JUSTIFIED", "JUST", "BLANK", "SIGN", "SYNCHRONIZED", "SYNC",
             "EXTERNAL", "GLOBAL", "BASED", "ANY");
 
-    /** Arithmetic scope terminators, only meaningful with ON SIZE ERROR. */
+    /** Arithmetic scope terminators; they are optional. */
     static final Set<String> ARITHMETIC_END_WORDS = Set.of(
             "END-ADD", "END-SUBTRACT", "END-MULTIPLY", "END-DIVIDE", "END-COMPUTE");
+
+    /** The categories that INITIALIZE can name; only the first two are supported. */
+    static final Set<String> CATEGORIES = Set.of("NUMERIC", "ALPHANUMERIC", "ALPHABETIC", "NUMERIC-EDITED",
+            "ALPHANUMERIC-EDITED", "NATIONAL", "NATIONAL-EDITED");
+
+    /** The words of a class condition ({@code A IS NUMERIC}). */
+    static final Set<String> CLASSES = Set.of("NUMERIC", "ALPHABETIC", "ALPHABETIC-LOWER", "ALPHABETIC-UPPER");
 
     private static final Set<String> OTHER_RESERVED = Set.of(
             "TO", "FROM", "BY", "INTO", "GIVING", "ROUNDED", "REMAINDER", "ON", "SIZE", "ERROR",
             "NOT", "ELSE", "THEN", "END-IF", "END-PERFORM", "END-ADD", "END-SUBTRACT", "END-MULTIPLY",
             "END-DIVIDE", "END-COMPUTE", "END-EVALUATE", "END-STRING", "END-UNSTRING", "END-SEARCH",
-            "END-CALL", "END-READ", "END-WRITE", "END-DISPLAY", "END-ACCEPT",
+            "END-CALL", "END-READ", "END-WRITE", "END-DISPLAY", "END-ACCEPT", "END-DELETE", "END-REWRITE",
+            "END-RETURN", "END-START", "WHEN", "ALSO", "OTHER", "AT", "INVALID",
             "UNTIL", "VARYING", "TIMES", "WITH", "TEST", "BEFORE", "AFTER", "THRU", "THROUGH",
             "NO", "ADVANCING", "UPON", "AND", "OR", "IS", "EQUAL", "GREATER", "LESS", "THAN",
             "POSITIVE", "NEGATIVE", "ZERO", "ZEROS", "ZEROES", "SPACE", "SPACES", "FUNCTION", "RUN",
             "CORRESPONDING", "CORR", "ALL", "HIGH-VALUE", "HIGH-VALUES", "LOW-VALUE", "LOW-VALUES",
             "QUOTE", "QUOTES", "NULL", "NULLS", "OF", "IN", "DIVISION", "SECTION", "PIC", "PICTURE",
             "VALUE", "VALUES", "USAGE", "OCCURS", "REDEFINES", "FILLER", "IDENTIFICATION", "ENVIRONMENT",
-            "DATA", "PROCEDURE", "WORKING-STORAGE", "PROGRAM-ID", "USING", "RETURNING");
+            "DATA", "PROCEDURE", "WORKING-STORAGE", "NEXT", "SENTENCE", "TRUE", "FALSE", "PROGRAM-ID", "USING", "RETURNING",
+            "REPLACING", "DEFAULT", "END", "DECLARATIVES", "REPLACE");
 
     static boolean isReserved(String word) {
         return SUPPORTED_VERBS.contains(word) || UNSUPPORTED_VERBS.contains(word) || OTHER_RESERVED.contains(word)
-                || UNSUPPORTED_USAGES.contains(word) || UNSUPPORTED_DATA_CLAUSES.contains(word);
+                || UNSUPPORTED_USAGES.contains(word) || CATEGORIES.contains(word) || CLASSES.contains(word)
+                || UNSUPPORTED_DATA_CLAUSES.contains(word);
     }
 
     static boolean isVerb(String word) {

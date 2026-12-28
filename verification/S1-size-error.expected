@@ -1,0 +1,25 @@
+ADD SE
+[95][105]
+ADD2 SE
+[95][115]
+ADD3 OK
+[96]
+ADDG SE
+[42]
+SUB SE
+[-95]
+SUBU OK
+[04]
+MUL SE
+[42]
+DIV SE
+[42]
+DIVZ SE
+[42]
+COMZ SE
+[42]
+RND SE
+[1.0]
+[9.9]
+TRUNC OK
+[9.9]

@@ -50,6 +50,10 @@ final class CobolSession implements RunSession {
             Thread.currentThread().interrupt();
             return RunOutcome.of(OutcomeKind.CRASHED, out.bytes());
         }
+        if (exited) {
+            // The end of the output may still be in the pipe, and it decides whether the limit was passed.
+            out.awaitEnd(Duration.ofSeconds(1));
+        }
         OutcomeKind kind;
         if (out.overflowed()) {
             kind = OutcomeKind.OUTPUT_LIMIT;

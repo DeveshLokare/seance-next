@@ -160,6 +160,15 @@ class SampleCoverageTest {
             case StopRun x -> found.add("STOP RUN");
             case Goback x -> found.add("GOBACK");
             case Continue x -> found.add("CONTINUE");
+            case dev.seance.core.ast.SetTrue x -> found.add("SET TO TRUE");
+            case dev.seance.core.ast.Initialize x -> found.add("INITIALIZE");
+            case dev.seance.core.ast.Exit x -> found.add("EXIT");
+            case dev.seance.core.ast.Evaluate x -> {
+                found.add("EVALUATE");
+                x.blocks().forEach(b -> b.forEach(SampleCoverageTest::walk));
+            }
+            case dev.seance.core.ast.NextSentence x -> found.add("NEXT SENTENCE");
+            case dev.seance.core.ast.Sentence x -> x.statements().forEach(SampleCoverageTest::walk);
         }
     }
 
@@ -177,6 +186,7 @@ class SampleCoverageTest {
                 walk(r.right());
             }
             case SignCondition s -> found.add("SIGN " + s.sign());
+            case dev.seance.core.ast.ConditionNameTest t -> found.add("CONDITION NAME");
             case Not n -> {
                 found.add("NOT");
                 walk(n.inner());
@@ -409,6 +419,9 @@ class SampleCoverageTest {
         assertThat(savings).contains("UNTIL");
         String tax = Files.readString(samplesDir().resolve("tax-calculator.cbl"));
         assertThat(tax).contains("ROUNDED");
+        String ticket = Files.readString(samplesDir().resolve("ticket-pricing.cbl"));
+        assertThat(ticket).contains(" 88 ", " THRU ", " ALSO ", "WHEN OTHER", "EVALUATE TRUE", "NOT ON SIZE ERROR");
+        assertThat(found).contains("EVALUATE", "CONDITION NAME", "SET TO TRUE");
     }
 
     private static Path samplesDir() {

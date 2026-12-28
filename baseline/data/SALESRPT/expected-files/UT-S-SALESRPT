@@ -1,0 +1,27 @@
+DATE 03/29/24                 GRANGER WHOLESALE HARDWARE - SALES BY REGION                PAGE   1                                  
+
+REGION  SALESMAN                 PRODUCT   QUANTITY            AMOUNT                                                               
+                                                                                                                                    
+  01    0104 HARGROVE E          HM1200         24           358.80                                                                 
+                                 SW0410         10           219.50                                                                 
+                                 NL0016        300           447.00                                                                 
+             SALESMAN TOTAL        AVG     341.77      1,025.30  *                                                                  
+  01    0117 OYELARAN B          DR2208          4           639.96                                                                 
+             SALESMAN TOTAL        AVG     639.96        639.96  *                                                                  
+             REGION TOTAL                              1,665.26  **                                                                 
+                                                                                                                                    
+  02    0201 PETTIBONE C         HM1200         60           897.00                                                                 
+                                 LD0024          2           258.00                                                                 
+             SALESMAN TOTAL        AVG     577.50      1,155.00  *                                                                  
+  02    0233 SZABO M             PL3301         15           186.75                                                                 
+                                 DR2208         12         1,919.88                                                                 
+                                 SW0410          6           131.70                                                                 
+             SALESMAN TOTAL        AVG     746.11      2,238.33  *                                                                  
+             REGION TOTAL                              3,393.33  **                                                                 
+                                                                                                                                    
+  03    0305 TREMBLAY A          WR0750      1,200        12,750.00                                                                 
+             SALESMAN TOTAL        AVG  12,750.00     12,750.00  *                                                                  
+             REGION TOTAL                             12,750.00  **                                                                 
+                                                                                                                                    
+
+             COMPANY TOTAL                            17,808.59  ***                                                                

@@ -1,0 +1,16 @@
+A = 1
+ONE
+FITS
+B = 99
+END
+A = 2
+B
+NOT ONE
+B = 98
+TWO
+END
+A = 3
+NOT ONE
+B = 98
+END
+LAST

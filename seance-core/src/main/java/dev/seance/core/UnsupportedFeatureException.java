@@ -5,11 +5,16 @@ public class UnsupportedFeatureException extends SeanceException {
 
     private static final long serialVersionUID = 1L;
 
-    public UnsupportedFeatureException(String message, int line, int column) {
+    private final String construct;
+
+    /** @param construct a short, stable name of the construct, the same for every occurrence */
+    public UnsupportedFeatureException(String construct, String message, int line, int column) {
         super(message, line, column);
+        this.construct = construct;
     }
 
-    public UnsupportedFeatureException(String message, int line, int column, Throwable cause) {
-        super(message, line, column, cause);
+    /** For example {@code EVALUATE} or {@code OCCURS}; the coverage report counts by it. */
+    public String construct() {
+        return construct;
     }
 }

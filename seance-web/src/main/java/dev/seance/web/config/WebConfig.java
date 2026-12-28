@@ -8,6 +8,8 @@ import java.time.Clock;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Registers the servlet filters in their fixed order: security headers first (so every response carries
@@ -20,6 +22,18 @@ public class WebConfig {
     static final int RATE_LIMIT_ORDER = 20;
     static final int BODY_SIZE_ORDER = 30;
     static final int MAX_CLIENTS = 10_000;
+
+    /** {@code /doc}: the static page that says which COBOL is supported. */
+    @Bean
+    WebMvcConfigurer docPage() {
+        return new WebMvcConfigurer() {
+            @Override
+            public void addViewControllers(ViewControllerRegistry registry) {
+                registry.addViewController("/doc").setViewName("forward:/doc.html");
+                registry.addRedirectViewController("/doc/", "/doc");
+            }
+        };
+    }
 
     @Bean
     FilterRegistrationBean<SecurityHeadersFilter> securityHeadersFilter() {

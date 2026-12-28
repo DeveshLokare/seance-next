@@ -6,14 +6,17 @@ import dev.seance.core.RepoPaths;
 import dev.seance.core.ast.Accept;
 import dev.seance.core.ast.AlphanumericPic;
 import dev.seance.core.ast.And;
+import dev.seance.core.ast.Arithmetic;
 import dev.seance.core.ast.BinOp;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
+import dev.seance.core.ast.Evaluate;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
@@ -26,6 +29,7 @@ import dev.seance.core.ast.PerformUntil;
 import dev.seance.core.ast.PerformVarying;
 import dev.seance.core.ast.Program;
 import dev.seance.core.ast.Relational;
+import dev.seance.core.ast.Sentence;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.TypedPic;
@@ -48,6 +52,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
@@ -79,6 +84,13 @@ class InputGeneratorProperties {
             out.addAll(i.elseBranch());
         } else if (s instanceof Perform p) {
             out.addAll(p.inlineBody());
+        } else if (s instanceof Evaluate e) {
+            e.branches().forEach(b -> out.addAll(b.statements()));
+        } else if (s instanceof Sentence x) {
+            out.addAll(x.statements());
+        } else if (s instanceof Arithmetic a && a.sizeError().isPresent()) {
+            out.addAll(a.sizeError().get().onError());
+            out.addAll(a.sizeError().get().notOnError());
         }
         return out;
     }
@@ -91,7 +103,10 @@ class InputGeneratorProperties {
                 case Perform p -> p.paragraph().ifPresent(id -> performed.add(id.name()));
                 default -> { }
             }
-            divisorsOf(s, divisors);
+            Set<String> own = new HashSet<>();
+            divisorsOf(s, own);
+            // The key "SHOWN" + name: a size-error phrase shows what a zero does, so the item may be zero everywhere.
+            own.forEach(n -> divisors.add(s instanceof Arithmetic a && a.sizeError().isPresent() ? "SHOWN " + n : n));
             collect(children(s), inInline || (s instanceof Perform p && p.isInline()), out, performed, divisors);
         }
     }
@@ -103,6 +118,7 @@ class InputGeneratorProperties {
             case DivideByGiving d -> names(d.divisor(), divisors);
             case Compute c -> inExpression(c.expr(), divisors);
             case If i -> inCondition(i.condition(), divisors);
+            case Evaluate e -> whenConditions(e).forEach(c -> inCondition(c, divisors));
             case Perform p -> {
                 if (p.kind() instanceof PerformUntil u) {
                     inCondition(u.until(), divisors);
@@ -112,6 +128,12 @@ class InputGeneratorProperties {
             }
             default -> { }
         }
+    }
+
+    /** The comparisons of every WHEN phrase that can match. */
+    private static List<Condition> whenConditions(Evaluate e) {
+        return e.branches().stream().flatMap(b -> b.phrases().stream()).map(e::tests).flatMap(Optional::stream)
+                .flatMap(List::stream).toList();
     }
 
     private static void names(Object operand, Set<String> into) {
@@ -127,6 +149,7 @@ class InputGeneratorProperties {
                 inExpression(r.right(), divisors);
             }
             case SignCondition s -> inExpression(s.operand(), divisors);
+            case ConditionNameTest t -> { } // level-88 values contain no division
             case Not n -> inCondition(n.inner(), divisors);
             case And a -> {
                 inCondition(a.left(), divisors);
@@ -164,7 +187,9 @@ class InputGeneratorProperties {
 
     private static void pics(List<DataItem> items, Map<String, TypedPic> into) {
         for (DataItem item : items) {
-            item.pic().ifPresent(p -> into.put(item.name(), p));
+            if (!item.isFiller()) { // no statement can name a FILLER
+                item.pic().ifPresent(p -> into.put(item.name(), p));
+            }
             pics(item.children(), into);
         }
     }
@@ -205,7 +230,8 @@ class InputGeneratorProperties {
             assertThat(entry.pic()).isEqualTo(pics.get(ref.name()));
             assertThat(entry.repeatable()).as("repeatable " + ref.name()).isEqualTo(
                     ref.inInlineLoop() || inPerformedParagraph);
-            assertThat(entry.divisorTarget()).as("divisor " + ref.name()).isEqualTo(divisors.contains(ref.name()));
+            assertThat(entry.divisorTarget()).as("divisor " + ref.name()).isEqualTo(
+                    divisors.contains(ref.name()) && !divisors.contains("SHOWN " + ref.name()));
             assertThat(entry.fractionOnly()).isEqualTo(entry.pic() instanceof NumericPic n && n.intDigits() == 0);
         }
         assertThat(schema.hasRepeatable()).isEqualTo(schema.entries().stream().anyMatch(SchemaEntry::repeatable));
@@ -335,6 +361,7 @@ class InputGeneratorProperties {
         for (Statement s : statements) {
             switch (s) {
                 case If i -> out.add(i.condition());
+                case Evaluate e -> out.addAll(whenConditions(e));
                 case Perform p when p.kind() instanceof PerformUntil u -> out.add(u.until());
                 case Perform p when p.kind() instanceof PerformVarying v -> out.add(v.until());
                 default -> { }
@@ -343,8 +370,17 @@ class InputGeneratorProperties {
         }
     }
 
+    /** Level-88 names and the comparisons that they stand for. */
+    private static void conditionNames(List<DataItem> items, Map<String, Condition> into) {
+        for (DataItem item : items) {
+            item.conditionNames().forEach(c -> into.put(c.name(), c.test(item)));
+            conditionNames(item.children(), into);
+        }
+    }
+
     /** item name to the alphanumeric literals compared with it anywhere in {@code c} (both operand orders). */
-    private static void literalPairs(Condition c, Set<String> alnumItems, Map<String, Set<String>> out) {
+    private static void literalPairs(Condition c, Set<String> alnumItems, Map<String, Condition> conditionNames,
+                                     Map<String, Set<String>> out) {
         switch (c) {
             case Relational r -> {
                 for (Expression[] pair : new Expression[][] {{r.left(), r.right()}, {r.right(), r.left()}}) {
@@ -355,14 +391,15 @@ class InputGeneratorProperties {
                 }
             }
             case SignCondition s -> { }
-            case Not n -> literalPairs(n.inner(), alnumItems, out);
+            case ConditionNameTest t -> literalPairs(conditionNames.get(t.name().name()), alnumItems, conditionNames, out);
+            case Not n -> literalPairs(n.inner(), alnumItems, conditionNames, out);
             case And a -> {
-                literalPairs(a.left(), alnumItems, out);
-                literalPairs(a.right(), alnumItems, out);
+                literalPairs(a.left(), alnumItems, conditionNames, out);
+                literalPairs(a.right(), alnumItems, conditionNames, out);
             }
             case Or o -> {
-                literalPairs(o.left(), alnumItems, out);
-                literalPairs(o.right(), alnumItems, out);
+                literalPairs(o.left(), alnumItems, conditionNames, out);
+                literalPairs(o.right(), alnumItems, conditionNames, out);
             }
         }
     }
@@ -417,7 +454,9 @@ class InputGeneratorProperties {
         conditions(program.leadingStatements(), all);
         program.paragraphs().forEach(p -> conditions(p.statements(), all));
         Map<String, Set<String>> pairs = new HashMap<>();
-        all.forEach(c -> literalPairs(c, alnumItems, pairs));
+        Map<String, Condition> conditionNames = new HashMap<>();
+        conditionNames(program.workingStorage(), conditionNames);
+        all.forEach(c -> literalPairs(c, alnumItems, conditionNames, pairs));
 
         InputGenerator generator = new InputGenerator(loopBudget);
         InputSchema schema = generator.schema(program);

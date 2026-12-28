@@ -16,8 +16,12 @@ final class MethodSplitter {
     /** The most generated characters kept in one method. */
     static final long LIMIT = 30_000;
 
-    /** A continuation method: its name and the statements it runs. */
-    record Helper(String name, List<Statement> statements) {
+    /**
+     * A continuation method: its name and the statements it runs.
+     *
+     * @param jumps whether a NEXT SENTENCE in it leaves the caller too; the method then returns true
+     */
+    record Helper(String name, List<Statement> statements, boolean jumps) {
     }
 
     boolean fits(List<Statement> statements, ToLongFunction<Statement> weight) {

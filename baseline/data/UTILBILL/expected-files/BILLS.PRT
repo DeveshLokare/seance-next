@@ -1,0 +1,38 @@
+ACCOUNT  10 0210   HARLAN DOROTHY
+PREVIOUS 45120  PRESENT 45475
+ENERGY CHARGE                     355        $25.74
+BASE CHARGE                                   $8.50
+CITY TAX                                      $1.54
+PLEASE PAY THIS AMOUNT                       $35.78
+------------------------------------------------------------
+ACCOUNT  10 0225   IVERSEN CARL
+PREVIOUS 99350  PRESENT 00610
+ENERGY CHARGE                   1,260       $109.44
+BASE CHARGE                                   $8.50
+CITY TAX                                      $5.31
+BALANCE FORWARD                              $45.12
+PLEASE PAY THIS AMOUNT                      $168.37
+------------------------------------------------------------
+ACCOUNT  10 0318   JOLIET BAKERY
+PREVIOUS 20011  PRESENT 24361
+ENERGY CHARGE                   4,350       $354.53
+DEMAND CHARGE                                $69.70
+BASE CHARGE                                  $22.00
+CITY TAX                                     $20.08
+PLEASE PAY THIS AMOUNT                      $466.31
+------------------------------------------------------------
+ACCOUNT  10 0402   KEANE PATRICK
+PREVIOUS 11800  PRESENT 11900  ESTIMATED
+ENERGY CHARGE                     100         $7.25
+BASE CHARGE                                   $8.50
+CITY TAX                                      $0.71
+BALANCE FORWARD                             $100.00-
+CREDIT BALANCE - DO NOT PAY                  $83.54-
+------------------------------------------------------------
+ACCOUNT  10 0733   MADDOX RUTH
+PREVIOUS 05000  PRESENT 06000
+ENERGY CHARGE                   1,000        $82.40
+BASE CHARGE                                   $8.50
+CITY TAX                                      $4.09
+PLEASE PAY THIS AMOUNT                       $94.99
+------------------------------------------------------------

@@ -1,0 +1,37 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S14.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 S PIC S9(4).
+       01 V PIC 9(2)V9.
+       01 F PIC V99 VALUE 0.5.
+       01 W PIC 9(18).
+       01 N PIC 9(4) VALUE ALL '123'.
+       01 X PIC X(5).
+       01 Y PIC X(5) VALUE ALL ZEROS.
+       01 L PIC X(50) VALUE ALL 'ABC'.
+       01 M PIC 9(3) VALUE 7.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           DISPLAY N ' ' Y ' ' L
+           MOVE ALL '7' TO S DISPLAY S
+           MOVE ALL '12' TO S DISPLAY S
+           MOVE ALL '123' TO S DISPLAY S
+           MOVE ALL '123456' TO S V F W
+           DISPLAY S ' ' V ' ' F ' ' W
+           MOVE ALL '7' TO V DISPLAY V
+           MOVE ALL ZERO TO M DISPLAY M
+           MOVE ALL SPACES TO X DISPLAY '[' X ']'
+           MOVE ALL '' TO X DISPLAY '[' X ']'
+           MOVE ALL 'ABCDEFG' TO X DISPLAY '[' X ']'
+           IF X = ALL 'ABCDEFG' DISPLAY 'EQ1' ELSE DISPLAY 'NE1' END-IF
+           MOVE 'ABABA' TO X
+           IF X = ALL 'AB' DISPLAY 'EQ2' ELSE DISPLAY 'NE2' END-IF
+           IF X > ALL 'A' DISPLAY 'GT3' ELSE DISPLAY 'LE3' END-IF
+           IF ALL 'AB' = X DISPLAY 'EQ4' ELSE DISPLAY 'NE4' END-IF
+           IF X < HIGH-VALUES DISPLAY 'LT5' ELSE DISPLAY 'GE5' END-IF
+           IF L = ALL 'ABC' DISPLAY 'EQ6' ELSE DISPLAY 'NE6' END-IF
+           MOVE ALL 'XYZ' TO L DISPLAY '[' L ']'
+           MOVE QUOTES TO L DISPLAY '[' L ']'
+           DISPLAY ALL ZEROS ALL 'AB' QUOTES
+           STOP RUN.

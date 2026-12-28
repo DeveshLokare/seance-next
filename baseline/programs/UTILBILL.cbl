@@ -1,0 +1,194 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID.  UTILBILL.
+       AUTHOR.      C BERGSTROM.
+       INSTALLATION. LAKE HOLLIS MUNICIPAL WATER AND ELECTRIC.
+      *
+      *  MONTHLY BILLING FROM METER READINGS.
+      *  RATE SCHEDULES (PER ORDINANCE 88-14):
+      *     R  RESIDENTIAL  FIRST 400 KWH .0725  NEXT 600 .0890
+      *                     OVER 1000 .1040      BASE CHARGE   8.50
+      *     C  COMMERCIAL   ALL KWH .0815        BASE CHARGE  22.00
+      *                     DEMAND CHARGE 4.10 PER KW OVER 20
+      *  METERS HAVE FIVE DIALS AND ROLL OVER AT 99999.
+      *
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT READING-FILE ASSIGN TO "READINGS.DAT"
+               ORGANIZATION IS LINE SEQUENTIAL.
+           SELECT BILL-FILE    ASSIGN TO "BILLS.PRT"
+               ORGANIZATION IS LINE SEQUENTIAL.
+       DATA DIVISION.
+       FILE SECTION.
+       FD  READING-FILE.
+       01  READING-REC.
+           03  RD-ACCOUNT           PIC 9(6).
+           03  RD-NAME              PIC X(24).
+           03  RD-RATE-CLASS        PIC X.
+           03  RD-PREVIOUS          PIC 9(5).
+           03  RD-PRESENT           PIC 9(5).
+           03  RD-DEMAND-KW         PIC 9(3).
+           03  RD-ESTIMATED         PIC X.
+           03  RD-BALANCE-FWD       PIC S9(5)V99
+                                    SIGN IS TRAILING SEPARATE.
+       FD  BILL-FILE.
+       01  BILL-LINE                PIC X(60).
+       WORKING-STORAGE SECTION.
+       77  WS-EOF                   PIC 9          VALUE 0.
+       77  WS-USAGE                 PIC 9(6)       COMP.
+       77  WS-REMAINING             PIC 9(6)       COMP.
+       77  WS-TIER-KWH              PIC 9(6)       COMP.
+       77  WS-TIER                  PIC 9          COMP.
+       77  WS-BILLABLE-KW           PIC 9(3)       COMP.
+       77  WS-ENERGY-CHARGE         PIC 9(6)V99    COMP-3.
+       77  WS-TIER-CHARGE           PIC 9(6)V99    COMP-3.
+       77  WS-DEMAND-CHARGE         PIC 9(6)V99    COMP-3.
+       77  WS-BASE-CHARGE           PIC 9(4)V99    COMP-3.
+       77  WS-CITY-TAX              PIC 9(5)V99    COMP-3.
+       77  WS-CURRENT-CHARGES       PIC 9(6)V99    COMP-3.
+       77  WS-AMOUNT-DUE            PIC S9(6)V99   COMP-3.
+       77  WS-TAX-RATE              PIC V999       VALUE .045.
+       77  WS-BILL-COUNT            PIC 9(5)       VALUE 0.
+       77  WS-REJECT-COUNT          PIC 9(5)       VALUE 0.
+       77  WS-TOTAL-KWH             PIC 9(8)       VALUE 0.
+       77  WS-TOTAL-BILLED          PIC 9(8)V99    VALUE 0.
+       01  WS-RESIDENTIAL-TIERS.
+           03  WS-TIER-DATA.
+               05  FILLER           PIC X(10)      VALUE '0004000725'.
+               05  FILLER           PIC X(10)      VALUE '0006000890'.
+               05  FILLER           PIC X(10)      VALUE '9999991040'.
+           03  WS-TIER-TABLE REDEFINES WS-TIER-DATA OCCURS 3 TIMES.
+               05  WS-TIER-SIZE     PIC 9(6).
+               05  WS-TIER-RATE     PIC V9(4).
+       01  WS-CHARGE-LINE.
+           03  WS-CL-TEXT           PIC X(30).
+           03  WS-CL-KWH            PIC ZZZ,ZZ9        BLANK WHEN ZERO.
+           03  FILLER               PIC X(3)       VALUE SPACES.
+           03  WS-CL-AMOUNT         PIC $$$$,$$9.99-.
+       01  WS-ACCOUNT-LINE.
+           03  FILLER               PIC X(9)       VALUE 'ACCOUNT  '.
+           03  WS-AL-ACCOUNT        PIC 99B9999.
+           03  FILLER               PIC X(3)       VALUE SPACES.
+           03  WS-AL-NAME           PIC X(24).
+       01  WS-METER-LINE.
+           03  FILLER               PIC X(9)       VALUE 'PREVIOUS '.
+           03  WS-ML-PREVIOUS       PIC 9(5).
+           03  FILLER               PIC X(10)      VALUE '  PRESENT '.
+           03  WS-ML-PRESENT        PIC 9(5).
+           03  WS-ML-ESTIMATED      PIC X(12).
+       01  WS-TOTAL-ED              PIC ZZ,ZZZ,ZZ9.99.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           OPEN INPUT READING-FILE
+                OUTPUT BILL-FILE.
+           PERFORM READ-READING.
+           PERFORM BILL-ACCOUNT THRU BILL-ACCOUNT-EXIT
+               UNTIL WS-EOF = 1.
+           CLOSE READING-FILE
+                 BILL-FILE.
+           DISPLAY 'UTILBILL  BILLS PRINTED  ' WS-BILL-COUNT.
+           DISPLAY 'UTILBILL  REJECTED       ' WS-REJECT-COUNT.
+           DISPLAY 'UTILBILL  KWH BILLED     ' WS-TOTAL-KWH.
+           MOVE WS-TOTAL-BILLED TO WS-TOTAL-ED.
+           DISPLAY 'UTILBILL  CURRENT CHARGES ' WS-TOTAL-ED.
+           STOP RUN.
+
+       BILL-ACCOUNT.
+           MOVE ZERO TO WS-ENERGY-CHARGE WS-DEMAND-CHARGE.
+           PERFORM COMPUTE-USAGE.
+           IF RD-RATE-CLASS = 'R'
+               PERFORM RESIDENTIAL-CHARGES
+           ELSE IF RD-RATE-CLASS = 'C'
+               PERFORM COMMERCIAL-CHARGES
+           ELSE
+               DISPLAY 'UTILBILL  BAD RATE CLASS ' RD-RATE-CLASS
+                       ' ACCOUNT ' RD-ACCOUNT
+               ADD 1 TO WS-REJECT-COUNT
+               GO TO BILL-ACCOUNT-NEXT.
+           ADD WS-ENERGY-CHARGE WS-DEMAND-CHARGE WS-BASE-CHARGE
+               GIVING WS-CURRENT-CHARGES.
+           MULTIPLY WS-CURRENT-CHARGES BY WS-TAX-RATE
+               GIVING WS-CITY-TAX ROUNDED.
+           ADD WS-CITY-TAX TO WS-CURRENT-CHARGES.
+           ADD WS-CURRENT-CHARGES RD-BALANCE-FWD GIVING WS-AMOUNT-DUE.
+           PERFORM PRINT-BILL.
+           ADD 1 TO WS-BILL-COUNT.
+           ADD WS-USAGE TO WS-TOTAL-KWH.
+           ADD WS-CURRENT-CHARGES TO WS-TOTAL-BILLED.
+       BILL-ACCOUNT-NEXT.
+           PERFORM READ-READING.
+       BILL-ACCOUNT-EXIT.
+           EXIT.
+
+       COMPUTE-USAGE.
+           IF RD-PRESENT < RD-PREVIOUS
+               COMPUTE WS-USAGE = 100000 - RD-PREVIOUS + RD-PRESENT
+           ELSE
+               SUBTRACT RD-PREVIOUS FROM RD-PRESENT GIVING WS-USAGE.
+
+       RESIDENTIAL-CHARGES.
+           MOVE 8.50 TO WS-BASE-CHARGE.
+           MOVE WS-USAGE TO WS-REMAINING.
+           PERFORM RATE-ONE-TIER VARYING WS-TIER FROM 1 BY 1
+               UNTIL WS-TIER > 3 OR WS-REMAINING = ZERO.
+
+       RATE-ONE-TIER.
+           IF WS-REMAINING > WS-TIER-SIZE (WS-TIER)
+               MOVE WS-TIER-SIZE (WS-TIER) TO WS-TIER-KWH
+           ELSE
+               MOVE WS-REMAINING TO WS-TIER-KWH.
+           MULTIPLY WS-TIER-KWH BY WS-TIER-RATE (WS-TIER)
+               GIVING WS-TIER-CHARGE ROUNDED.
+           ADD WS-TIER-CHARGE TO WS-ENERGY-CHARGE.
+           SUBTRACT WS-TIER-KWH FROM WS-REMAINING.
+
+       COMMERCIAL-CHARGES.
+           MOVE 22.00 TO WS-BASE-CHARGE.
+           COMPUTE WS-ENERGY-CHARGE ROUNDED = WS-USAGE * .0815.
+           IF RD-DEMAND-KW > 20
+               SUBTRACT 20 FROM RD-DEMAND-KW GIVING WS-BILLABLE-KW
+               MULTIPLY WS-BILLABLE-KW BY 4.10
+                   GIVING WS-DEMAND-CHARGE.
+
+       PRINT-BILL.
+           MOVE RD-ACCOUNT TO WS-AL-ACCOUNT.
+           MOVE RD-NAME TO WS-AL-NAME.
+           WRITE BILL-LINE FROM WS-ACCOUNT-LINE.
+           MOVE RD-PREVIOUS TO WS-ML-PREVIOUS.
+           MOVE RD-PRESENT TO WS-ML-PRESENT.
+           IF RD-ESTIMATED = 'E'
+               MOVE '  ESTIMATED' TO WS-ML-ESTIMATED
+           ELSE
+               MOVE SPACES TO WS-ML-ESTIMATED.
+           WRITE BILL-LINE FROM WS-METER-LINE.
+           MOVE 'ENERGY CHARGE' TO WS-CL-TEXT.
+           MOVE WS-USAGE TO WS-CL-KWH.
+           MOVE WS-ENERGY-CHARGE TO WS-CL-AMOUNT.
+           WRITE BILL-LINE FROM WS-CHARGE-LINE.
+           MOVE ZERO TO WS-CL-KWH.
+           IF WS-DEMAND-CHARGE > ZERO
+               MOVE 'DEMAND CHARGE' TO WS-CL-TEXT
+               MOVE WS-DEMAND-CHARGE TO WS-CL-AMOUNT
+               WRITE BILL-LINE FROM WS-CHARGE-LINE.
+           MOVE 'BASE CHARGE' TO WS-CL-TEXT.
+           MOVE WS-BASE-CHARGE TO WS-CL-AMOUNT.
+           WRITE BILL-LINE FROM WS-CHARGE-LINE.
+           MOVE 'CITY TAX' TO WS-CL-TEXT.
+           MOVE WS-CITY-TAX TO WS-CL-AMOUNT.
+           WRITE BILL-LINE FROM WS-CHARGE-LINE.
+           IF RD-BALANCE-FWD NOT = ZERO
+               MOVE 'BALANCE FORWARD' TO WS-CL-TEXT
+               MOVE RD-BALANCE-FWD TO WS-CL-AMOUNT
+               WRITE BILL-LINE FROM WS-CHARGE-LINE.
+           IF WS-AMOUNT-DUE < ZERO
+               MOVE 'CREDIT BALANCE - DO NOT PAY' TO WS-CL-TEXT
+           ELSE
+               MOVE 'PLEASE PAY THIS AMOUNT' TO WS-CL-TEXT.
+           MOVE WS-AMOUNT-DUE TO WS-CL-AMOUNT.
+           WRITE BILL-LINE FROM WS-CHARGE-LINE.
+           MOVE ALL '-' TO BILL-LINE.
+           WRITE BILL-LINE.
+
+       READ-READING.
+           READ READING-FILE
+               AT END MOVE 1 TO WS-EOF.

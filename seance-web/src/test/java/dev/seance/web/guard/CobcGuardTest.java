@@ -56,7 +56,7 @@ class CobcGuardTest {
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
             "CALL \"SYSTEM\" USING WS-CMD | CALL",
             "CALL 'PROG' | CALL",
-            "EVALUATE TRUE WHEN OTHER CONTINUE END-EVALUATE | EVALUATE",
+            "INSPECT A TALLYING B FOR ALL 'X' | INSPECT",
             "GO TO MAIN-PARA | GO",
             "STRING A DELIMITED BY SIZE INTO B | STRING",
             "OPEN INPUT F1 | OPEN"})
@@ -74,7 +74,7 @@ class CobcGuardTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
             "CALL \"SYSTEM\" USING WS-CMD | CALL",
-            "EVALUATE TRUE WHEN OTHER CONTINUE END-EVALUATE | EVALUATE",
+            "INSPECT A TALLYING B FOR ALL 'X' | INSPECT",
             "OPEN INPUT F1 | OPEN"})
     void hauntingUnsupportedStatementsGives422AndNeverReachesCobc(String statement, String construct)
             throws Exception {

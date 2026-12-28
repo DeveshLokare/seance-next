@@ -24,4 +24,9 @@ public record Perform(Optional<Identifier> paragraph, PerformKind kind, List<Sta
     public boolean isInline() {
         return paragraph.isEmpty();
     }
+
+    @Override
+    public List<List<Statement>> blocks() {
+        return List.of(inlineBody);
+    }
 }

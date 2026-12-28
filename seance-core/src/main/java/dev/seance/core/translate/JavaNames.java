@@ -2,7 +2,6 @@ package dev.seance.core.translate;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,16 +23,19 @@ public final class JavaNames {
 
     private final String className;
     private final Map<String, String> fields;
+    private final Map<String, String> conditions;
     private final Map<String, String> methods;
     private final SequencedMap<String, String> nameMap;
     private final List<String> warnings;
     private final Set<String> taken;
     private final LocalScope locals;
 
-    JavaNames(String className, Map<String, String> fields, Map<String, String> methods,
+    JavaNames(String className, Map<String, String> fields, Map<String, String> conditions,
+            Map<String, String> methods,
             SequencedMap<String, String> nameMap, List<String> warnings, Set<String> taken) {
         this.className = className;
         this.fields = Map.copyOf(fields);
+        this.conditions = Map.copyOf(conditions);
         this.methods = Map.copyOf(methods);
         this.nameMap = nameMap;
         this.warnings = List.copyOf(warnings);
@@ -54,6 +56,15 @@ public final class JavaNames {
         return name;
     }
 
+    /** The method that tests a level-88 condition name. */
+    public String condition(String conditionName) {
+        String name = conditions.get(conditionName);
+        if (name == null) {
+            throw new IllegalArgumentException("no method for condition name " + conditionName);
+        }
+        return name;
+    }
+
     public String method(String paragraphName) {
         String name = methods.get(paragraphName);
         if (name == null) {
@@ -66,7 +77,7 @@ public final class JavaNames {
         return "procedureStart";
     }
 
-    /** COBOL name to Java name: elementary items in declaration order, then paragraphs. */
+    /** COBOL name to Java name: elementary items in declaration order, their condition names, then paragraphs. */
     public SequencedMap<String, String> nameMap() {
         return Collections.unmodifiableSequencedMap(new LinkedHashMap<>(nameMap));
     }
@@ -95,7 +106,6 @@ public final class JavaNames {
 
         private final Set<String> taken;
         private final List<String> active = new ArrayList<>();
-        private final Map<String, Integer> used = new HashMap<>();
 
         LocalScope(Set<String> taken) {
             this.taken = taken;
@@ -127,8 +137,7 @@ public final class JavaNames {
 
         /** A temporary name such as {@code sum}, {@code sum2}; released with {@link #release(String)}. */
         public String temporary(String base) {
-            int n = used.merge(base, 1, Integer::sum);
-            for (int k = n;; k++) {
+            for (int k = 1;; k++) {
                 String candidate = k == 1 ? base : base + k;
                 if (free(candidate)) {
                     active.add(candidate);

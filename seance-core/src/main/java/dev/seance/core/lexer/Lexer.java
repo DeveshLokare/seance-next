@@ -22,44 +22,52 @@ public final class Lexer {
 
     public static final int MAX_NUMERIC_DIGITS = 18;
 
-    /** Tokens before the first error (always ending with EOF), and that error (null when there is none). */
-    public record Result(List<Token> tokens, SeanceException error) {
+    /** Every token of the source, ending with EOF, and the errors met on the way, in source order. */
+    public record LenientResult(List<Token> tokens, List<SeanceException> errors) {
     }
 
     public List<Token> tokenize(List<NormalizedLine> lines) {
-        Result r = tokenizePartial(lines);
-        if (r.error() != null) {
-            throw r.error();
+        LenientResult r = tokenizeLenient(lines);
+        if (!r.errors().isEmpty()) {
+            throw r.errors().get(0);
         }
         return r.tokens();
     }
 
     /**
-     * Tokenizes up to the first error and returns it instead of throwing. The token list still ends with
-     * an EOF token, placed after the last good token.
+     * Tokenizes the whole source and returns the errors instead of throwing, so that the FrontEnd can report an
+     * earlier parser error first. A character that starts no token becomes an OPERATOR token that no rule accepts.
      */
-    public Result tokenizePartial(List<NormalizedLine> lines) {
-        return new Run(lines).run();
+    public LenientResult tokenizeLenient(List<NormalizedLine> lines) {
+        return tokenizeLenient(lines, false);
+    }
+
+    /**
+     * @param decimalComma whether {@code 1,5} is one number, as after DECIMAL-POINT IS COMMA. Only a coverage scan sets
+     *                     it, to read on behind that unsupported clause.
+     */
+    public LenientResult tokenizeLenient(List<NormalizedLine> lines, boolean decimalComma) {
+        return new Run(lines, decimalComma).run();
     }
 
     private static final class Run {
+        private final List<SeanceException> errors = new ArrayList<>();
         private final List<NormalizedLine> lines;
+        private final boolean decimalComma;
         private final List<Token> tokens = new ArrayList<>();
         /** 0 = normal, 1 = after PIC/PICTURE (IS allowed), 2 = after PIC IS. */
         private int picState;
+        /** Open parentheses in the current sentence; a comma or semicolon separates nothing inside them. */
+        private int parentheses;
 
-        Run(List<NormalizedLine> lines) {
+        Run(List<NormalizedLine> lines, boolean decimalComma) {
             this.lines = lines;
+            this.decimalComma = decimalComma;
         }
 
-        Result run() {
-            SeanceException error = null;
-            try {
-                for (NormalizedLine line : lines) {
-                    lexLine(line);
-                }
-            } catch (SeanceException e) {
-                error = e;
+        LenientResult run() {
+            for (NormalizedLine line : lines) {
+                lexLine(line);
             }
             if (tokens.isEmpty()) {
                 tokens.add(new Token(TokenType.EOF, "", 1, 1, ""));
@@ -67,13 +75,16 @@ public final class Lexer {
                 Token last = tokens.get(tokens.size() - 1);
                 tokens.add(new Token(TokenType.EOF, "", last.line(), last.endColumn(), ""));
             }
-            return new Result(List.copyOf(tokens), error);
+            return new LenientResult(List.copyOf(tokens), List.copyOf(errors));
+        }
+
+        private void fail(SeanceException e) {
+            errors.add(e);
         }
 
         private void lexLine(NormalizedLine nl) {
             String s = nl.code();
             int n = s.length();
-            int lineNo = nl.originalLineNumber();
             int i = 0;
             while (i < n) {
                 char c = s.charAt(i);
@@ -87,38 +98,62 @@ public final class Lexer {
                 }
                 if (isLetter(c) || isDigit(c)) {
                     i = lexWordOrNumber(s, i, nl);
-                } else if ((c == '+' || c == '-') && i + 1 < n && isDigit(s.charAt(i + 1))) {
+                } else if ((c == '+' || c == '-') && startsNumber(s, i + 1)) {
                     i = lexNumber(s, i, i + 1, nl);
+                } else if (c == '.' && startsNumber(s, i) && !joined(s, i)) {
+                    i = lexNumber(s, i, i, nl);
                 } else if (c == '\'' || c == '"') {
                     i = lexString(s, i, nl);
                 } else if (c == '*') {
                     if (i + 1 < n && s.charAt(i + 1) == '*') {
-                        add(TokenType.OPERATOR, "**", lineNo, nl.columnOf(i), "**");
+                        add(TokenType.OPERATOR, "**", nl.lineOf(i), nl.columnOf(i), "**");
                         i += 2;
                     } else {
-                        add(TokenType.OPERATOR, "*", lineNo, nl.columnOf(i), "*");
+                        add(TokenType.OPERATOR, "*", nl.lineOf(i), nl.columnOf(i), "*");
                         i++;
                     }
                 } else if (c == '>' || c == '<') {
-                    if (i + 1 < n && s.charAt(i + 1) == '=') {
-                        String op = c + "=";
-                        add(TokenType.OPERATOR, op, lineNo, nl.columnOf(i), op);
+                    if (i + 1 < n && (s.charAt(i + 1) == '=' || c == '<' && s.charAt(i + 1) == '>')) {
+                        String op = s.substring(i, i + 2);
+                        add(TokenType.OPERATOR, op, nl.lineOf(i), nl.columnOf(i), op);
                         i += 2;
                     } else {
-                        add(TokenType.OPERATOR, String.valueOf(c), lineNo, nl.columnOf(i), String.valueOf(c));
+                        add(TokenType.OPERATOR, String.valueOf(c), nl.lineOf(i), nl.columnOf(i), String.valueOf(c));
                         i++;
                     }
                 } else if (c == '+' || c == '-' || c == '/' || c == '=' || c == '(' || c == ')') {
-                    add(TokenType.OPERATOR, String.valueOf(c), lineNo, nl.columnOf(i), String.valueOf(c));
+                    parentheses = Math.max(0, parentheses + (c == '(' ? 1 : c == ')' ? -1 : 0));
+                    add(TokenType.OPERATOR, String.valueOf(c), nl.lineOf(i), nl.columnOf(i), String.valueOf(c));
                     i++;
-                } else if (c == '.' && (i + 1 == n || s.charAt(i + 1) == ' ')) {
-                    add(TokenType.PERIOD, ".", lineNo, nl.columnOf(i), ".");
+                } else if (c == '.' && (i + 1 == n || endsSentence(s.charAt(i + 1)))) {
+                    parentheses = 0;
+                    add(TokenType.PERIOD, ".", nl.lineOf(i), nl.columnOf(i), ".");
                     i++;
+                } else if (isSeparator(c) && parentheses == 0) {
+                    i++; // the same as a space (probe S12)
                 } else {
-                    throw new ParseException("Unexpected character '" + printable(c) + "'",
-                            lineNo, nl.columnOf(i));
+                    fail(new ParseException("Unexpected character '" + printable(c) + "'",
+                            nl.lineOf(i), nl.columnOf(i)));
+                    add(TokenType.OPERATOR, String.valueOf(c), nl.lineOf(i), nl.columnOf(i), String.valueOf(c));
+                    i++;
                 }
             }
+        }
+
+        /** Whether a number without a sign starts at {@code i}: a digit, or a point and a digit ({@code .5}). */
+        private static boolean startsNumber(String s, int i) {
+            return i < s.length() && (isDigit(s.charAt(i))
+                    || s.charAt(i) == '.' && i + 1 < s.length() && isDigit(s.charAt(i + 1)));
+        }
+
+        /** Whether a word, a literal, a parenthesis or another point ends right before {@code i}, as in {@code A.5}. */
+        private static boolean joined(String s, int i) {
+            return i > 0 && " (=<>*/+-,;".indexOf(s.charAt(i - 1)) < 0;
+        }
+
+        /** Whether a period in front of {@code next} is a separator and not part of a number. */
+        private static boolean endsSentence(char next) {
+            return next == ' ' || isSeparator(next) || isLetter(next);
         }
 
         /** Handles the optional IS and the PIC character string after PIC/PICTURE. */
@@ -129,21 +164,27 @@ public final class Lexer {
                 end++;
             }
             String chunk = s.substring(i, end);
+            while (!chunk.isEmpty() && isSeparator(chunk.charAt(chunk.length() - 1))) {
+                chunk = chunk.substring(0, chunk.length() - 1);
+            }
+            if (chunk.isEmpty()) {
+                return end;
+            }
             // A period ending the chunk (followed by whitespace or end of line) is a separator.
             boolean trailingPeriod = chunk.endsWith(".");
             String body = trailingPeriod ? chunk.substring(0, chunk.length() - 1) : chunk;
 
             if (picState == 1 && body.equalsIgnoreCase("IS")) {
-                add(TokenType.WORD, "IS", nl.originalLineNumber(), nl.columnOf(i), body);
+                add(TokenType.WORD, "IS", nl.lineOf(i), nl.columnOf(i), body);
                 picState = 2;
             } else {
                 if (!body.isEmpty()) {
-                    add(TokenType.WORD, body.toUpperCase(Locale.ROOT), nl.originalLineNumber(), nl.columnOf(i), body);
+                    add(TokenType.WORD, body.toUpperCase(Locale.ROOT), nl.lineOf(i), nl.columnOf(i), body);
                 }
                 picState = 0;
             }
             if (trailingPeriod) {
-                add(TokenType.PERIOD, ".", nl.originalLineNumber(), nl.columnOf(end - 1), ".");
+                add(TokenType.PERIOD, ".", nl.lineOf(i + chunk.length() - 1), nl.columnOf(i + chunk.length() - 1), ".");
                 picState = 0;
             }
             return end;
@@ -162,18 +203,18 @@ public final class Lexer {
             }
             String raw = s.substring(start, end);
             if (raw.endsWith("-")) {
-                throw new ParseException("Invalid word '" + raw + "': a word must not end with a hyphen",
-                        nl.originalLineNumber(), nl.columnOf(start));
+                fail(new ParseException("Invalid word '" + raw + "': a word must not end with a hyphen",
+                        nl.lineOf(start), nl.columnOf(start)));
             }
             String word = raw.toUpperCase(Locale.ROOT);
-            add(TokenType.WORD, word, nl.originalLineNumber(), nl.columnOf(start), raw);
+            add(TokenType.WORD, word, nl.lineOf(start), nl.columnOf(start), raw);
             if (word.equals("PIC") || word.equals("PICTURE")) {
                 picState = 1;
             }
             return end;
         }
 
-        /** {@code start} is the first character (maybe a sign); {@code digitsStart} the first digit. */
+        /** {@code start} is the first character (maybe a sign); {@code digitsStart} the first digit or point. */
         private int lexNumber(String s, int start, int digitsStart, NormalizedLine nl) {
             int n = s.length();
             int i = digitsStart;
@@ -181,7 +222,7 @@ public final class Lexer {
                 i++;
             }
             int digits = i - digitsStart;
-            if (i + 1 < n && s.charAt(i) == '.' && isDigit(s.charAt(i + 1))) {
+            if (i + 1 < n && (s.charAt(i) == '.' || decimalComma && s.charAt(i) == ',') && isDigit(s.charAt(i + 1))) {
                 i++;
                 int fracStart = i;
                 while (i < n && isDigit(s.charAt(i))) {
@@ -191,12 +232,12 @@ public final class Lexer {
             }
             String raw = s.substring(start, i);
             if (digits > MAX_NUMERIC_DIGITS) {
-                throw new UnsupportedFeatureException(
+                fail(new UnsupportedFeatureException("More than 18 digits",
                         "Numeric literal " + raw + " has " + digits + " digits; at most "
                                 + MAX_NUMERIC_DIGITS + " digits are supported",
-                        nl.originalLineNumber(), nl.columnOf(start));
+                        nl.lineOf(start), nl.columnOf(start)));
             }
-            add(TokenType.NUMERIC_LITERAL, raw, nl.originalLineNumber(), nl.columnOf(start), raw);
+            add(TokenType.NUMERIC_LITERAL, raw.replace(',', '.'), nl.lineOf(start), nl.columnOf(start), raw);
             return i;
         }
 
@@ -207,8 +248,9 @@ public final class Lexer {
             int i = start + 1;
             while (true) {
                 if (i >= n) {
-                    throw new ParseException("Unterminated alphanumeric literal; missing closing " + delim,
-                            nl.originalLineNumber(), nl.columnOf(start));
+                    fail(new ParseException("Unterminated alphanumeric literal; missing closing " + delim,
+                            nl.lineOf(start), nl.columnOf(start)));
+                    break;
                 }
                 char c = s.charAt(i);
                 if (c == delim) {
@@ -223,7 +265,7 @@ public final class Lexer {
                 content.append(c);
                 i++;
             }
-            add(TokenType.ALPHANUMERIC_LITERAL, content.toString(), nl.originalLineNumber(), nl.columnOf(start),
+            add(TokenType.ALPHANUMERIC_LITERAL, content.toString(), nl.lineOf(start), nl.columnOf(start),
                     s.substring(start, i));
             return i;
         }
@@ -231,6 +273,10 @@ public final class Lexer {
         private void add(TokenType type, String text, int line, int column, String raw) {
             tokens.add(new Token(type, text, line, column, raw));
         }
+    }
+
+    private static boolean isSeparator(char c) {
+        return c == ',' || c == ';';
     }
 
     private static boolean isLetter(char c) {

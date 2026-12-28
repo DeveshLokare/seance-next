@@ -113,6 +113,13 @@ class StaticAssetsTest {
     }
 
     @Test
+    void longOutputLinesDoNotWidenThePage() throws IOException {
+        assertThat(file("styles.css")).containsPattern("table\\.failures \\{[^}]*table-layout: fixed")
+                .containsPattern("\\.table-scroll \\{[^}]*overflow-x: auto");
+        assertThat(file("app.js")).contains("node('table', 'failures')", "node('div', 'table-scroll')");
+    }
+
+    @Test
     void everyControlHasALabelAndThereIsALiveRegion() throws IOException {
         String html = file("index.html");
         Matcher controls = Pattern.compile("<(button|select|textarea)\\b([^>]*)>").matcher(html);
@@ -163,6 +170,23 @@ class StaticAssetsTest {
         assertThat(call.group(1)).endsWith("{ source, runs }");
         assertThat(call.find()).isFalse();
         assertThat(js).doesNotContainPattern("haunt[^\\n]*java\\s*:");
+    }
+
+    @Test
+    void everyKindOfHauntHasItsOwnText() throws IOException {
+        Matcher block = Pattern.compile("const OPERATOR_TEXT = \\{(.*?)\\};", Pattern.DOTALL).matcher(file("app.js"));
+        assertThat(block.find()).isTrue();
+        for (var operator : dev.seance.core.verify.JavaMutator.Operator.values()) {
+            assertThat(block.group(1)).containsPattern("\\b" + operator + ": '[a-z-]+ [^']+'");
+        }
+    }
+
+    @Test
+    void aHauntWithoutAResultIsNotCalledUncaught() throws IOException {
+        Matcher block = Pattern.compile("const HAUNT_RESULT = \\{(.*?)\n\\};", Pattern.DOTALL).matcher(file("app.js"));
+        assertThat(block.find()).isTrue();
+        assertThat(block.group(1)).contains("FAILED:", "PASSED:").doesNotContain("INCONCLUSIVE", "UNAVAILABLE", "BUSY");
+        assertThat(file("app.js")).contains("HAUNT_RESULT[verdict] || HAUNT_OPEN", "HAUNT_RESULT[r.data.verdict] || HAUNT_OPEN");
     }
 
     @Test

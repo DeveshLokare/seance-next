@@ -1,0 +1,10 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S11C.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 I PIC 9 VALUE 0.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           DISPLAY 'A'.
+           STOP RUN.
+       END PROGRAM p-s11c.

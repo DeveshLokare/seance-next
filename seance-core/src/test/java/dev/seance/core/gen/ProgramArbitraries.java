@@ -19,6 +19,8 @@ import dev.seance.core.ast.BinOp;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionName;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.Continue;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Display;
@@ -26,6 +28,9 @@ import dev.seance.core.ast.DisplayOperand;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
+import dev.seance.core.ast.Evaluate;
+import dev.seance.core.ast.EvaluateSubject;
+import dev.seance.core.ast.Exit;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
@@ -33,9 +38,11 @@ import dev.seance.core.ast.FigurativeValue;
 import dev.seance.core.ast.Goback;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
+import dev.seance.core.ast.Initialize;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
+import dev.seance.core.ast.NextSentence;
 import dev.seance.core.ast.Not;
 import dev.seance.core.ast.NumberLiteral;
 import dev.seance.core.ast.NumericPic;
@@ -53,8 +60,11 @@ import dev.seance.core.ast.Program;
 import dev.seance.core.ast.RelOp;
 import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.Sentence;
+import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.Sign;
 import dev.seance.core.ast.SignCondition;
+import dev.seance.core.ast.SizeErrorPhrase;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
 import dev.seance.core.ast.StringLiteral;
@@ -63,6 +73,11 @@ import dev.seance.core.ast.SubtractFrom;
 import dev.seance.core.ast.SubtractGiving;
 import dev.seance.core.ast.UnaryMinus;
 import dev.seance.core.ast.Value;
+import dev.seance.core.ast.ValueRange;
+import dev.seance.core.ast.WhenBranch;
+import dev.seance.core.ast.WhenObject;
+import dev.seance.core.ast.WhenPhrase;
+import dev.seance.core.semantic.ConstantFolding;
 
 /**
  * Generates Programs that the Validator accepts and that cover every supported statement, expression,
@@ -108,10 +123,16 @@ public final class ProgramArbitraries {
         private final Random r;
         private final List<Item> numeric = new ArrayList<>();
         private final List<Item> alnum = new ArrayList<>();
+        private final List<String> conditionNames = new ArrayList<>();
+        private final List<String> groups = new ArrayList<>();
         private final List<String> paragraphNames = new ArrayList<>();
         private int nameCounter;
 
         private boolean inCondition;
+        /** In a statement with a size-error phrase, where the Validator rejects {@code ** 0} (probe S1i). */
+        private boolean withoutZeroPower;
+        /** Whether the statements being generated belong to a {@link Sentence}. */
+        private boolean inSentence;
 
         Builder(Random random) {
             this.r = random;
@@ -123,10 +144,30 @@ public final class ProgramArbitraries {
             for (int i = 1; i <= paragraphCount; i++) {
                 paragraphNames.add("PARA-" + i);
             }
-            List<Statement> leading = statements(0, 0, 4);
+            List<Statement> leading = new ArrayList<>(sentences(0));
+            // Most programs read the items that their conditions test, or few branches would ever run.
+            for (int n = r.nextInt(4); n > 0; n--) {
+                leading.add(0, new Accept(new Identifier(acceptTarget().name()), 0, 0, ""));
+            }
             List<Paragraph> paragraphs = new ArrayList<>();
             for (int i = 0; i < paragraphCount; i++) {
-                paragraphs.add(new Paragraph(paragraphNames.get(i), statements(0, i + 1, 4)));
+                paragraphs.add(new Paragraph(paragraphNames.get(i),
+                        r.nextInt(8) == 0 ? List.of(new Exit(0, 0, "")) : sentences(i + 1)));
+            }
+            if (r.nextBoolean()) {
+                // What the items hold in the end shows whether the statements before did the same on both sides.
+                int last = paragraphs.size() - 1;
+                List<Statement> statements = new ArrayList<>(last < 0 ? leading : paragraphs.get(last).statements());
+                for (List<Item> items : List.of(numeric, alnum)) {
+                    List<DisplayOperand> operands = new ArrayList<>();
+                    items.forEach(i -> operands.addAll(List.of(new Identifier(i.name()), new StringLiteral("|"))));
+                    statements.add(new Display(operands, false, 0, 0, ""));
+                }
+                if (last < 0) {
+                    leading = statements;
+                } else {
+                    paragraphs.set(last, new Paragraph(paragraphNames.get(last), statements));
+                }
             }
             return new Program("PROG-" + r.nextInt(1000), ws, leading, paragraphs, 0);
         }
@@ -154,21 +195,97 @@ public final class ProgramArbitraries {
                 top.add(leaf(r.nextBoolean() ? 1 : 77, r.nextBoolean() ? "N" : "X", null));
             }
             java.util.Collections.shuffle(top, r);
-            return top;
+            // The parser numbers FILLER entries in source order.
+            int[] fillers = {0};
+            return top.stream().map(item -> numberFillers(item, fillers)).toList();
+        }
+
+        private static DataItem numberFillers(DataItem item, int[] fillers) {
+            String name = item.isFiller() ? DataItem.fillerName(++fillers[0]) : item.name();
+            List<DataItem> children = item.children().stream().map(c -> numberFillers(c, fillers)).toList();
+            return new DataItem(item.level(), name, item.pic(), item.value(), children, item.conditionNames(),
+                    0, 0, 0, 0);
+        }
+
+        /** An item that only its condition names, if any, can refer to. */
+        private DataItem filler(int level) {
+            boolean text = r.nextBoolean();
+            AlphanumericPic a = new AlphanumericPic(1 + r.nextInt(5));
+            NumericPic n = randomNumericPic();
+            return new DataItem(level, DataItem.fillerName(0), Optional.of(text ? a : n),
+                    text ? alnumValue(a) : numericValue(n), List.of(), conditionNames(text ? null : n), 0, 0, 0, 0);
+        }
+
+        /** @param pic the PIC of a numeric item, or null for a text item */
+        private List<ConditionName> conditionNames(NumericPic pic) {
+            boolean text = pic == null;
+            List<ConditionName> out = new ArrayList<>();
+            while (r.nextInt(3) == 0) {
+                String name = name("C");
+                conditionNames.add(name);
+                List<ValueRange> values = new ArrayList<>();
+                do {
+                    Value low = conditionValue(pic);
+                    Value high = conditionValue(pic);
+                    boolean range = r.nextInt(3) == 0 && !oversizedNegative(pic, low) && !oversizedNegative(pic, high);
+                    values.add(new ValueRange(low, range ? Optional.of(high) : Optional.empty()));
+                } while (r.nextInt(3) == 0);
+                out.add(new ConditionName(name, values, 0, 0));
+            }
+            return out;
+        }
+
+        private static boolean oversizedNegative(NumericPic pic, Value v) {
+            return v instanceof NumericValue n && oversizedNegative(pic, n.value());
+        }
+
+        private Value conditionValue(NumericPic pic) {
+            if (pic == null) {
+                return switch (r.nextInt(5)) {
+                    case 0 -> constantValue();
+                    case 1 -> new FigurativeValue(r.nextBoolean() ? Figurative.ZERO : Figurative.SPACE);
+                    case 2 -> new StringValue(String.valueOf(r.nextInt(1000)));
+                    default -> new StringValue(text(8));
+                };
+            }
+            return r.nextInt(5) == 0 ? new FigurativeValue(Figurative.ZERO)
+                    : new NumericValue(r.nextBoolean() ? fitting(pic)
+                            : BigDecimal.valueOf(r.nextInt(2000) - 1000, r.nextInt(3)));
+        }
+
+        private Figurative constantKind() {
+            return List.of(Figurative.HIGH_VALUE, Figurative.LOW_VALUE, Figurative.QUOTE, Figurative.ALL)
+                    .get(r.nextInt(4));
+        }
+
+        private FigurativeValue constantValue() {
+            Figurative kind = constantKind();
+            return new FigurativeValue(kind, kind == Figurative.ALL ? "a" + text(4) : "");
+        }
+
+        private FigurativeOperand constantOperand() {
+            Figurative kind = constantKind();
+            return new FigurativeOperand(kind, kind == Figurative.ALL ? "a" + text(4) : "", 0, 0);
         }
 
         private DataItem group(int level, int depth) {
             String name = name("G");
-            int childLevel = level == 1 ? 5 : level + 5;
+            int childLevel = level + 1 + r.nextInt(5);
             int children = 1 + r.nextInt(3);
             List<DataItem> kids = new ArrayList<>();
             for (int i = 0; i < children; i++) {
                 if (depth < 2 && r.nextInt(4) == 0) {
                     kids.add(group(childLevel, depth + 1));
+                } else if (r.nextInt(5) == 0) {
+                    kids.add(filler(childLevel));
                 } else {
                     kids.add(leaf(childLevel, r.nextBoolean() ? "N" : "X", null));
                 }
             }
+            if (r.nextInt(6) == 0) {
+                return new DataItem(level, DataItem.fillerName(0), Optional.empty(), Optional.empty(), kids);
+            }
+            groups.add(name);
             return new DataItem(level, name, Optional.empty(), Optional.empty(), kids);
         }
 
@@ -178,11 +295,11 @@ public final class ProgramArbitraries {
             if (prefix.equals("X")) {
                 AlphanumericPic a = pic != null ? (AlphanumericPic) pic : new AlphanumericPic(1 + r.nextInt(20));
                 alnum.add(new Item(name, null, a));
-                return new DataItem(level, name, Optional.of(a), alnumValue(a), List.of());
+                return new DataItem(level, name, Optional.of(a), alnumValue(a), List.of(), conditionNames(null), 0, 0, 0, 0);
             }
             NumericPic n = pic != null ? (NumericPic) pic : randomNumericPic();
             numeric.add(new Item(name, n, null));
-            return new DataItem(level, name, Optional.of(n), numericValue(n), List.of());
+            return new DataItem(level, name, Optional.of(n), numericValue(n), List.of(), conditionNames(n), 0, 0, 0, 0);
         }
 
         private NumericPic randomNumericPic() {
@@ -213,7 +330,8 @@ public final class ProgramArbitraries {
         }
 
         private Optional<Value> alnumValue(AlphanumericPic pic) {
-            return switch (r.nextInt(5)) {
+            return switch (r.nextInt(6)) {
+                case 5 -> Optional.of(constantValue());
                 case 0 -> Optional.empty();
                 case 1 -> Optional.of(new FigurativeValue(Figurative.SPACE));
                 case 2 -> Optional.of(new FigurativeValue(Figurative.ZERO));
@@ -230,7 +348,11 @@ public final class ProgramArbitraries {
             int n = r.nextInt(max + 1);
             List<Statement> out = new ArrayList<>();
             for (int i = 0; i < n; i++) {
-                out.add(statement(depth, firstTarget));
+                Statement s = statement(depth, firstTarget);
+                if (s instanceof Perform && !out.isEmpty() && out.get(out.size() - 1) instanceof Exit) {
+                    out.add(new Continue(0, 0, "")); // not EXIT PERFORM
+                }
+                out.add(s);
             }
             return out;
         }
@@ -245,26 +367,170 @@ public final class ProgramArbitraries {
             }
             return new If(condition, thenBranch, elseBranch, 0, 0, "");
         }
-        private static final int STATEMENT_KINDS = 22;
+
+        /** The statements of a paragraph; some form a sentence with a NEXT SENTENCE in it. */
+        private List<Statement> sentences(int firstTarget) {
+            List<Statement> out = new ArrayList<>(statements(0, firstTarget, 4));
+            if (r.nextInt(5) == 0) {
+                inSentence = true;
+                List<Statement> own = new ArrayList<>(statements(0, firstTarget, 3));
+                Statement jump = new NextSentence(0, 0, "");
+                if (r.nextInt(6) > 0) {
+                    jump = new If(condition(0), List.of(jump), List.of(), 0, 0, "");
+                }
+                own.add(r.nextInt(own.size() + 1), jump);
+                inSentence = false;
+                out.add(r.nextInt(out.size() + 1), new Sentence(own, 0, 0));
+            }
+            return out;
+        }
+
+        // ------------------------------------------------------------ EVALUATE
+
+        private Statement evaluate(int depth, int firstTarget) {
+            List<EvaluateSubject> subjects = new ArrayList<>();
+            do {
+                subjects.add(subject());
+            } while (r.nextInt(3) == 0);
+            int count = 1 + r.nextInt(4);
+            boolean other = r.nextBoolean();
+            List<WhenBranch> branches = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                List<WhenPhrase> phrases = new ArrayList<>();
+                do {
+                    phrases.add(new WhenPhrase(subjects.stream().map(this::whenObject).toList(), 0, 0, ""));
+                } while (r.nextInt(4) == 0);
+                List<Statement> statements = statements(depth + 1, firstTarget, 2);
+                if (statements.isEmpty() && (other || i < count - 1)) {
+                    statements = List.of(display()); // only the last WHEN may be empty
+                }
+                branches.add(new WhenBranch(phrases, behindEmptyWhen(statements), 0, 0));
+            }
+            if (other) {
+                branches.add(new WhenBranch(List.of(), behindEmptyWhen(statements(depth + 1, firstTarget, 2)), 0, 0));
+            }
+            return new Evaluate(subjects, branches, 0, 0, "");
+        }
+
+        /** An EVALUATE that ends with an empty WHEN, or an EXIT, may not stand last in a WHEN (probes S5m, S5p, S11i). */
+        private static List<Statement> behindEmptyWhen(List<Statement> statements) {
+            if (!statements.isEmpty() && statements.get(statements.size() - 1) instanceof Exit
+                    || !statements.isEmpty() && statements.get(statements.size() - 1) instanceof Evaluate e
+                    && e.branches().get(e.branches().size() - 1).statements().isEmpty()) {
+                List<Statement> out = new ArrayList<>(statements);
+                out.add(new Continue(0, 0, ""));
+                return out;
+            }
+            return statements;
+        }
+
+        private EvaluateSubject subject() {
+            return switch (r.nextInt(8)) {
+                case 0, 1 -> new EvaluateSubject.Of(numericRef());
+                case 2 -> new EvaluateSubject.Of(conditionExpression(1));
+                case 3 -> new EvaluateSubject.Of(new Identifier(pick(alnum).name()));
+                case 4 -> new EvaluateSubject.Of(alnumComparand());
+                case 5 -> new EvaluateSubject.Test(condition(1));
+                default -> new EvaluateSubject.Truth(r.nextInt(4) > 0);
+            };
+        }
+
+        private WhenObject whenObject(EvaluateSubject subject) {
+            if (r.nextInt(7) == 0) {
+                return new WhenObject.Any();
+            }
+            return switch (subject) {
+                case EvaluateSubject.Test t -> new WhenObject.Truth(r.nextBoolean());
+                case EvaluateSubject.Truth t -> r.nextInt(8) == 0 ? new WhenObject.Truth(r.nextBoolean())
+                        : new WhenObject.Test(condition(1));
+                case EvaluateSubject.Of s -> r.nextInt(4) == 0 ? new WhenObject.Partial(partial(s.value()))
+                        : range(s.value());
+            };
+        }
+
+        private WhenObject range(Expression subject) {
+            Expression low = whenValue(subject);
+            Expression high = whenValue(subject);
+            boolean range = r.nextInt(3) == 0
+                    && comparison(subject, RelOp.LE, high).op() == RelOp.LE
+                    && comparison(subject, RelOp.GE, low).op() == RelOp.GE;
+            return new WhenObject.Range(r.nextInt(3) == 0, low, range ? Optional.of(high) : Optional.empty());
+        }
+
+        private Expression whenValue(Expression subject) {
+            if (!isText(subject)) {
+                return notConstant(subject, r.nextInt(3) == 0 ? conditionExpression(2) : valueFor(subject));
+            }
+            return subject instanceof Identifier && r.nextInt(4) == 0 ? constantOperand() : alnumComparand();
+        }
+
+        /** A literal; for an item, one that it can hold more often than not. */
+        private NumberLiteral valueFor(Expression subject) {
+            Optional<NumericPic> pic = numeric.stream().filter(i -> subject instanceof Identifier id
+                    && id.name().equals(i.name())).map(Item::numeric).findFirst();
+            if (pic.isEmpty() || r.nextInt(3) == 0) {
+                return numberLiteral();
+            }
+            return new NumberLiteral(fitting(pic.get()));
+        }
+
+        private boolean isText(Expression e) {
+            return e instanceof StringLiteral || e instanceof FigurativeOperand f && f.kind() != Figurative.ZERO
+                    || e instanceof Identifier id && alnum.stream().anyMatch(i -> i.name().equals(id.name()));
+        }
+
+        /** Starts with a comparison of {@code subject}; an OR never stands left of an AND, which needs parentheses. */
+        private Condition partial(Expression subject) {
+            Condition out = !isText(subject) && r.nextInt(3) == 0
+                    ? new SignCondition(subject, Sign.values()[r.nextInt(3)], r.nextBoolean())
+                    : comparison(subject, RelOp.values()[r.nextInt(RelOp.values().length)], whenValue(subject));
+            if (out instanceof SignCondition s && s.sign() == Sign.ZERO) {
+                return out; // GnuCOBOL accepts nothing behind it (probe S5o)
+            }
+            if (r.nextInt(3) == 0) {
+                out = new And(out, condition(1));
+            }
+            return r.nextInt(3) == 0 ? new Or(out, condition(1)) : out;
+        }
+
+        private Expression conditionExpression(int depth) {
+            inCondition = true;
+            try {
+                return expression(depth);
+            } finally {
+                inCondition = false;
+            }
+        }
+
+        private static final int STATEMENT_KINDS = 26;
 
         private Statement statement(int depth, int firstTarget) {
             int kind = r.nextInt(STATEMENT_KINDS);
-            if (depth >= MAX_STATEMENT_DEPTH && (kind == 11 || kind == 13)) {
+            if (depth >= MAX_STATEMENT_DEPTH && (kind == 11 || kind == 13 || kind >= 24)) {
                 kind = 0;
             }
             boolean canPerform = firstTarget < paragraphNames.size();
             return switch (kind) {
                 case 0 -> move();
-                case 1 -> new AddTo(numericOperands(), roundTargets(), 0, 0, "");
-                case 2 -> new AddGiving(numericOperands(), roundTarget(), 0, 0, "");
-                case 3 -> new SubtractFrom(numericOperands(), roundTarget(), 0, 0, "");
-                case 4 -> new SubtractGiving(numericOperands(), numericOperand(), roundTarget(), 0, 0, "");
-                case 5 -> new MultiplyBy(numericOperand(), roundTarget(), 0, 0, "");
-                case 6 -> new MultiplyGiving(numericOperand(), numericOperand(), roundTarget(), 0, 0, "");
-                case 7 -> new DivideInto(numericOperand(), roundTarget(), 0, 0, "");
-                case 8 -> new DivideIntoGiving(numericOperand(), numericOperand(), roundTarget(), 0, 0, "");
-                case 9 -> new DivideByGiving(numericOperand(), numericOperand(), roundTarget(), 0, 0, "");
-                case 10 -> new Compute(numericRef(), r.nextBoolean(), expression(0), 0, 0, "");
+                case 1 -> new AddTo(numericOperands(), roundTargets(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 2 -> new AddGiving(numericOperands(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 3 -> new SubtractFrom(numericOperands(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 4 -> new SubtractGiving(numericOperands(), numericOperand(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 5 -> new MultiplyBy(numericOperand(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 6 -> new MultiplyGiving(numericOperand(), numericOperand(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 7 -> new DivideInto(numericOperand(), roundTarget(), sizeError(depth, firstTarget),
+                        0, 0, "");
+                case 8 -> new DivideIntoGiving(numericOperand(), numericOperand(), roundTarget(), remainder(),
+                        sizeError(depth, firstTarget), 0, 0, "");
+                case 9 -> new DivideByGiving(numericOperand(), numericOperand(), roundTarget(), remainder(),
+                        sizeError(depth, firstTarget), 0, 0, "");
+                case 10 -> compute(r.nextBoolean(), 0, sizeError(depth, firstTarget));
                 case 11 -> ifStatement(depth, firstTarget);
                 case 12 -> canPerform
                         ? new Perform(Optional.of(new Identifier(paragraphNames.get(
@@ -275,25 +541,90 @@ public final class ProgramArbitraries {
                         0, 0, "");
                 case 14, 15 -> display();
                 case 16 -> new Accept(new Identifier(acceptTarget().name()), 0, 0, "");
-                case 17 -> new StopRun(0, 0, "");
-                case 18 -> new Goback(0, 0, "");
-                case 19 -> new Continue(0, 0, "");
-                case 20 -> new Compute(numericRef(), false, expression(MAX_EXPR_DEPTH - 1), 0, 0, "");
+                case 17, 18 -> r.nextInt(3) > 0 ? display() // most programs should get past their first statements
+                        : kind == 17 ? new StopRun(0, 0, "") : new Goback(0, 0, "");
+                case 19 -> r.nextBoolean() ? new Exit(0, 0, "") : new Continue(0, 0, "");
+                case 21 -> conditionNames.isEmpty() ? move() : setTrue();
+                case 23 -> inSentence ? new NextSentence(0, 0, "") : display();
+                case 24, 25 -> evaluate(depth, firstTarget);
+                case 22 -> initialize();
+                case 20 -> compute(false, MAX_EXPR_DEPTH - 1, sizeError(depth, firstTarget));
                 default -> move();
             };
         }
 
-        private Statement move() {
-            if (r.nextBoolean()) {
-                DisplayOperand source = switch (r.nextInt(3)) {
-                    case 0 -> numericRef();
-                    case 1 -> numberLiteral();
-                    default -> new FigurativeOperand(Figurative.ZERO);
-                };
-                return new Move(source, targets(numeric), 0, 0, "");
+        private Statement compute(boolean rounded, int depth, Optional<SizeErrorPhrase> phrase) {
+            withoutZeroPower = phrase.isPresent();
+            try {
+                return new Compute(numericRef(), rounded, expression(depth), phrase, 0, 0, "");
+            } finally {
+                withoutZeroPower = false;
             }
+        }
+
+        private Optional<Identifier> remainder() {
+            return r.nextInt(3) == 0 ? Optional.of(numericRef()) : Optional.empty();
+        }
+
+        /** One or both phrases of a third of the arithmetic statements; no phrase is without a statement. */
+        private Optional<SizeErrorPhrase> sizeError(int depth, int firstTarget) {
+            if (depth >= MAX_STATEMENT_DEPTH || r.nextInt(3) > 0) {
+                return Optional.empty();
+            }
+            int kind = r.nextInt(4);
+            return Optional.of(new SizeErrorPhrase(
+                    kind == 0 ? List.of() : sizeErrorBranch(depth, firstTarget),
+                    kind == 1 ? List.of() : sizeErrorBranch(depth, firstTarget)));
+        }
+
+        private List<Statement> sizeErrorBranch(int depth, int firstTarget) {
+            List<Statement> statements = statements(depth + 1, firstTarget, 2);
+            return statements.isEmpty() ? List.of(display()) : statements;
+        }
+
+        private Statement setTrue() {
+            List<Identifier> names = new ArrayList<>();
+            do {
+                names.add(new Identifier(pick(conditionNames)));
+            } while (r.nextInt(3) == 0);
+            return new SetTrue(names, 0, 0, "");
+        }
+
+        private Statement move() {
+            return r.nextBoolean() ? new Move(numericSource(), targets(numeric), 0, 0, "")
+                    : new Move(alnumSource(), targets(alnum), 0, 0, "");
+        }
+
+        /** Items and groups, some of them named twice; the values follow the rules of MOVE. */
+        private Statement initialize() {
+            List<Identifier> targets = new ArrayList<>();
+            do {
+                targets.add(new Identifier(!groups.isEmpty() && r.nextInt(3) > 0 ? pick(groups) : anyItem().name()));
+            } while (r.nextInt(3) == 0);
+            List<Initialize.Replacement> replacing = new ArrayList<>();
+            if (r.nextBoolean()) {
+                replacing.add(new Initialize.Replacement(Initialize.Category.NUMERIC, numericSource()));
+            }
+            if (r.nextBoolean()) {
+                replacing.add(r.nextInt(replacing.size() + 1),
+                        new Initialize.Replacement(Initialize.Category.ALPHANUMERIC, alnumSource()));
+            }
+            return new Initialize(targets, replacing, 0, 0, "");
+        }
+
+        private DisplayOperand numericSource() {
+            return switch (r.nextInt(4)) {
+                case 3 -> new FigurativeOperand(Figurative.ALL, String.valueOf(1 + r.nextInt(9999)), 0, 0);
+                case 0 -> numericRef();
+                case 1 -> numberLiteral();
+                default -> new FigurativeOperand(Figurative.ZERO);
+            };
+        }
+
+        private DisplayOperand alnumSource() {
             List<Item> unsignedInts = numeric.stream().filter(Item::unsignedInteger).toList();
-            DisplayOperand source = switch (r.nextInt(6)) {
+            return switch (r.nextInt(7)) {
+                case 6 -> constantOperand();
                 case 0 -> new Identifier(pick(alnum).name());
                 case 1 -> new StringLiteral(text(10));
                 case 2 -> new FigurativeOperand(Figurative.SPACE);
@@ -301,7 +632,6 @@ public final class ProgramArbitraries {
                 case 4 -> new Identifier(pick(unsignedInts).name());
                 default -> new NumberLiteral(BigDecimal.valueOf(r.nextInt(100000)));
             };
-            return new Move(source, targets(alnum), 0, 0, "");
         }
 
         private List<Identifier> targets(List<Item> pool) {
@@ -317,7 +647,8 @@ public final class ProgramArbitraries {
             int n = 1 + r.nextInt(3);
             List<DisplayOperand> ops = new ArrayList<>();
             for (int i = 0; i < n; i++) {
-                ops.add(switch (r.nextInt(5)) {
+                ops.add(switch (r.nextInt(6)) {
+                    case 5 -> constantOperand();
                     case 0 -> new Identifier(anyItem().name());
                     case 1 -> numberLiteral();
                     case 2 -> new StringLiteral(text(15));
@@ -399,11 +730,14 @@ public final class ProgramArbitraries {
 
         private NumberLiteral numberLiteral() {
             int scale = r.nextInt(4);
-            long unscaled = r.nextInt(1_000_000);
+            long unscaled = r.nextInt(r.nextInt(4) == 0 ? 1_000 : 1_000_000);
             if (r.nextInt(3) == 0) {
                 unscaled = -unscaled;
             }
-            return new NumberLiteral(BigDecimal.valueOf(unscaled, scale));
+            BigDecimal value = BigDecimal.valueOf(unscaled, scale);
+            String text = value.toPlainString();
+            // A fraction may be written without its zero: .5
+            return new NumberLiteral(value, 0, 0, scale > 0 && r.nextBoolean() ? text.replaceFirst("^(-?)0\\.", "$1.") : text);
         }
 
         // ------------------------------------------------------------ expressions and conditions
@@ -416,6 +750,34 @@ public final class ProgramArbitraries {
                     default -> new FigurativeOperand(Figurative.ZERO);
                 };
             }
+            Expression e = operation(depth);
+            return literalDigits(e) > 18 ? numericRef() : e;
+        }
+
+        /** At most how many digits an expression that GnuCOBOL folds to a literal has; 0 for others (S17, S19). */
+        private static int literalDigits(Expression e) {
+            return switch (e) {
+                case NumberLiteral n -> Math.max(n.value().precision(), n.value().scale());
+                case FigurativeOperand f -> 1;
+                case UnaryMinus u -> literalDigits(u.operand());
+                case BinaryOp b -> {
+                    int left = literalDigits(b.left());
+                    int right = b.op() == BinOp.POW ? 1 : literalDigits(b.right());
+                    if (b.op() == BinOp.MUL && right > 0 && left == 0) {
+                        yield right; // x * 0 is the literal 0; other products are not folded, which is no harm
+                    }
+                    yield left == 0 || right == 0 ? 0 : switch (b.op()) {
+                        case ADD, SUB -> Math.max(left, right) + 4; // the scales differ by at most 3
+                        case MUL -> left + right;
+                        case POW -> left * Math.max(1, ((NumberLiteral) b.right()).value().intValue());
+                        case DIV -> left + 3;
+                    };
+                }
+                default -> 0;
+            };
+        }
+
+        private Expression operation(int depth) {
             return switch (r.nextInt(7)) {
                 case 0 -> new BinaryOp(BinOp.ADD, expression(depth + 1), expression(depth + 1));
                 case 1 -> new BinaryOp(BinOp.SUB, expression(depth + 1), expression(depth + 1));
@@ -425,7 +787,7 @@ public final class ProgramArbitraries {
                         ? new BinaryOp(BinOp.DIV, expression(depth + 1), new NumberLiteral(BigDecimal.valueOf(1 + r.nextInt(9))))
                         : new BinaryOp(BinOp.DIV, expression(depth + 1), expression(depth + 1));
                 case 4 -> new BinaryOp(BinOp.POW, expression(depth + 1),
-                        new NumberLiteral(BigDecimal.valueOf(r.nextInt(4))));
+                        new NumberLiteral(BigDecimal.valueOf(withoutZeroPower ? 1 + r.nextInt(3) : r.nextInt(4))));
                 default -> new UnaryMinus(expression(depth + 1));
             };
         }
@@ -434,25 +796,77 @@ public final class ProgramArbitraries {
             if (depth >= MAX_COND_DEPTH || r.nextInt(2) == 0) {
                 return simpleCondition();
             }
-            return switch (r.nextInt(3)) {
+            return switch (r.nextInt(4)) {
+                case 3 -> valueList();
                 case 0 -> new And(condition(depth + 1), condition(depth + 1));
                 case 1 -> new Or(condition(depth + 1), condition(depth + 1));
                 default -> new Not(condition(depth + 1));
             };
         }
 
+        /** {@code A = 1 OR A = 2}: one item and operator with several values, which COBOL can write as {@code A = (1 OR 2)}. */
+        private Condition valueList() {
+            boolean text = r.nextBoolean();
+            Identifier subject = text ? new Identifier(pick(alnum).name()) : numericRef();
+            List<Expression> values = new ArrayList<>();
+            for (int n = 2 + r.nextInt(3); n > 0; n--) {
+                values.add(text ? alnumComparand() : r.nextInt(4) == 0 ? numericRef() : valueFor(subject));
+            }
+            RelOp op = values.stream().anyMatch(v -> oversizedNegative(subject, v)) ? RelOp.EQ
+                    : RelOp.values()[r.nextInt(RelOp.values().length)];
+            boolean or = r.nextBoolean();
+            Condition out = new Relational(subject, op, values.get(0));
+            for (Expression value : values.subList(1, values.size())) {
+                Condition next = new Relational(subject, op, value);
+                out = or ? new Or(out, next) : new And(out, next);
+            }
+            return out;
+        }
+
         private Condition simpleCondition() {
             inCondition = true;
             try {
                 RelOp op = RelOp.values()[r.nextInt(RelOp.values().length)];
-                return switch (r.nextInt(3)) {
-                    case 0 -> new Relational(expression(1), op, expression(1));
+                return switch (r.nextInt(5)) {
+                    case 3 -> r.nextBoolean()
+                            ? new Relational(new Identifier(pick(alnum).name()), op, constantOperand())
+                            : new Relational(constantOperand(), op, new Identifier(pick(alnum).name()));
+                    case 4 -> conditionNames.isEmpty() ? comparison(expression(1), op, expression(1))
+                            : new ConditionNameTest(new Identifier(pick(conditionNames)));
+                    case 0 -> {
+                        Expression left = expression(1);
+                        yield comparison(left, op, r.nextBoolean() ? valueFor(left) : expression(1));
+                    }
                     case 1 -> new Relational(alnumComparand(), op, alnumComparand());
                     default -> new SignCondition(expression(1), Sign.values()[r.nextInt(3)], r.nextBoolean());
                 };
             } finally {
                 inCondition = false;
             }
+        }
+
+        /** {@code right}, or an item when both are constants and one has decimals, which the Validator rejects (S22). */
+        private Expression notConstant(Expression left, Expression right) {
+            BigDecimal a = ConstantFolding.literal(left);
+            BigDecimal b = ConstantFolding.literal(right);
+            return a != null && b != null && Math.max(a.scale(), b.scale()) > 0 ? numericRef() : right;
+        }
+
+        /** The Validator rejects an order comparison of an item with a longer negative literal (probe S15). */
+        private Relational comparison(Expression left, RelOp op, Expression other) {
+            Expression right = notConstant(left, other);
+            boolean rejected = oversizedNegative(left, right) || oversizedNegative(right, left);
+            return new Relational(left, rejected ? RelOp.EQ : op, right);
+        }
+
+        private boolean oversizedNegative(Expression item, Expression literal) {
+            BigDecimal value = ConstantFolding.literal(literal);
+            return item instanceof Identifier id && value != null && numeric.stream()
+                    .anyMatch(i -> i.name().equals(id.name()) && oversizedNegative(i.numeric(), value));
+        }
+
+        private static boolean oversizedNegative(NumericPic pic, BigDecimal v) {
+            return v.signum() < 0 && v.abs().compareTo(BigDecimal.TEN.pow(pic.intDigits())) >= 0;
         }
 
         private Expression alnumComparand() {

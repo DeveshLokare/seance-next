@@ -1,0 +1,41 @@
+Lena Achterberg                         Student  200115   Program ACCT
+  Fall   2022
+    ACC101   Principles of Accounting I       3.0    A
+    ENG101   College Composition              3.0    A-
+    MAT120   Statistics                       3.0    B+
+    Term GPA                3.67   GPA credits       9.0
+  Spring 2023
+    ACC102   Principles of Accounting II      3.0    A
+    PED100   Fitness and Wellness             1.0    P
+    Term GPA                4.00   GPA credits       3.0
+    Cumulative GPA          3.75   Credits earned   13.0
+    Standing: Honors list
+================================================================================
+Samuel Boateng                          Student  200131   Program BIOL
+  Fall   2022
+    BIO110   General Biology                  4.0    D
+    MAT201   Calculus I                       4.5    F
+    Term GPA                0.47   GPA credits       8.5
+  Spring 2023
+    MAT201   Calculus I                       4.5    C+
+    ENG101   College Composition              3.0    W
+    Term GPA                2.30   GPA credits       4.5
+  Summer 2023
+    CHM105   (not in catalog)                 0.0    B
+    Term GPA                0.00   GPA credits       0.0
+    Cumulative GPA          1.69   Credits earned   20.5
+    Standing: Academic probation
+================================================================================
+Marisol De La Cruz                      Student  200148   Program ACCT
+  Spring 2023
+    ACC101   Principles of Accounting I       3.0    D
+    MAT120   Statistics                       3.0    F
+    ENG101   College Composition              3.0    X
+    Term GPA                0.50   GPA credits       6.0
+    Cumulative GPA          0.50   Credits earned    3.0
+    Standing: Academic probation
+================================================================================
+Torvald Eide                            Student  200160   Program GENS
+    Cumulative GPA          0.00   Credits earned    6.0
+    Standing: No graded work
+================================================================================

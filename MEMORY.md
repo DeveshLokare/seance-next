@@ -27,7 +27,39 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   - Web tests that start the app with `@SpringBootTest` set `seance.rate-limit-per-minute=10000`.
   - Multi-line commands do not run reliably through the agent's PowerShell tool; put longer scripts in
     a `.ps1` file and run that.
-- The "Verified against GnuCOBOL" table in `.kiro/steering/cobol-semantics.md` is filled in (GnuCOBOL
+- Next version: batch COBOL-85 in six milestones (`docs/ROADMAP.md`). Spec `coverage-and-syntax` (milestone 1):
+  all tasks done. The baseline ran on 20 generated programs (`baseline/`) and on the NIST suite (`baseline/nist/README.md` says how to repeat it). Tasks 1 (probes S1 to S11,
+  steering split into `semantics-*.md`), 2 (coverage report), 3 (source formats, separators), 4 (data entries, 88-levels, constants), 5 (abbreviated conditions,
+  EVALUATE, NEXT SENTENCE), 6 (ON SIZE ERROR, REMAINDER), 7 (INITIALIZE, EXIT, END PROGRAM), 8 (verification) and 9 (the sample `ticket-pricing`) done; next is milestone 2, `byte-storage`. A new AST node breaks the switches in `GeneratorSanityTest`, `SampleCoverageTest` and
+  `InputGeneratorProperties`; extend `ProgramArbitraries` in the same task.
+  `Statement.blocks()` gives the nested statement lists of any statement; use it instead of a switch per block kind.
+  `Evaluate.tests(phrase)` turns a WHEN into ordinary conditions for the Validator, the emitter and the `SchemaBuilder`.
+  `Arithmetic` is the sealed parent of the ten arithmetic records; it is a block statement when it has a size-error phrase.
+  `ConstantFolding` holds what cobc computes while compiling (S19); the Validator and the emitter must use the same rules.
+  The random programs of Property 2 have few wide items. For arithmetic, one long program of random statements without
+  ACCEPT, compared as text, covers many more value combinations per compile and found the bug of S20.
+  A list of values (`A = (1 OR 2)`) is expanded by `ExpressionParser.valueList`; only values are allowed in it, and not after
+  `NOT <>` (S6g, S6h).
+  `INITIALIZE`: `DataItem.initializedItems()` and `Initialize.valueFor(item)` say which item gets what; the Validator (`movable`)
+  and the emitter (`moveTo`) treat each pair as a MOVE. The Validator limits all INITIALIZEs of a program to 20,000 stores,
+  because a short source can name a large group many times.
+  Inputs: the first cycle of input `k` uses constant `k` when a program has more than 6 numeric constants (`ItemConstants`). Programs with 6 or
+  fewer, without new range values, must keep their inputs byte for byte; compare with the last commit after any change to the generator.
+  `SpellingVariants` (tests) rewrites a printed program with the forms the printer does not know. A new spelling without an AST trace belongs there.
+  `JavaMutator`: a new operator needs a text in `OPERATOR_TEXT` (app.js) and changes which line a haunt seed picks. Never call `all` for a program from
+  outside: each mutant holds a whole source. The mutants of `fixtures/mutants` that do nothing are listed with their reason in `EquivalenceCheckerProperties`.
+  `ConstantFolding.literal` also decides which comparisons are between constants; those with decimals are rejected (S22).
+  `EXIT` is accepted anywhere but directly in front of a WHEN (S11i), which the parser checks by token position. `END PROGRAM` leaves no trace in the AST.
+  Generated Java must not contain unreachable statements: `SentenceFlow` decides what follows a NEXT SENTENCE.
+  A new or changed construct also changes the page `/doc` (`static/doc.html`); `DocPageTest` fails until it is right.
+  A new sample: `.cbl`, `.md`, `.explain.json` (SHA-256 of the source with LF line ends), the golden file (`-Dtest=GoldenFileTest -DargLine=-Dseance.updateGolden=true`),
+  `SampleFiles.REQUIRED`, and an entry in `SampleTranslationTest`, `InputGeneratorTest` and `JavaMutatorTest`. The web app finds it by itself.
+  `SampleBranchesTest` proves that 100 runs reach every branch of `ticket-pricing`; give it the next sample with EVALUATE or size errors too.
+  A coverage scan is the normal parser and Validator with a `CoverageCollector`; every new construct must keep
+  `CoverageProperties` passing (raise its tries to 20,000 or more after changing the parser: rare cases need it).
+  `ProbeTranslationTest.NOT_SUPPORTED_YET` lists the probes whose syntax is not implemented yet; remove a name
+  when its task is done.
+- The "Verified against GnuCOBOL" table in `.kiro/steering/semantics-verified.md` is filled in (GnuCOBOL
   3.2.0, 2026-12-03). Findings that the translator and runtime specs must follow:
   - DISPLAY of a numeric item **shows the decimal point** (`PIC 9(3)V99` = 12.5 → `012.50`); signed
     items always get `+` or `-`, zero included (`+000`). The old expectation `01250` was wrong.
@@ -44,8 +76,8 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   `-o` (offline) works once dependencies are downloaded. Use `-pl seance-core -am` with `-Dtest=...`
   (plus `-Dsurefire.failIfNoSpecifiedTests=false`) to run single test classes.
 - **GnuCOBOL 3.2.0** is installed through MSYS2 (`mingw-w64-ucrt-x86_64-gnucobol`) at
-  `C:\msys64\ucrt64\bin\cobc.exe`, which is on the user PATH. All six samples compile with it
-  (`SampleCobcTest` passes, 512 tests, 0 skipped); the only `-Wall` warning is "AUTHOR is obsolete"
+  `C:\msys64\ucrt64\bin\cobc.exe`, which is on the user PATH. The six v1 samples compiled with it
+  (`SampleCobcTest` passed, 512 tests, 0 skipped); the only `-Wall` warning is "AUTHOR is obsolete"
   in `simple-interest.cbl`, kept on purpose to exercise the ignorable-paragraph code.
 - cobc needs these user environment variables (set), because the MSYS2 build has MSYS-style paths
   compiled in: `COB_CC=C:/msys64/ucrt64/bin/gcc.exe`,
@@ -56,7 +88,7 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
   variable (a machine-level one from an old EGCS install caused this and was removed).
   Programs started before that change (including a Kiro session) keep the old environment until they
   are restarted: no `COB_*` variables and the stale `GCC_EXEC_PREFIX`.
-- The folder is a Git repository with no commits yet (`git status` shows everything untracked).
+- The folder is a Git repository; milestone work happens on branches such as `coverage-and-syntax`.
 - Docker Desktop 24.0.7 is installed; start it before `scripts\test-in-docker.ps1` or `docker build`.
 - Node 22 is installed (useful for `node --check` on `app.js`; not part of the build).
 
@@ -100,8 +132,8 @@ History of changes goes in `CHANGELOG.md`; Kiro-usage notes for the submission g
 - **WITH TEST BEFORE** is accepted only in the standard position (before UNTIL or VARYING), not
   between `BY` and `UNTIL` as the design EBNF shows, because GnuCOBOL uses the standard position.
 - **Strictness beyond the spec** (all rejected, with messages): END-PERFORM while an inner IF is still
-  open; level numbers 02–04; `ADD ... TO ... GIVING`; several GIVING/receiving fields where the subset
-  has one; `GREATER THAN OR EQUAL TO`; qualified names (`OF`/`IN`); subscripts; `NEXT SENTENCE`;
+  open; `ADD ... TO ... GIVING`; several GIVING/receiving fields where the subset
+  has one; qualified names (`OF`/`IN`); subscripts;
   inline PERFORM without TIMES/UNTIL/VARYING; `COMPUTE ... EQUAL`.
 - **Known limitations**: comment-entry paragraphs (AUTHOR etc.) are still lexed, so text such as
   `O'BRIEN` there is a lexer error. A `+` sign on a literal is not recorded, so `MOVE +5 TO alnum` is

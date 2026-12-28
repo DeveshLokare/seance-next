@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Nested;
@@ -170,6 +171,46 @@ class ParserTest {
             assertThat(p.leadingStatements()).singleElement().isInstanceOf(StopRun.class);
         }
 
+        private static String configured(String entry, String statement) {
+            return src("IDENTIFICATION DIVISION.", "PROGRAM-ID. DEMO.", "ENVIRONMENT DIVISION.", "CONFIGURATION SECTION.",
+                    entry, "PROCEDURE DIVISION.", statement);
+        }
+
+        @Test
+        void configurationEntriesThatChangeTheProgramAreUnsupported() {
+            Map<String, String> entries = Map.of(
+                    "SPECIAL-NAMES. DECIMAL-POINT IS COMMA.", "DECIMAL-POINT",
+                    "SPECIAL-NAMES. C01 IS TOP DECIMAL-POINT COMMA.", "DECIMAL-POINT",
+                    "OBJECT-COMPUTER. X PROGRAM COLLATING SEQUENCE IS E.", "SEQUENCE",
+                    "SOURCE-COMPUTER. X WITH DEBUGGING MODE.", "DEBUGGING",
+                    "SPECIAL-NAMES. CONSOLE IS CRT.", "CONSOLE",
+                    "SPECIAL-NAMES. NUMERIC SIGN IS TRAILING SEPARATE.", "NUMERIC",
+                    "SPECIAL-NAMES. SYMBOLIC CHARACTERS STAR IS 43.", "SYMBOLIC",
+                    "SPECIAL-NAMES. SWITCH-1 IS SW ON STATUS IS SW-ON.", "ON STATUS",
+                    "SPECIAL-NAMES. SWITCH-1 OFF IS SW-OFF.", "OFF");
+            entries.forEach((entry, at) -> error(configured(entry, "STOP RUN."), UnsupportedFeatureException.class,
+                    5, 8 + entry.indexOf(at)));
+        }
+
+        @Test
+        void harmlessConfigurationEntriesAreSkipped() {
+            for (String entry : List.of("SPECIAL-NAMES.", "SPECIAL-NAMES. C01 IS TOP-OF-FORM CONSOLE IS TERMINAL.",
+                    "SPECIAL-NAMES. CURRENCY SIGN IS '#' ALPHABET E IS EBCDIC CLASS VOWEL IS 'A' 'E'.",
+                    "OBJECT-COMPUTER. X MEMORY SIZE 100 WORDS.", "REPOSITORY. FUNCTION ALL INTRINSIC.")) {
+                assertThat(parse(configured(entry, "STOP RUN.")).leadingStatements()).as(entry).hasSize(1);
+            }
+        }
+
+        @Test
+        void aClassOfSpecialNamesIsUnsupportedWhereItIsUsed() {
+            String entry = "SPECIAL-NAMES. CLASS VOWEL IS 'A' 'E'.";
+            for (String test : List.of("IF X IS VOWEL", "IF X NOT VOWEL", "IF (X VOWEL)")) {
+                UnsupportedFeatureException e = error(configured(entry, test + " STOP RUN."),
+                        UnsupportedFeatureException.class, 7, 8 + test.indexOf("VOWEL"));
+                assertThat(e.getMessage()).contains("class condition IS VOWEL");
+            }
+        }
+
         @Test
         void emptyEnvironmentDivisionIsAccepted() {
             Program p = parse(src("IDENTIFICATION DIVISION.", "PROGRAM-ID. DEMO.", "ENVIRONMENT DIVISION.",
@@ -232,7 +273,7 @@ class ParserTest {
 
         @Test
         void tokensAfterTheProgramAreRejected() {
-            error(proc("STOP RUN.", "END PROGRAM T."), ParseException.class, P + 1, 8);
+            error(proc("STOP RUN.", "END PROGRAM T.", "STOP RUN."), ParseException.class, P + 2, 8);
         }
     }
 
@@ -268,7 +309,7 @@ class ParserTest {
 
         @Test
         void siblingAfterDeeperLevelAttachesToTheRightParent() {
-            DataItem g = parse(data("01 G.", "  05 A.", "    10 B PIC 9.", "  07 C PIC 9.", "  05 E PIC 9."))
+            DataItem g = parse(data("01 G.", "  05 A.", "    10 B PIC 9.", "    10 C PIC 9.", "  05 E PIC 9."))
                     .workingStorage().get(0);
             assertThat(g.children()).extracting(DataItem::name).containsExactly("A", "E");
             assertThat(g.children().get(0).children()).extracting(DataItem::name).containsExactly("B", "C");
@@ -349,9 +390,9 @@ class ParserTest {
                 "01 T PIC 9 BINARY.         | 19 | BINARY",
                 "01 T PIC 9 USAGE COMP.     | 25 | COMP",
                 "01 T PIC 9 PACKED-DECIMAL. | 19 | PACKED-DECIMAL",
-                "01 FILLER PIC X.           | 11 | FILLER",
-                "01 T PIC X VALUE ALL '*'.  | 25 | ALL",
-                "01 T PIC 9 VALUE HIGH-VALUES. | 25 | HIGH-VALUES",
+                "01 T PIC X VALUE NULL.     | 25 | NULL",
+                "01 T PIC X. 88 C VALUE 1.5. | 31 | text item",
+                "01 T PIC X. 88 C VALUE 'A' WHEN SET TO FALSE 'B'. | 35 | FALSE",
         })
         void unsupportedDataConstructs(String entry, int column, String named) {
             UnsupportedFeatureException e = error(data(entry), UnsupportedFeatureException.class, D, column);
@@ -391,8 +432,23 @@ class ParserTest {
         }
 
         @Test
+        void conditionNamesBelongToTheItemAboveThem() {
+            List<DataItem> ws = parse(data("01 G.", "  02 A PIC 9.", "    88 LOW VALUES ARE 1 THRU 3, 7.",
+                    "    88 HIGH-A VALUE 9.", "  02 PIC X.", "    88 BLANK-X VALUE SPACE.", "  02 FILLER PIC X."))
+                    .workingStorage();
+            List<DataItem> items = ws.get(0).children();
+            assertThat(items).extracting(DataItem::name).containsExactly("A", "FILLER 1", "FILLER 2");
+            assertThat(items.get(0).conditionNames()).extracting(c -> c.name()).containsExactly("LOW", "HIGH-A");
+            assertThat(items.get(0).conditionNames().get(0).values()).hasSize(2);
+            assertThat(items.get(1).conditionNames()).extracting(c -> c.name()).containsExactly("BLANK-X");
+            error(data("88 C VALUE 1."), ParseException.class, D, 8);
+            error(data("01 A PIC 9.", "88 C 1."), ParseException.class, D + 1, 13);
+        }
+
+        @Test
         void levelsOutsideTheSubset() {
-            error(data("01 G.", "  03 A PIC 9."), UnsupportedFeatureException.class, D + 1, 10);
+            assertThat(parse(data("01 G.", "  02 A PIC 9.")).workingStorage()).hasSize(1);
+            error(data("01 G.", "  10 A PIC 9.", "  05 B PIC 9."), ParseException.class, D + 2, 10);
             error(data("50 A PIC 9."), ParseException.class, D, 8);
             error(data("05 A PIC 9."), ParseException.class, D, 8);
         }
@@ -491,8 +547,8 @@ class ParserTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"EVALUATE", "GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "OPEN",
-                "CLOSE", "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET", "INITIALIZE", "EXIT"})
+        @ValueSource(strings = {"GO", "ALTER", "STRING", "UNSTRING", "INSPECT", "CALL", "OPEN",
+                "CLOSE", "READ", "WRITE", "REWRITE", "DELETE", "START", "SEARCH", "SET"})
         void unsupportedVerbsAreNamed(String verb) {
             UnsupportedFeatureException e = error(proc("DISPLAY 'A'", "   " + verb + " X."),
                     UnsupportedFeatureException.class, P + 1, 11);
@@ -529,13 +585,9 @@ class ParserTest {
         }
 
         @Test
-        void nextSentenceIsUnsupported() {
-            error(proc("IF A = 1 NEXT SENTENCE END-IF."), UnsupportedFeatureException.class, P, 17);
-        }
-
-        @Test
         void stopWithoutRun() {
-            error(proc("STOP 'X'."), ParseException.class, P, 13);
+            error(proc("STOP X."), ParseException.class, P, 13);
+            error(proc("STOP 'X'."), UnsupportedFeatureException.class, P, 13);
         }
 
         @Test
@@ -654,20 +706,6 @@ class ParserTest {
             error(proc("DIVIDE 2 INTO 3."), ParseException.class, P, 22);
             error(proc("ADD 1 GIVING 3."), ParseException.class, P, 21);
             error(proc("MOVE 1 TO 2."), ParseException.class, P, 18);
-        }
-
-        @Test
-        void sizeErrorAndRemainderAreUnsupported() {
-            UnsupportedFeatureException on = error(proc("ADD 1 TO A ON SIZE ERROR DISPLAY 'X'."),
-                    UnsupportedFeatureException.class, P, 19);
-            assertThat(on.getMessage()).contains("ON SIZE ERROR");
-            error(proc("COMPUTE A = 1 SIZE ERROR DISPLAY 'X'."), UnsupportedFeatureException.class, P, 22);
-            UnsupportedFeatureException not = error(proc("MULTIPLY 2 BY A NOT ON SIZE ERROR CONTINUE."),
-                    UnsupportedFeatureException.class, P, 24);
-            assertThat(not.getMessage()).contains("NOT ON SIZE ERROR");
-            UnsupportedFeatureException rem = error(proc("DIVIDE A INTO B GIVING C REMAINDER R."),
-                    UnsupportedFeatureException.class, P, 33);
-            assertThat(rem.getMessage()).contains("REMAINDER");
         }
 
         @Test
@@ -938,17 +976,6 @@ class ParserTest {
         }
 
         @Test
-        void abbreviatedCombinedConditionsAreUnsupported() {
-            UnsupportedFeatureException e = error(proc("IF A = 1 OR 2 DISPLAY 'X'."),
-                    UnsupportedFeatureException.class, P, 20);
-            assertThat(e.getMessage()).contains("Abbreviated");
-            error(proc("IF A = 1 OR > 2 DISPLAY 'X'."), UnsupportedFeatureException.class, P, 20);
-            error(proc("IF A = 1 AND NOT = 2 DISPLAY 'X'."), UnsupportedFeatureException.class, P, 21);
-            error(proc("IF A > 1 AND < 9 DISPLAY 'X'."), UnsupportedFeatureException.class, P, 21);
-            error(proc("IF A = 1 AND NOT 2 DISPLAY 'X'."), UnsupportedFeatureException.class, P, 25);
-        }
-
-        @Test
         void twoElsesAreRejectedAtTheSecondElse() {
             ParseException e = error(proc("IF A = 1 DISPLAY 'X' ELSE DISPLAY 'Y' ELSE DISPLAY 'Z'."),
                     ParseException.class, P, 46);
@@ -968,7 +995,7 @@ class ParserTest {
             error(proc("IF A = DISPLAY 'X'."), ParseException.class, P, 15);
             error(proc("IF (A = 1 DISPLAY 'X'."), ParseException.class, P, 18);
             error(proc("IF A > 1 OR DISPLAY 'X'."), ParseException.class, P, 20);
-            error(proc("IF A GREATER THAN OR EQUAL TO B CONTINUE."), UnsupportedFeatureException.class, P, 13);
+            error(proc("IF A NOT CONTINUE."), ParseException.class, P, 17);
         }
 
         @Test

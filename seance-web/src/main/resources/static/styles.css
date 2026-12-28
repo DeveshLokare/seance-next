@@ -187,6 +187,14 @@ button.primary:hover:not(:disabled) { background: var(--focus); }
 .message.error { color: var(--fail); border: 1px solid var(--fail); background: rgba(255, 138, 138, 0.08); }
 .message.warn { color: var(--warn); border: 1px solid var(--warn); background: rgba(255, 209, 102, 0.08); }
 .message.info { color: var(--muted); border: 1px solid var(--border); }
+.coverage { margin: 0.5rem 0 0; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 6px; }
+.coverage summary { cursor: pointer; }
+.coverage-counts { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.5rem 0; padding: 0; list-style: none; }
+.coverage-counts li { padding: 0.1rem 0.5rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.85rem; }
+.coverage-findings { max-height: 14rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.coverage-findings .finding { width: 100%; padding: 0.25rem 0.5rem; border: 0; background: none; color: inherit;
+  font: inherit; font-size: 0.9rem; text-align: left; }
+.coverage-findings .finding:hover, .coverage-findings .finding:focus-visible { background: rgba(255, 255, 255, 0.08); }
 .message p { margin: 0; }
 .message p + p { margin-top: 0.4rem; }
 .placeholder, .hint, .note { color: var(--muted); }
@@ -352,6 +360,10 @@ td code, td pre { font-family: var(--mono); }
 .facts { color: var(--muted); }
 .facts strong { color: var(--text); }
 
+.table-scroll { overflow-x: auto; }
+/* Fixed columns: a long output line scrolls inside its cell instead of widening the page. */
+table.failures { table-layout: fixed; min-width: 40rem; }
+table.failures th:first-child { width: 3.5rem; }
 .failure-heading { margin: 1rem 0 0.25rem; font-size: 1rem; color: var(--fail); }
 pre.out {
   margin: 0;
@@ -437,4 +449,35 @@ details pre { white-space: pre-wrap; font: 12px/1.45 var(--mono); max-height: 20
     animation: none !important;
     transition-duration: 0.01s !important;
   }
+}
+
+/* ---------------------------------------------------------------- /doc */
+
+.doc main { max-width: 76rem; }
+.doc main > section { margin-top: 2rem; }
+.doc h2 { margin: 0 0 0.5rem; font-size: 1.4rem; }
+.doc h3 { margin: 0 0 0.25rem; font-size: 1.1rem; }
+.doc section { scroll-margin-top: 1rem; }
+.doc-nav, .doc-nav ul { margin: 0; padding: 0; list-style: none; }
+.doc-nav { display: grid; gap: 0.4rem; }
+.doc-nav ul { display: inline-flex; flex-wrap: wrap; gap: 0 1rem; margin-left: 1rem; }
+.doc table { table-layout: fixed; }
+.doc thead th:nth-child(1) { width: 20%; }
+.doc thead th:nth-child(2) { width: 42%; }
+.doc thead th:nth-child(4) { width: 8rem; }
+.doc tbody th { color: var(--text); background: transparent; }
+.doc td, .doc th { overflow-wrap: break-word; }
+.doc code { font-family: var(--mono); font-size: 0.85rem; }
+.doc pre { margin: 0.25rem 0; overflow-x: auto; }
+.doc td code, .doc li code, .doc p code { color: var(--amber); }
+.doc td pre code { color: var(--text); }
+.doc .also { margin: 0.25rem 0; color: var(--muted); font-size: 0.9rem; }
+.badge.planned { color: var(--pass); border-color: var(--pass); }
+/* On a phone every row becomes a block; the headings of the columns are not needed then. */
+@media (max-width: 699px) {
+  .doc thead { display: none; }
+  .doc table, .doc tbody, .doc tr, .doc th, .doc td { display: block; border: 0; }
+  .doc tr { padding: 0.5rem 0; border-top: 1px solid var(--border); }
+  .doc td, .doc tbody th { padding: 0.15rem 0; }
+  .doc .missing td:nth-child(3)::before { content: "Use instead: "; color: var(--muted); }
 }

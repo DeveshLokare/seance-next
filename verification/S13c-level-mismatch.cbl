@@ -1,0 +1,11 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S13C.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 G.
+          10 A PIC 9 VALUE 1.
+          05 B PIC 9 VALUE 2.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           DISPLAY A B
+           STOP RUN.

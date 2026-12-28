@@ -24,12 +24,12 @@ class AstEqualityTest {
         List<DataItem> ws = List.of(
                 new DataItem(1, "GRP", Optional.empty(), Optional.empty(), List.of(
                         new DataItem(5, "A", Optional.of(new NumericPic(3, 2, true)),
-                                Optional.of(new NumericValue(new BigDecimal("1.5"))), List.of(), line, 1, line, 2),
+                                Optional.of(new NumericValue(new BigDecimal("1.5"))), List.of(), List.of(), line, 1, line, 2),
                         new DataItem(5, "S", Optional.of(new AlphanumericPic(4)),
-                                Optional.of(new FigurativeValue(Figurative.SPACE)), List.of(), line, 1, line, 2)),
-                        line, 1, 0, 0),
+                                Optional.of(new FigurativeValue(Figurative.SPACE)), List.of(), List.of(), line, 1, line, 2)),
+                        List.of(), line, 1, 0, 0),
                 new DataItem(77, "B", Optional.of(new NumericPic(5, 0, false)),
-                        Optional.of(new StringValue("x")), List.of(), line, 1, line, 2));
+                        Optional.of(new StringValue("x")), List.of(), List.of(), line, 1, line, 2));
         Condition cond = new Or(
                 new And(new Relational(id("A", line), RelOp.GT, num("1")),
                         new Not(new SignCondition(id("B", line), Sign.ZERO, true))),

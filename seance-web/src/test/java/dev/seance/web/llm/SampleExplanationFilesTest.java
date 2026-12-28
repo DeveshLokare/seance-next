@@ -33,7 +33,7 @@ class SampleExplanationFilesTest {
     @Test
     void everySampleHasAValidExplanationFile() throws IOException {
         List<Path> samples = SampleFiles.cblFiles();
-        assertThat(samples).hasSizeGreaterThanOrEqualTo(6);
+        assertThat(samples).hasSizeGreaterThanOrEqualTo(SampleFiles.REQUIRED.size());
         for (Path cbl : samples) {
             String id = SampleFiles.baseName(cbl);
             Path file = cbl.resolveSibling(id + ".explain.json");
@@ -55,7 +55,7 @@ class SampleExplanationFilesTest {
             HttpResponse<String> list = app.get("/api/samples");
             assertThat(list.statusCode()).isEqualTo(200);
             JsonNode samples = JSON.readTree(list.body());
-            assertThat(samples.size()).isGreaterThanOrEqualTo(6);
+            assertThat(samples.size()).isGreaterThanOrEqualTo(SampleFiles.REQUIRED.size());
             for (JsonNode sample : samples) {
                 String id = sample.get("id").textValue();
                 String source = JSON.readTree(app.get("/api/samples/" + id).body()).get("source").textValue();

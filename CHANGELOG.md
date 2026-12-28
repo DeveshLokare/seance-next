@@ -6,6 +6,94 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Added (documentation page)
+- `/doc`: a page that shows with examples which COBOL is supported, which is not, and what to use instead. The start page and the list of unsupported places link to it. `DocPageTest` runs all its examples through the translator.
+### Fixed (found with the NIST COBOL-85 suite)
+- A comment entry may hold any text: `AUTHOR. JOHN'S CODE.` was rejected because of the apostrophe.
+- Reported as unsupported by name, where they were syntax errors that ended the coverage report: `DECLARATIVES` and `USE`, two items or two paragraphs of the same name, numeric paragraph names, `REPLACE`, `STOP` with a literal, `ZERO` as an operand of `ADD`, `SUBTRACT`, `MULTIPLY` and `DIVIDE`, `IS EXTERNAL`, `LEADING` / `TRAILING` without `SIGN`, `PROGRAM-ID ... IS INITIAL`, `LINE-COUNTER` and `PAGE-COUNTER`, and the verbs of the Communication Section and of older compilers (`SEND`, `EXHIBIT`, `TRANSFORM` and others).
+- The coverage report reads on when a skipped copybook holds the beginning of an entry, an `IF`, or the rest of the program.
+### Added (NIST suite)
+- `baseline/nist/`: a splitter for the suite, how to get it, and the coverage after milestone 1.
+### Fixed (configuration section)
+- Entries of the CONFIGURATION SECTION that change what a program does were skipped without a word, so the Java gave other output than GnuCOBOL. They are reported as unsupported now: `DECIMAL-POINT IS COMMA` (`007,00`), `COLLATING SEQUENCE`, `WITH DEBUGGING MODE`, `CONSOLE IS CRT`, `NUMERIC SIGN`, `SYMBOLIC CHARACTERS` and switches. Names of computers and devices, alphabets, the currency sign and unused classes are still skipped.
+- A condition with a class of `SPECIAL-NAMES` (`IF X IS VOWEL`) is reported as unsupported, not as a syntax error.
+- Haunt the Java said "Not caught" when verification could not run or finish. It now says that the result is open.
+### Fixed (coverage report)
+- Class conditions (`IS NUMERIC`, `NOT ALPHABETIC`), special registers (`RETURN-CODE`, `TALLY` and others) and subscripts with a space in front of the parenthesis (`WS-TOTAL (I)`) are reported as unsupported, by name. They were syntax errors before, and a syntax error ends the coverage report.
+- The coverage report reads on behind `COPY ... REPLACING ==:TAG:== BY ==X==`, also when the replaced text contains a period.
+- The coverage report finds a variable exponent next to an item that is unsupported itself (`COMP-3`).
+- An error in front of a `COPY` is reported. The report took the copybook as its explanation, although a copybook can only explain what follows it.
+- An item that is named like a special register and used (`01 TALLY PIC 9.`) is rejected; GnuCOBOL rejects it too.
+### Fixed (web page)
+- A long output line in the tables of failing runs scrolls inside its cell. It made the whole page wider before.
+### Added (sample and wrap-up of milestone 1)
+- Sample `ticket-pricing`, the seventh: a ticket counter with a menu in `EVALUATE` (`THRU`, `ALSO`, `ANY`, `TRUE`, `WHEN OTHER`), level-88 names and `ON SIZE ERROR`, with a stored explanation. A test checks that 100 generated runs reach every `WHEN` branch and both size-error branches. The other six samples, their Java and their inputs are unchanged.
+### Changed (sample and wrap-up of milestone 1)
+- README and `cobol-semantics.md`: the lists of supported and unsupported COBOL match what the parser and Validator do.
+### Added (verification of the new syntax)
+- Verify: up to 64 numeric constants per program and 64 text literals per item steer the generated inputs (16 before). With more than 6 numeric constants the first inputs go through them one by one, and later inputs combine them with random values of the other items, so a menu with 60 codes has every branch run in 100 runs; it was 11 before. Several long menus in one program each get their own values.
+- Verify: for text compared by order (`WHEN 'B' THRU 'D'`, `X > 'M'`) the values just outside the range are tried too. The inputs of all other programs, and of the six samples, are unchanged for the same seed.
+- Haunt the Java can also change a text value, a constant for zero or spaces, a size-error check, and each comparison inside a longer condition.
+### Changed (verification of the new syntax)
+- The order comparison of an item with a negative constant that has more integer digits is also reported as unsupported when the constant is written as a sum, product or quotient of literals (`IF A < -80 - 4`).
+- Haunt the Java: a seed picks another line than before for `grade-calculator` (35 possible changes instead of 20), `payroll` (14, was 12), `savings-goal` (15, was 13) and `tax-calculator` (45, was 42). `compound-interest` and `simple-interest` are unchanged.
+### Fixed (verification of the new syntax)
+- `ACCEPT` into a numeric item: GnuCOBOL stops reading at the digit that fills the item, so `5-` or `4e` into `PIC 9(3)` is 5 or 4, and only `5-` into `PIC 9(3)V9` is zero. The Java gave zero for all of them. Tabs are skipped like spaces. The runtime jar changes, the generated Java does not.
+- `PERFORM ... UNTIL A = 1 OR 2` directly in front of `NOT ON SIZE ERROR` was rejected as a syntax error.
+- An `EVALUATE` that ends with an empty `WHEN OTHER`, directly in front of the `END-EVALUATE` of another one, is reported as unsupported. GnuCOBOL 3.2.0 skips the rest of the paragraph there, so verification failed; `CONTINUE` helps.
+- A comparison of two constants of which one has decimals (`IF 1.5 > 1.25`) is reported as unsupported. GnuCOBOL 3.2.0 gets some of them wrong (`1.23 = 12.3` is true), so verification failed.
+- Verify: a program that ends with 64 to 128 KB of output could be reported as different from its correct translation on a busy machine, because the COBOL side was judged before its output had been read to the end.
+- `POST /api/haunt` built every possible changed program in memory to pick one, up to several GB for a 50 KB source. It now builds only that one.
+### Added (INITIALIZE, EXIT and END PROGRAM)
+- `INITIALIZE` of items and groups, with `REPLACING NUMERIC` and `ALPHANUMERIC`. The Java has one store per item, and a very large group is spread over several methods. `WITH FILLER`, `TO VALUE`, `TO DEFAULT` and other categories are reported as unsupported.
+- `EXIT`, which does nothing wherever it stands. Directly in front of the next `WHEN` it is reported as unsupported, because GnuCOBOL may then run a wrong branch. `EXIT PARAGRAPH`, `EXIT PERFORM CYCLE` and the others are now reported by their full name.
+- `END PROGRAM name.`; the name has to match PROGRAM-ID, including upper and lower case, as in GnuCOBOL. A second program in the same source is reported as unsupported.
+### Changed (INITIALIZE, EXIT and END PROGRAM)
+- `NUMERIC`, `ALPHANUMERIC`, `ALPHABETIC`, `NUMERIC-EDITED`, `ALPHANUMERIC-EDITED`, `NATIONAL-EDITED`, `REPLACING`, `DEFAULT` and `END` are reserved words, as in GnuCOBOL, and no longer accepted as names.
+### Added (value lists and point literals)
+- Conditions with a list of values in parentheses: `IF A = (1 OR 2)`, `IF CODE NOT = ("X" AND SPACES)`. An operator inside the list, or `NOT <>` in front of it, is still reported as unsupported, because GnuCOBOL gets it wrong.
+- Numeric literals that start with a point: `VALUE .50`, `MOVE -.5 TO N`.
+### Added (size errors and REMAINDER)
+- `ON SIZE ERROR` and `NOT ON SIZE ERROR` on `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE` and `COMPUTE`, and the words `END-ADD` to `END-COMPUTE`. A result that does not fit leaves its item unchanged, and the Java reads `if (total.tryStore(...)) { ... } else { ... }`. `seance-runtime`: `CobolNumeric.tryStore` and `tryStoreRounded`.
+- `DIVIDE ... GIVING q [ROUNDED] REMAINDER r`, with `INTO` and `BY`. `seance-runtime`: `CobolMath.remainder`.
+- Verify: for programs with a size-error phrase, the generated inputs contain zero divisors and large and small operands, so that both branches run. The inputs of all other programs are unchanged.
+### Fixed (arithmetic)
+- `ADD A B TO A C` summed the addends again for every receiving item. GnuCOBOL does that only for a single addend, so `C` got a wrong value.
+- A quotient kept 38 significant digits instead of 38 decimals, so the last decimals of a very large quotient were wrong.
+- `COMPUTE X = 1 / Z * 0` with Z = 0 left X unchanged. GnuCOBOL stores 0.
+- Powers of constant expressions follow GnuCOBOL's 64-bit arithmetic in more cases: `(6 / 3) ** 64` is 0, and `(- 2) ** 64` is exact. A constant quotient in a product of literals that does not fit 64 bits (`6 / 3 * 900000000000000000 * 10`) is reported as unsupported.
+### Added (conditions and EVALUATE)
+- `EVALUATE` with any number of subjects (`ALSO`), values, `THRU` ranges, `ANY`, conditions, partial conditions (`WHEN > 10`), `TRUE`/`FALSE`, stacked `WHEN`s and `WHEN OTHER`. It becomes an `if / else if / else` chain, and its values steer the generated inputs.
+- Abbreviated conditions (`A = 1 OR 2`, `A > 1 AND NOT > 5`), `<>`, and `GREATER` / `LESS THAN OR EQUAL TO`.
+- `NEXT SENTENCE`, as a jump out of a labelled block, or as nothing at the end of a sentence.
+### Changed (conditions and EVALUATE)
+- `ALSO` and `OTHER` are reserved words, as in GnuCOBOL, and no longer accepted as names.
+### Fixed (conditions and EVALUATE)
+- `NOT` directly before a comparison that starts with `ZERO` (`A = 1 OR NOT ZERO = A`) is reported as unsupported. GnuCOBOL 3.2.0 reads `NOT ZERO` as a sign test or crashes, so the Java did something else than the original. `NOT (ZERO = A)` works.
+- A sum or product of literals beyond 64 bits (`COMPUTE N = 5000000 * 5000000 * 5000000`) is reported as unsupported. GnuCOBOL 3.2.0 lets it wrap around, so verification failed.
+### Added (data entries)
+- Level-88 condition names (lists, `THRU` ranges, every constant) and `SET name ... TO TRUE`. Each becomes a Java method such as `isAtEof()`, and its values steer the generated inputs.
+- `FILLER` and unnamed items, and levels 02 to 04.
+- `HIGH-VALUES`, `LOW-VALUES`, `QUOTES` and `ALL literal` in `VALUE`, `MOVE`, `DISPLAY` and comparisons with text items.
+### Fixed
+- Items of one group with different level numbers are rejected, as GnuCOBOL does. They were accepted before.
+- An order comparison of an item with a negative literal that has more integer digits (`PIC S9` against `-84`) is reported as unsupported. GnuCOBOL 3.2.0 ignores the sign in that case, so verification failed.
+### Added (source formats)
+- Continuation lines (`-` in column 7) for literals, words and numbers; inline comments (`*>`); free format after `>>SOURCE FORMAT IS FREE`, and back with `FIXED`.
+- Commas and semicolons as separators outside parentheses, and a period directly followed by the next statement.
+- The error for an invalid character in column 7 now mentions the free-format directive.
+### Added (coverage report)
+- When a program uses something unsupported, Summon now lists every such place instead of only the first: counts per construct, how many statements can be translated, and a clickable list. `POST /api/translate` adds `coverage` to that 422 body; `error`, `line` and `column` are unchanged.
+- `scripts/coverage.sh` and `.ps1` `<folder>`: the same for every COBOL file in a folder, with the constructs that block the most files first. They run nothing and need no GnuCOBOL.
+- `seance-core`: `Seance.coverage(String)`, package `coverage`, and `UnsupportedFeatureException.construct()`.
+### Changed (front end)
+- `SORT`, `MERGE`, `RELEASE`, `RETURN`, `CANCEL`, `GENERATE`, `INITIATE`, `TERMINATE` and `EXEC SQL|CICS|DLI` are reported as unsupported instead of as unknown statements.
+- Words that GnuCOBOL reserves (the verbs above, `NEXT`, `SENTENCE`, `WHEN`, `AT`, `INVALID`, some `END-` words) are no longer accepted as names. `MOVE 1 TO A NEXT SENTENCE` was read as a second target called `NEXT`.
+- The lexer reads the whole source even after an error, so an unreadable character no longer causes a misleading parser error in front of it.
+### Added (coverage-and-syntax, ground truth)
+- `docs/ROADMAP.md` and six specs for batch COBOL-85. `verification/`: probes S1 to S11 for the syntax of milestone 1, recorded with GnuCOBOL 3.2.0 in Docker. No change to translation or verification yet.
+- `.kiro/steering/cobol-semantics.md` is split: a short core that is always loaded, and four `semantics-*.md` files that load by topic.
+- Tests: the golden files keep LF line endings on every checkout (`.gitattributes`), and `SampleCatalogTest` no longer depends on them, so the suites also pass from a Windows checkout with `core.autocrlf=true`.
 ### Changed (input generation)
 - Verify: an alphanumeric ACCEPT target that a condition compares with literals (IF, PERFORM UNTIL, PERFORM VARYING ... UNTIL, any operand order, inside AND / OR / NOT) now gets one of those literals, cut to the field length, in half of its generated lines, and input `k` starts with literal `k`, so every literal is tried once the run count reaches the number of literals (at most 16 per item). A menu loop such as `PERFORM ... UNTIL WS-AGAIN = 'N' OR WS-AGAIN = 'n'` no longer runs out of input and ends INCONCLUSIVE. Targets without literals get exactly the same inputs as before for the same seed; the inputs of the six bundled samples are unchanged. Translation, comparison and verdicts are unchanged.
 - `seance-core`: `InputSchema.literals()` and `literalsFor(name)`; the two existing `InputSchema` constructors still work.

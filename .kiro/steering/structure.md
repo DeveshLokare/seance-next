@@ -10,24 +10,25 @@ seance/
 ├── pom.xml                        # parent POM (packaging pom), Java 21, dependency management
 ├── seance-runtime/                # tiny zero-dependency library used BY GENERATED Java
 │   └── src/main/java/dev/seance/runtime/
-│       ├── CobolNumeric.java      # PIC [S]9(i)[V9(d)] field: BigDecimal + digits/scale/signed; truncates on store
+│       ├── CobolNumeric.java      # PIC [S]9(i)[V9(d)] field: BigDecimal + digits/scale/signed; truncates on store; tryStore for size-error phrases
 │       ├── CobolAlphanumeric.java # PIC X(n) field: fixed length, space-padded
 │       ├── CobolIO.java           # display(...) and accept(...) on stdout/stdin
-│       ├── CobolMath.java         # divide (38 digits, SizeError on zero), power, decimal literals, TIMES count
+│       ├── CobolMath.java         # divide (38 decimals, SizeError on zero), remainder, power, decimal literals, TIMES count
 │       ├── SizeError.java         # unchecked exception for a zero divisor, caught at the statement
 │       └── StopRun.java           # unchecked exception implementing STOP RUN
 │       ├── BatchHarness.java, HarnessProtocol.java  # child JVM main + frame codec (java.* only); RunClassLoader, CappedOutputStream are package-private helpers
 ├── seance-core/                   # pure Java, no Spring
 │   └── src/main/java/dev/seance/core/
-│       ├── source/                # SourceNormalizer: fixed-format columns, comment lines
+│       ├── source/                # SourceNormalizer (fixed and free format, directives), LineAssembler (inline comments, continuation lines)
 │       ├── lexer/                 # Token, TokenType, Lexer
 │       ├── ast/                   # sealed interfaces + records: Program, DataItem, Paragraph, Statement, Expression, Condition
 │       ├── parser/                # Parser (recursive descent)
-│       ├── semantic/              # SymbolTable, Validator (unknown names, type misuse, unsupported features, recursive PERFORM)
+│       ├── semantic/              # SymbolTable, ConstantFolding (what cobc computes while compiling), Validator (unknown names, type misuse, unsupported features, recursive PERFORM)
 │       ├── Seance.java, TranslationResult.java, TranslationException.java   # translate(String) facade, result record, error type
-│       ├── translate/             # NameMapper, JavaNames, LocalScope, JavaEmitter, ExpressionEmitter, SourceWriter, MethodSplitter,
+│       ├── coverage/              # CoverageCollector, CoverageReport, Finding (Seance.coverage), CoverageMain (scripts/coverage)
+│       ├── translate/             # NameMapper, JavaNames, LocalScope, JavaEmitter, ExpressionEmitter, SourceWriter, MethodSplitter, SentenceFlow (NEXT SENTENCE, reachable branches),
 │       │                          # JavaCompilation, CompilationResult, CompilerDiagnostic
-│       ├── verify/                # ProcessLauncher, BoundedCapture, VerificationContext, CobcLookup, CobcRunner, CobcStatus, CobolSession, ProcessRun, HarnessUnavailableException, JavaRunner, JavaSession, HarnessFrames, ProtocolException, InputGenerator (SchemaBuilder, SchemaEntry, InputSchema, LineValidity, NumericDomain, AlphanumericDomain), RunComparator, Verdicts, Shrinker, Verifier, CobolPreparer, JavaPreparer, EquivalenceChecker, VerificationReport (Verdict, ComparisonKind, RunComparison, FailureDetail, ShrunkFailure, Timings, RunRecord; RunRecords applies the size limits), VerifyOptions; OutcomeKind, RunOutcome, TestInput, Preparation, RunSession; JavaMutator (single-site mutants of generated Java: the mutation properties and Verifier.verifyMutant)
+│       ├── verify/                # ProcessLauncher, BoundedCapture, VerificationContext, CobcLookup, CobcRunner, CobcStatus, CobolSession, ProcessRun, HarnessUnavailableException, JavaRunner, JavaSession, HarnessFrames, ProtocolException, InputGenerator (SchemaBuilder, SchemaEntry, InputSchema, SizeErrorRole, ItemConstants, LineValidity, NumericDomain, AlphanumericDomain), RunComparator, Verdicts, Shrinker, Verifier, CobolPreparer, JavaPreparer, EquivalenceChecker, VerificationReport (Verdict, ComparisonKind, RunComparison, FailureDetail, ShrunkFailure, Timings, RunRecord; RunRecords applies the size limits), VerifyOptions; OutcomeKind, RunOutcome, TestInput, Preparation, RunSession; JavaMutator (single-site mutants of generated Java: the mutation properties and Verifier.verifyMutant)
 │       └── explain/               # ExplanationService interface, Explanation record, ExplanationRequest, ExplanationResult
 │                                  # (sealed: Explained, Unavailable, DailyLimitReached), NoOpExplanationService
 ├── seance-web/                    # Spring Boot application
@@ -38,15 +39,18 @@ seance/
 │       │                          # ClientIpResolver, BodySizeLimitFilter); llm/ (OpenRouterClient, PromptBuilder, ExplanationParser, ExplanationLimits,
 │       │                          # ModelList, DailyCap, CappedBodyHandler, RegenerateExplanations)
 │       └── resources/
-│           ├── static/            # index.html, app.js, styles.css, favicon.svg
+│           ├── static/            # index.html, doc.html (served at /doc), app.js, styles.css, favicon.svg
 │           └── application.yml
-├── samples/                       # demo programs: <name>.cbl (fixed format) + <name>.md (title + one-line description) + <name>.explain.json (stored explanation)
+├── samples/                       # demo programs: <name>.cbl (fixed format) + <name>.md (title + one-line description) + <name>.explain.json (stored explanation); ticket-pricing shows the syntax of milestone 1
+├── baseline/                      # 20 generated batch programs with data, to measure coverage; README.md explains them
+├── baseline/nist/                 # splitter, instructions and results for the NIST COBOL-85 suite, which is not in the repository
 ├── verification/                  # GnuCOBOL probes: <probe>.cbl + optional .in + recorded .expected; README.md lists them
 ├── scripts/                       # cobc-run.sh/.ps1 (compile+run one .cbl in the dev image), run-probes.sh/.ps1,
+│                                  # coverage.sh/.ps1 <folder> (what blocks each COBOL file),
 │                                  # test-in-docker.sh/.ps1 (full build in the test image), docker/test-build.sh (runs inside it),
 │                                  # smoke-test.sh/.ps1 <base-url> (checks a running instance), regenerate-explanations.sh/.ps1
 ├── deploy/                        # docker-compose.yml (seance + caddy), Caddyfile, .env.example (.env is gitignored)
-├── docs/                          # DEPLOY.md (VPS deployment guide and measurements), UI-CHECKLIST.md (manual UI checks)
+├── docs/                          # ROADMAP.md (milestones and shared rules), DEPLOY.md (VPS deployment guide and measurements), UI-CHECKLIST.md (manual UI checks)
 ├── Dockerfile.dev                 # dev image: eclipse-temurin:21-jdk + gnucobol3, used by scripts/
 ├── Dockerfile.test                # test image: the dev image plus Maven, used by scripts/test-in-docker.*
 ├── Dockerfile                     # production image: Maven build stage, then eclipse-temurin:21-jdk + gnucobol3, non-root, tini
@@ -59,8 +63,9 @@ seance/
 `seance-web` → `seance-core` → (`seance-runtime` at test scope only). `seance-runtime` depends on nothing. Never add a dependency in the reverse direction.
 
 ## Test helpers (seance-core, test scope)
+- `dev.seance.core.gen`: `ProgramArbitraries` (random valid programs), `SpellingVariants` (the same program with abbreviations, value lists, END- words and other forms that leave no trace in the AST), `AbbreviatedConditions`.
 - `dev.seance.core.Tier` (default or thorough tier from `seance.thorough`), `@TieredTries` and `TieredTriesHook` (set a jqwik property's tries per tier; use instead of `@Property(tries = ...)`).
-- `dev.seance.core.verify`: `ChildMain` (a tiny child JVM program), `VerifySupport` (runtime entry, a COBOL program compiled once, checkers).
+- `dev.seance.core.verify`: `SampleBranchesTest` (100 generated runs reach every WHEN and size-error branch of `ticket-pricing`; marks the branches in the generated Java), `ChildMain` (a tiny child JVM program), `VerifySupport` (runtime entry, a COBOL program compiled once, checkers).
 - **Core_Test_Jar**: `seance-core` publishes its test classes as a `test-jar` (`maven-jar-plugin`, goal `test-jar`). `seance-web` uses it at test scope for `Tier`, `TieredTries`, `TieredTriesHook`, `CobcAvailability`, `RepoPaths`, `SampleFiles`, `ProgramArbitraries`, and `TextArbitraries`; the helpers are not copied. Building `seance-web` alone therefore needs `-am` or a prior `mvn install`.
 
 ## Test helpers (seance-web, test scope)
@@ -82,7 +87,7 @@ COBOL text  → CobcRunner (cobc -x, then run binary as child) ─────�
 - In tests: `Path.of(CobolNumeric.class.getProtectionDomain().getCodeSource().getLocation().toURI())`.
 
 ## HTTP API (`seance-web`)
-Every error (status 400 or above) is `{ error, line, column }` (line and column 0 unless the error is a `SeanceException`). Every POST takes `application/json`; bodies over 128 KB give 413, a `source` over 50 KB (UTF-8) gives 413.
+Every error (status 400 or above) is `{ error, line, column }`, plus `coverage` when `/api/translate` meets an unsupported construct (line and column 0 unless the error is a `SeanceException`). Every POST takes `application/json`; bodies over 128 KB give 413, a `source` over 50 KB (UTF-8) gives 413.
 - `POST /api/translate` `{ source }` → `{ java, className, warnings[], names{ cobolName: javaName } }` (`names` in name-map order)
 - `POST /api/verify` `{ source, runs? (1–200, default 100), seed? (decimal string) }` → `{ passed, verdict, message, runsRequested, runs, runsMatched, runsMismatched, runsInconclusive, seed (string), cobcVersion, timings{…Millis}, failures[{ run, input[], expected, actual, expectedKind, actualKind, firstDifferenceLine }], shrunk{ …failure fields, candidatesTried, candidatesAccepted, budgetExhausted } | null, diagnostics, runRecords[{ index, inputLines[], outcome, comparison, detailsOmitted, cobolKind?, javaKind?, cobolOutput?, javaOutput?, truncated?, firstDifferenceLine?, cobolMillis?, javaMillis? }] }` (one record per executed run; schema in the README); `passed`, `runs` and `failures` keep their original meaning. BUSY → 429 with `Retry-After: 5`.
 - `POST /api/explain` `{ source }` → `{ status: "OK"|"UNAVAILABLE"|"DAILY_LIMIT", message, origin: "sample"|"cache"|"model"|"none", summary, paragraphs[{ name, explanation }], nameSuggestions{} }` (stored sample explanation first, then the 256-entry cache, then one model call shared by identical concurrent requests)
@@ -97,4 +102,4 @@ Translate, verify, and explain are separate calls so a slow LLM never blocks tra
 - Packages lowercase; classes PascalCase.
 - Unit tests `<ClassName>Test`; property tests `<ClassName>Properties`.
 - Sample files kebab-case: `loan-emi.cbl`, `loan-emi.md`.
-- One spec per module-sized feature in `.kiro/specs/`: `cobol-parser`, `java-translator`, `equivalence-checker`, `web-app`.
+- One spec per module-sized feature in `.kiro/specs/`: `cobol-parser`, `java-translator`, `equivalence-checker`, `web-app` (v1, done); `coverage-and-syntax`, `byte-storage`, `tables-and-strings`, `control-flow`, `files-and-copybooks`, `multi-program` (milestones 1 to 6 of `docs/ROADMAP.md`).

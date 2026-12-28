@@ -2,6 +2,7 @@ package dev.seance.core.verify;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 
@@ -21,6 +22,11 @@ final class AlphanumericDomain {
 
     /** {@code literals}: the literals compared with the target; each is cut to the length, invalid ones are dropped. */
     AlphanumericDomain(int length, List<String> literals) {
+        this(length, literals, List.of());
+    }
+
+    /** {@code outside}: text next to the ends of ranges; it follows the literals and is used like them. */
+    AlphanumericDomain(int length, List<String> literals, List<String> outside) {
         this.length = length;
         Set<String> lines = new LinkedHashSet<>();
         for (String literal : literals) {
@@ -29,7 +35,33 @@ final class AlphanumericDomain {
                 lines.add(cut);
             }
         }
+        lines.addAll(outside);
         this.literals = List.copyOf(lines);
+    }
+
+    /**
+     * The printable text of {@code length} characters directly above or below {@code end} in the order of characters.
+     * Empty when there is none, or when {@code end} is not printable.
+     */
+    static Optional<String> next(String end, int length, boolean above) {
+        if (!end.chars().allMatch(c -> c >= 0x20 && c <= 0x7E)) {
+            return Optional.empty();
+        }
+        String text = end.stripTrailing();
+        // An item is below a literal that starts with its text and goes on, so the first text inside is above.
+        boolean up = above || text.length() > length;
+        char last = up ? '~' : ' ';
+        char[] chars = (text.length() > length ? text.substring(0, length) : text + " ".repeat(length - text.length()))
+                .toCharArray();
+        int k = length - 1;
+        while (k >= 0 && chars[k] == last) {
+            chars[k--] = up ? ' ' : '~';
+        }
+        if (k < 0) {
+            return Optional.empty();
+        }
+        chars[k] = (char) (chars[k] + (up ? 1 : -1));
+        return Optional.of(new String(chars));
     }
 
     /** The literal lines: cut to the field length, printable ASCII, no duplicates, in schema order. */

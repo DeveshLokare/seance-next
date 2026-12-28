@@ -26,11 +26,43 @@ class CobolMathTest {
     }
 
     @Test
-    void divideTruncatesTo38SignificantDigits() {
+    void divideTruncatesTo38Decimals() {
         BigDecimal q = CobolMath.divide(bd("1"), bd("3"));
         assertThat(q.precision()).isEqualTo(38);
         assertThat(q.toPlainString()).isEqualTo("0." + "3".repeat(38));
         assertThat(CobolMath.divide(bd("-2"), bd("3")).toPlainString()).isEqualTo("-0." + "6".repeat(38));
+        // S18: a large quotient keeps its decimals, and a dividend with more decimals gives more.
+        assertThat(CobolMath.divide(bd("300000000000000007"), bd("0.000000000000000007")).toPlainString())
+                .isEqualTo("42857142857142858142857142857142857." + "142857".repeat(6) + "14");
+        assertThat(CobolMath.divide(bd("1.000"), bd("3")).scale()).isEqualTo(41);
+        assertThat(CobolMath.divide(bd("1"), bd("3.000")).scale()).isEqualTo(38);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ // S3, S3b
+            "17,5,0,2", "-17,5,0,-2", "17,-5,0,2", "17,7,1,0.2", "8,3,0,2", "1000,3,0,1", "-1.239,0.5,1,-0.039", "99,0.1,0,0"})
+    void remainderOfTheTruncatedQuotient(String dividend, String divisor, int decimals, String expected) {
+        assertThat(CobolMath.remainder(bd(dividend), bd(divisor), decimals)).isEqualByComparingTo(expected);
+    }
+
+    @Test
+    void remainderByZeroThrowsSizeError() {
+        assertThatThrownBy(() -> CobolMath.remainder(bd("5"), bd("0"), 0)).isInstanceOf(SizeError.class);
+    }
+
+    @Test
+    void aPowerDropsTrailingZeroDecimals() { // S18
+        assertThat(CobolMath.power(bd("2.50"), 1).toPlainString()).isEqualTo("2.5");
+        assertThat(CobolMath.power(bd("2.00"), 2).toPlainString()).isEqualTo("4");
+        assertThat(CobolMath.power(bd("10"), 2).scale()).isZero();
+        assertThat(CobolMath.power(bd("0.00"), 3).scale()).isZero();
+    }
+
+    @Test
+    void hugePowersOfZeroAndOne() {
+        assertThat(CobolMath.power(bd("1"), 2_000_000_000L)).isEqualByComparingTo("1");
+        assertThat(CobolMath.power(bd("-1"), 2_000_000_001L)).isEqualByComparingTo("-1");
+        assertThat(CobolMath.power(bd("0"), 2_000_000_000L)).isEqualByComparingTo("0");
     }
 
     @Test

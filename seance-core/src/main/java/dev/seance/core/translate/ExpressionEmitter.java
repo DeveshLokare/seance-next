@@ -1,13 +1,15 @@
 package dev.seance.core.translate;
 
 import java.math.BigDecimal;
+import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import dev.seance.core.ast.AlphanumericPic;
 import dev.seance.core.ast.And;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
@@ -21,6 +23,7 @@ import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.StringLiteral;
 import dev.seance.core.ast.UnaryMinus;
+import dev.seance.core.semantic.ConstantFolding;
 
 /**
  * Turns expressions and conditions into Java expression text. Every numeric value is a method-call chain
@@ -30,15 +33,26 @@ final class ExpressionEmitter {
 
     private final Map<String, DataItem> items;
     private final JavaNames names;
-    private final Function<String, String> stringLiteral;
+    private final UnaryOperator<String> convert;
+    /** Expressions and conditions whose value a local variable holds, by identity. */
+    private final Map<Object, String> locals = new IdentityHashMap<>();
 
     /**
-     * @param stringLiteral turns COBOL literal text into a Java string literal (quotes included)
+     * @param convert turns COBOL literal text into one character per byte
      */
-    ExpressionEmitter(Map<String, DataItem> items, JavaNames names, Function<String, String> stringLiteral) {
+    ExpressionEmitter(Map<String, DataItem> items, JavaNames names, UnaryOperator<String> convert) {
         this.items = items;
         this.names = names;
-        this.stringLiteral = stringLiteral;
+        this.convert = convert;
+    }
+
+    /** From now on {@code node}, this very instance, is written as {@code local}. */
+    void bind(Object node, String local) {
+        locals.put(node, local);
+    }
+
+    void unbind(Object node) {
+        locals.remove(node);
     }
 
     // ------------------------------------------------------------------ numeric expressions
@@ -51,11 +65,15 @@ final class ExpressionEmitter {
     }
 
     String number(Expression e) {
+        String local = locals.get(e);
+        if (local != null) {
+            return local;
+        }
         return switch (e) {
             case NumberLiteral n -> decimal(n.value());
             case Identifier id -> field(id) + ".value()";
             case FigurativeOperand f when f.kind() == Figurative.ZERO -> "CobolMath.ZERO";
-            case FigurativeOperand f -> throw new IllegalStateException("SPACES in an arithmetic expression");
+            case FigurativeOperand f -> throw new IllegalStateException(f.kind() + " in an arithmetic expression");
             case StringLiteral s -> throw new IllegalStateException("alphanumeric literal in an arithmetic expression");
             case UnaryMinus u -> number(u.operand()) + ".negate()";
             case BinaryOp b -> binary(b);
@@ -67,70 +85,31 @@ final class ExpressionEmitter {
     }
 
     private String binary(BinaryOp b) {
+        if (ConstantFolding.changesDecimals(b)) {
+            return decimal(ConstantFolding.literal(b));
+        }
         return switch (b.op()) {
             case ADD -> number(b.left()) + ".add(" + number(b.right()) + ")";
             case SUB -> number(b.left()) + ".subtract(" + number(b.right()) + ")";
-            case MUL -> number(b.left()) + ".multiply(" + number(b.right()) + ")";
+            // GnuCOBOL drops the other factor of "* 0", with any division by zero in it (probe S19).
+            case MUL -> ConstantFolding.isTimesZero(b) ? "CobolMath.ZERO"
+                    : number(b.left()) + ".multiply(" + number(b.right()) + ")";
             case DIV -> "CobolMath.divide(" + number(b.left()) + ", " + number(b.right()) + ")";
             case POW -> power(b);
         };
     }
 
     /**
-     * {@code a ** n}. GnuCOBOL folds a power of integer literals at compile time in signed 64-bit
-     * arithmetic that wraps (probes N18d, N18e); everything else is exact.
+     * {@code a ** n}, exact. {@link ConstantFolding} has taken the powers of whole literals, which GnuCOBOL computes
+     * at compile time in signed 64-bit arithmetic that wraps (probes N18d, N18e, S19).
      */
     private String power(BinaryOp b) {
         BigDecimal exponent = ((NumberLiteral) b.right()).value();
-        long n;
         try {
-            n = exponent.toBigIntegerExact().longValueExact();
+            return "CobolMath.power(" + number(b.left()) + ", " + exponent.toBigIntegerExact().longValueExact() + "L)";
         } catch (ArithmeticException e) {
             throw new IllegalStateException("exponent is not a small non-negative integer: " + exponent, e);
         }
-        Long base = constantInteger(b.left());
-        if (base != null) {
-            return decimal(BigDecimal.valueOf(wrappedPower(base, n)));
-        }
-        return "CobolMath.power(" + number(b.left()) + ", " + n + "L)";
-    }
-
-    static long wrappedPower(long base, long exponent) {
-        long result = 1;
-        long b = base;
-        for (long e = exponent; e > 0; e >>= 1) {
-            if ((e & 1) == 1) {
-                result *= b;
-            }
-            b *= b;
-        }
-        return result;
-    }
-
-    /** The value of an expression built only from integer literals with + - * (wrapping), else null. */
-    static Long constantInteger(Expression e) {
-        return switch (e) {
-            case NumberLiteral n -> n.value().scale() <= 0 && n.value().precision() <= 18
-                    ? Long.valueOf(n.value().longValueExact()) : null;
-            case UnaryMinus u -> {
-                Long v = constantInteger(u.operand());
-                yield v == null ? null : Long.valueOf(-v);
-            }
-            case BinaryOp b -> {
-                Long l = constantInteger(b.left());
-                Long r = l == null ? null : constantInteger(b.right());
-                if (l == null || r == null) {
-                    yield null;
-                }
-                yield switch (b.op()) {
-                    case ADD -> Long.valueOf(l + r);
-                    case SUB -> Long.valueOf(l - r);
-                    case MUL -> Long.valueOf(l * r);
-                    case DIV, POW -> null;
-                };
-            }
-            default -> null;
-        };
     }
 
     // ------------------------------------------------------------------ division by zero
@@ -138,6 +117,7 @@ final class ExpressionEmitter {
     /** True when the expression divides by anything other than a non-zero literal. */
     static boolean hasUnsafeDivision(Expression e) {
         return switch (e) {
+            case BinaryOp b when ConstantFolding.isTimesZero(b) -> false;
             case BinaryOp b -> (b.op() == dev.seance.core.ast.BinOp.DIV && !isNonZeroLiteral(b.right()))
                     || hasUnsafeDivision(b.left()) || hasUnsafeDivision(b.right());
             case UnaryMinus u -> hasUnsafeDivision(u.operand());
@@ -156,17 +136,23 @@ final class ExpressionEmitter {
     // ------------------------------------------------------------------ conditions
 
     String condition(Condition c) {
+        String local = locals.get(c);
+        if (local != null) {
+            return local;
+        }
         return switch (c) {
             case Relational r -> relational(r);
             case SignCondition s -> sign(s);
+            case ConditionNameTest t -> names.condition(t.name().name()) + "()";
+            case Not n when n.inner() instanceof ConditionNameTest || locals.containsKey(n.inner()) -> "!" + condition(n.inner());
             case Not n -> "!(" + condition(n.inner()) + ")";
             case And a -> operandOfAnd(a.left()) + " && " + operandOfAnd(a.right());
             case Or o -> condition(o.left()) + " || " + condition(o.right());
         };
     }
 
-    private String operandOfAnd(Condition c) {
-        return c instanceof Or ? "(" + condition(c) + ")" : condition(c);
+    String operandOfAnd(Condition c) {
+        return c instanceof Or && !locals.containsKey(c) ? "(" + condition(c) + ")" : condition(c);
     }
 
     private String sign(SignCondition s) {
@@ -199,7 +185,7 @@ final class ExpressionEmitter {
     private boolean isAlphanumeric(Expression e) {
         return switch (e) {
             case StringLiteral s -> true;
-            case FigurativeOperand f -> f.kind() == Figurative.SPACE;
+            case FigurativeOperand f -> f.kind() != Figurative.ZERO;
             case Identifier id -> items.get(id.name()).pic().orElseThrow() instanceof AlphanumericPic;
             default -> false;
         };
@@ -212,9 +198,9 @@ final class ExpressionEmitter {
     private String text(Expression e, Expression other) {
         return switch (e) {
             case Identifier id -> field(id) + ".value()";
-            case StringLiteral s -> stringLiteral.apply(s.value());
+            case StringLiteral s -> SourceWriter.javaString(convert.apply(s.value()));
             case FigurativeOperand f when f.kind() == Figurative.SPACE -> "\" \"";
-            case FigurativeOperand f -> zeros(length(other));
+            case FigurativeOperand f -> repeated(pattern(f), length(other));
             default -> throw new IllegalStateException("not an alphanumeric operand: " + e);
         };
     }
@@ -227,8 +213,19 @@ final class ExpressionEmitter {
         };
     }
 
-    private static String zeros(int n) {
-        return n <= 40 ? "\"" + "0".repeat(n) + "\"" : "\"0\".repeat(" + n + ")";
+    /** The bytes that a figurative constant repeats. */
+    String pattern(FigurativeOperand f) {
+        return f.kind() == Figurative.ALL ? convert.apply(f.pattern()) : f.pattern();
+    }
+
+    /** Java text for {@code pattern} repeated and cut to {@code n} characters. */
+    static String repeated(String pattern, int n) {
+        int times = (n + pattern.length() - 1) / pattern.length();
+        if (n <= 40) {
+            return SourceWriter.javaString(pattern.repeat(times).substring(0, n));
+        }
+        return SourceWriter.javaString(pattern) + ".repeat(" + times + ")"
+                + (n % pattern.length() == 0 ? "" : ".substring(0, " + n + ")");
     }
 
     private String field(Identifier id) {

@@ -28,7 +28,8 @@ class SampleTranslationTest {
             "payroll", "ALICE\n45\n12.50\n",
             "grade-calculator", "85\n92\n78\n",
             "savings-goal", "1000.00\n100.00\n6.00\n",
-            "tax-calculator", "50000.00\n2\n");
+            "tax-calculator", "50000.00\n2\n",
+            "ticket-pricing", "6\n1\n10\n0\n");
 
     static List<Path> samples() {
         return SampleFiles.cblFiles();

@@ -152,11 +152,31 @@ class LexerTest {
     }
 
     @Test
-    void periodNotFollowedBySpaceIsRejected() {
-        assertThatThrownBy(() -> lex("A.B"))
-                .isExactlyInstanceOf(ParseException.class)
-                .hasMessageContaining("'.'")
-                .satisfies(e -> assertThat(((SeanceException) e).column()).isEqualTo(9));
+    void aNumberMayStartWithAPoint() {
+        List<Token> tokens = lexer.tokenize(List.of(new NormalizedLine("A .5 -.25 (+.5 =.7*.05) .1,.2.", 1)));
+        assertThat(tokens).extracting(Token::text)
+                .containsExactly("A", ".5", "-.25", "(", "+.5", "=", ".7", "*", ".05", ")", ".1", ".2", ".", "");
+        assertThat(tokens).filteredOn(t -> t.type() == TokenType.NUMERIC_LITERAL).hasSize(7);
+        assertThat(lexer.tokenize(List.of(new NormalizedLine(".123456789012345678", 1))).get(0).type())
+                .isEqualTo(TokenType.NUMERIC_LITERAL);
+        assertThatThrownBy(() -> lexer.tokenize(List.of(new NormalizedLine(".1234567890123456789", 1))))
+                .isInstanceOf(UnsupportedFeatureException.class).hasMessageContaining("19 digits");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"A.5", "'A'.5", "1.5.5", "1..5", "..5", "(A).5"})
+    void aPointAndADigitDirectlyBehindSomethingIsRejected(String code) {
+        assertThatThrownBy(() -> lexer.tokenize(List.of(new NormalizedLine(code, 1))))
+                .isInstanceOf(ParseException.class).hasMessageContaining("Unexpected character '.'");
+    }
+
+    @Test
+    void aPeriodMayTouchTheNextStatementAndSeparatorsAreDropped() {
+        assertThat(lexer.tokenize(List.of(new NormalizedLine("STOP RUN.DISPLAY A,B;1,5.,", 1))))
+                .extracting(Token::text)
+                .containsExactly("STOP", "RUN", ".", "DISPLAY", "A", "B", "1", "5", ".", "");
+        assertThat(lexer.tokenize(List.of(new NormalizedLine("PIC, 9(3), VALUE; 5", 1))))
+                .extracting(Token::text).containsExactly("PIC", "9(3)", "VALUE", "5", "");
     }
 
     @Test

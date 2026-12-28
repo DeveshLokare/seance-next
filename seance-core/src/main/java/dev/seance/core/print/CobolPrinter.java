@@ -3,15 +3,19 @@ package dev.seance.core.print;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import dev.seance.core.ast.Accept;
 import dev.seance.core.ast.AddGiving;
 import dev.seance.core.ast.AddTo;
 import dev.seance.core.ast.AlphanumericPic;
 import dev.seance.core.ast.And;
+import dev.seance.core.ast.Arithmetic;
 import dev.seance.core.ast.BinaryOp;
 import dev.seance.core.ast.Compute;
 import dev.seance.core.ast.Condition;
+import dev.seance.core.ast.ConditionName;
+import dev.seance.core.ast.ConditionNameTest;
 import dev.seance.core.ast.Continue;
 import dev.seance.core.ast.DataItem;
 import dev.seance.core.ast.Display;
@@ -19,6 +23,9 @@ import dev.seance.core.ast.DisplayOperand;
 import dev.seance.core.ast.DivideByGiving;
 import dev.seance.core.ast.DivideInto;
 import dev.seance.core.ast.DivideIntoGiving;
+import dev.seance.core.ast.Evaluate;
+import dev.seance.core.ast.EvaluateSubject;
+import dev.seance.core.ast.Exit;
 import dev.seance.core.ast.Expression;
 import dev.seance.core.ast.Figurative;
 import dev.seance.core.ast.FigurativeOperand;
@@ -26,9 +33,11 @@ import dev.seance.core.ast.FigurativeValue;
 import dev.seance.core.ast.Goback;
 import dev.seance.core.ast.Identifier;
 import dev.seance.core.ast.If;
+import dev.seance.core.ast.Initialize;
 import dev.seance.core.ast.Move;
 import dev.seance.core.ast.MultiplyBy;
 import dev.seance.core.ast.MultiplyGiving;
+import dev.seance.core.ast.NextSentence;
 import dev.seance.core.ast.Not;
 import dev.seance.core.ast.NumberLiteral;
 import dev.seance.core.ast.NumericPic;
@@ -46,9 +55,12 @@ import dev.seance.core.ast.Program;
 import dev.seance.core.ast.RelOp;
 import dev.seance.core.ast.Relational;
 import dev.seance.core.ast.RoundTarget;
+import dev.seance.core.ast.Sentence;
+import dev.seance.core.ast.SetTrue;
 import dev.seance.core.ast.SignCondition;
 import dev.seance.core.ast.Statement;
 import dev.seance.core.ast.StopRun;
+import dev.seance.core.ast.SizeErrorPhrase;
 import dev.seance.core.ast.StringLiteral;
 import dev.seance.core.ast.StringValue;
 import dev.seance.core.ast.SubtractFrom;
@@ -56,6 +68,10 @@ import dev.seance.core.ast.SubtractGiving;
 import dev.seance.core.ast.TypedPic;
 import dev.seance.core.ast.UnaryMinus;
 import dev.seance.core.ast.Value;
+import dev.seance.core.ast.ValueRange;
+import dev.seance.core.ast.WhenBranch;
+import dev.seance.core.ast.WhenObject;
+import dev.seance.core.ast.WhenPhrase;
 
 /**
  * Prints an AST as normalized fixed-format COBOL (Req 18).
@@ -63,8 +79,9 @@ import dev.seance.core.ast.Value;
  * <ul>
  *   <li>Every line is six spaces (sequence area), a blank indicator, and at most 65 code characters, so
  *       code never passes column 72. Long statements wrap between tokens; a literal is never split.</li>
- *   <li>Every IF ends with END-IF and every inline PERFORM with END-PERFORM, so the statements of a
- *       paragraph can form one sentence that ends with a single period.</li>
+ *   <li>Every IF, EVALUATE, inline PERFORM and size-error phrase ends with its scope terminator, so the statements of a paragraph
+ *       can form one sentence that ends with a single period. Only a {@link Sentence}, whose NEXT SENTENCE
+ *       depends on the periods around it, is printed as a sentence of its own.</li>
  *   <li>Parentheses are added only where needed to keep the AST's evaluation order.</li>
  *   <li>Unary minus prints as {@code - X} (with a space) so it never merges into a signed literal.</li>
  * </ul>
@@ -104,7 +121,7 @@ public final class CobolPrinter {
     private static void dataItem(Out out, DataItem item, int depth) {
         List<String> tokens = new ArrayList<>();
         tokens.add(String.format("%02d", item.level()));
-        tokens.add(item.name());
+        tokens.add(item.isFiller() ? "FILLER" : item.name());
         item.pic().ifPresent(pic -> {
             tokens.add("PIC");
             tokens.add(pic(pic));
@@ -115,6 +132,18 @@ public final class CobolPrinter {
         });
         endWithPeriod(tokens);
         out.line(Math.min(depth * 4, MAX_INDENT), tokens);
+        for (ConditionName c : item.conditionNames()) {
+            List<String> t = new ArrayList<>(List.of("88", c.name(), "VALUE"));
+            for (ValueRange range : c.values()) {
+                t.add(value(range.low()));
+                range.high().ifPresent(high -> {
+                    t.add("THRU");
+                    t.add(value(high));
+                });
+            }
+            endWithPeriod(t);
+            out.line(Math.min((depth + 1) * 4, MAX_INDENT), t);
+        }
         for (DataItem child : item.children()) {
             dataItem(out, child, depth + 1);
         }
@@ -143,21 +172,34 @@ public final class CobolPrinter {
         return switch (v) {
             case NumericValue n -> number(n.value());
             case StringValue s -> quote(s.value());
-            case FigurativeValue f -> figurative(f.kind());
+            case FigurativeValue f -> figurative(f.kind(), f.all());
         };
     }
 
     // ------------------------------------------------------------------ procedure division
 
-    /** Prints statements as one sentence: the last line gets the period. */
+    /** Prints statements as one sentence, except for the sentences that NEXT SENTENCE needs. */
     private static void sentence(Out out, List<Statement> statements) {
-        if (statements.isEmpty()) {
-            return;
-        }
+        boolean open = false;
         for (Statement s : statements) {
-            statement(out, s, 0);
+            if (s instanceof Sentence own) {
+                if (open) {
+                    out.appendPeriod();
+                }
+                own.statements().forEach(t -> statement(out, t, 0));
+                out.appendPeriod();
+                open = false;
+            } else {
+                statement(out, s, 0);
+                open = !(s instanceof Exit);
+                if (!open) {
+                    out.appendPeriod(); // or a PERFORM behind it would make it EXIT PERFORM
+                }
+            }
         }
-        out.appendPeriod();
+        if (open) {
+            out.appendPeriod();
+        }
     }
 
     private static int indent(int depth) {
@@ -187,7 +229,106 @@ public final class CobolPrinter {
                 x.inlineBody().forEach(b -> statement(out, b, depth + 1));
                 out.line(indent, List.of("END-PERFORM"));
             }
+            case Evaluate x -> evaluate(out, x, depth);
+            case Arithmetic x when x.sizeError().isPresent() -> {
+                List<String> header = simpleStatement(x);
+                out.line(indent, header);
+                SizeErrorPhrase phrase = x.sizeError().get();
+                sizeErrorBranch(out, List.of("ON", "SIZE", "ERROR"), phrase.onError(), depth + 1);
+                sizeErrorBranch(out, List.of("NOT", "ON", "SIZE", "ERROR"), phrase.notOnError(), depth + 1);
+                out.line(indent, List.of("END-" + header.get(0)));
+            }
             default -> out.line(indent, simpleStatement(s));
+        }
+    }
+
+    private static void sizeErrorBranch(Out out, List<String> phrase, List<Statement> statements, int depth) {
+        if (statements.isEmpty()) {
+            return;
+        }
+        out.line(indent(depth), phrase);
+        statements.forEach(s -> statement(out, s, depth + 1));
+        if (statements.get(statements.size() - 1) instanceof Arithmetic last && last.sizeError().isEmpty()) {
+            // It would take the next phrase or END- word of the statement around it.
+            out.line(indent(depth + 1), List.of("END-" + simpleStatement(last).get(0)));
+        }
+    }
+
+    private static void evaluate(Out out, Evaluate e, int depth) {
+        List<String> header = new ArrayList<>(List.of("EVALUATE"));
+        for (int i = 0; i < e.subjects().size(); i++) {
+            if (i > 0) {
+                header.add("ALSO");
+            }
+            switch (e.subjects().get(i)) {
+                case EvaluateSubject.Of s -> expression(s.value(), header, ExprLevel.ADD);
+                case EvaluateSubject.Test s -> condition(s.condition(), header, CondLevel.OR);
+                case EvaluateSubject.Truth s -> header.add(s.value() ? "TRUE" : "FALSE");
+            }
+        }
+        out.line(indent(depth), header);
+        for (WhenBranch b : e.branches()) {
+            if (b.isOther()) {
+                out.line(indent(depth + 1), List.of("WHEN", "OTHER"));
+            }
+            for (WhenPhrase p : b.phrases()) {
+                List<String> when = new ArrayList<>(List.of("WHEN"));
+                for (int i = 0; i < p.objects().size(); i++) {
+                    if (i > 0) {
+                        when.add("ALSO");
+                    }
+                    whenObject(p.objects().get(i), when);
+                }
+                out.line(indent(depth + 1), when);
+            }
+            b.statements().forEach(s -> statement(out, s, depth + 2));
+            if (!b.statements().isEmpty() && endsWithEmptyWhen(b.statements().get(b.statements().size() - 1))) {
+                // GnuCOBOL misplaces the end of such an EVALUATE when it stands last in a WHEN (probes S5m, S5p).
+                out.line(indent(depth + 2), List.of("CONTINUE"));
+            }
+        }
+        out.line(indent(depth), List.of("END-EVALUATE"));
+    }
+
+    private static boolean endsWithEmptyWhen(Statement s) {
+        return s instanceof Evaluate e && e.branches().get(e.branches().size() - 1).statements().isEmpty();
+    }
+
+    private static void whenObject(WhenObject o, List<String> t) {
+        switch (o) {
+            case WhenObject.Any x -> t.add("ANY");
+            case WhenObject.Truth x -> t.add(x.value() ? "TRUE" : "FALSE");
+            case WhenObject.Test x -> condition(x.condition(), t, CondLevel.OR);
+            case WhenObject.Partial x -> partial(x.condition(), t);
+            case WhenObject.Range x -> {
+                if (x.negated()) {
+                    t.add("NOT");
+                }
+                expression(x.low(), t, ExprLevel.ADD);
+                x.high().ifPresent(high -> {
+                    t.add("THRU");
+                    expression(high, t, ExprLevel.ADD);
+                });
+            }
+        }
+    }
+
+    /** A condition without the subject of its first comparison, which the EVALUATE names. */
+    private static void partial(Condition c, List<String> t) {
+        switch (c) {
+            case Or o -> {
+                partial(o.left(), t);
+                t.add("OR");
+                condition(o.right(), t, CondLevel.AND);
+            }
+            case And a -> {
+                partial(a.left(), t);
+                t.add("AND");
+                condition(a.right(), t, CondLevel.NOT);
+            }
+            case Relational r -> comparison(r, t);
+            case SignCondition s -> signTest(s, t);
+            default -> throw new IllegalStateException("a partial condition starts with a comparison");
         }
     }
 
@@ -253,6 +394,7 @@ public final class CobolPrinter {
                 t.add(operand(x.dividend()));
                 t.add("GIVING");
                 roundTarget(x.giving(), t);
+                remainder(x.remainder(), t);
             }
             case DivideByGiving x -> {
                 t.add("DIVIDE");
@@ -261,6 +403,7 @@ public final class CobolPrinter {
                 t.add(operand(x.divisor()));
                 t.add("GIVING");
                 roundTarget(x.giving(), t);
+                remainder(x.remainder(), t);
             }
             case Compute x -> {
                 t.add("COMPUTE");
@@ -295,7 +438,30 @@ public final class CobolPrinter {
             }
             case Goback x -> t.add("GOBACK");
             case Continue x -> t.add("CONTINUE");
+            case SetTrue x -> {
+                t.add("SET");
+                x.names().forEach(id -> t.add(id.name()));
+                t.add("TO");
+                t.add("TRUE");
+            }
+            case Initialize x -> {
+                t.add("INITIALIZE");
+                x.targets().forEach(id -> t.add(id.name()));
+                if (!x.replacing().isEmpty()) {
+                    t.add("REPLACING");
+                }
+                for (Initialize.Replacement r : x.replacing()) {
+                    t.addAll(List.of(r.category().name(), "DATA", "BY", displayOperand(r.value())));
+                }
+            }
+            case Exit x -> t.add("EXIT");
+            case NextSentence x -> {
+                t.add("NEXT");
+                t.add("SENTENCE");
+            }
             case If x -> throw new IllegalStateException("IF is printed as a block");
+            case Evaluate x -> throw new IllegalStateException("EVALUATE is printed as a block");
+            case Sentence x -> throw new IllegalStateException("a sentence stands directly in a paragraph");
         }
         return t;
     }
@@ -325,6 +491,13 @@ public final class CobolPrinter {
         }
     }
 
+    private static void remainder(Optional<Identifier> target, List<String> t) {
+        target.ifPresent(id -> {
+            t.add("REMAINDER");
+            t.add(id.name());
+        });
+    }
+
     private static void roundTarget(RoundTarget r, List<String> t) {
         t.add(r.name());
         if (r.rounded()) {
@@ -344,7 +517,7 @@ public final class CobolPrinter {
             case Identifier id -> id.name();
             case NumberLiteral n -> n.text();
             case StringLiteral s -> quote(s.value());
-            case FigurativeOperand f -> figurative(f.kind());
+            case FigurativeOperand f -> figurative(f.kind(), f.all());
         };
     }
 
@@ -399,7 +572,7 @@ public final class CobolPrinter {
             case NumberLiteral n -> t.add(n.text());
             case Identifier id -> t.add(id.name());
             case StringLiteral s -> t.add(quote(s.value()));
-            case FigurativeOperand f -> t.add(figurative(f.kind()));
+            case FigurativeOperand f -> t.add(figurative(f.kind(), f.all()));
         }
         if (parens) {
             t.add(")");
@@ -437,44 +610,58 @@ public final class CobolPrinter {
             }
             case Not n -> {
                 t.add("NOT");
-                // GnuCOBOL rejects a NOT in front of a condition that has its own NOT (NOT A NOT = B).
-                boolean negatedPrimary = n.inner() instanceof Relational r && r.op() == RelOp.NE
-                        || n.inner() instanceof SignCondition s && s.negated();
-                if (negatedPrimary) {
+                List<String> inner = new ArrayList<>();
+                condition(n.inner(), inner, CondLevel.PRIMARY);
+                // GnuCOBOL rejects a NOT in front of a condition that has its own NOT (NOT A NOT = B), and misreads
+                // one in front of ZERO (probe S16).
+                boolean parentheses = n.inner() instanceof Relational r && r.op() == RelOp.NE
+                        || n.inner() instanceof SignCondition s && s.negated()
+                        || inner.get(0).equals("ZERO");
+                if (parentheses) {
                     t.add("(");
                 }
-                condition(n.inner(), t, CondLevel.PRIMARY);
-                if (negatedPrimary) {
+                t.addAll(inner);
+                if (parentheses) {
                     t.add(")");
                 }
             }
             case Relational r -> {
                 expression(r.left(), t, ExprLevel.ADD);
-                switch (r.op()) {
-                    case EQ -> t.add("=");
-                    case NE -> {
-                        t.add("NOT");
-                        t.add("=");
-                    }
-                    case GT -> t.add(">");
-                    case LT -> t.add("<");
-                    case GE -> t.add(">=");
-                    case LE -> t.add("<=");
-                }
-                expression(r.right(), t, ExprLevel.ADD);
+                comparison(r, t);
             }
+            case ConditionNameTest n -> t.add(n.name().name());
             case SignCondition s -> {
                 expression(s.operand(), t, ExprLevel.ADD);
-                t.add("IS");
-                if (s.negated()) {
-                    t.add("NOT");
-                }
-                t.add(s.sign().name());
+                signTest(s, t);
             }
         }
         if (parens) {
             t.add(")");
         }
+    }
+
+    /** The operator and the right operand. */
+    private static void comparison(Relational r, List<String> t) {
+        switch (r.op()) {
+            case EQ -> t.add("=");
+            case NE -> {
+                t.add("NOT");
+                t.add("=");
+            }
+            case GT -> t.add(">");
+            case LT -> t.add("<");
+            case GE -> t.add(">=");
+            case LE -> t.add("<=");
+        }
+        expression(r.right(), t, ExprLevel.ADD);
+    }
+
+    private static void signTest(SignCondition s, List<String> t) {
+        t.add("IS");
+        if (s.negated()) {
+            t.add("NOT");
+        }
+        t.add(s.sign().name());
     }
 
     // ------------------------------------------------------------------ literals
@@ -487,8 +674,8 @@ public final class CobolPrinter {
         return "'" + s.replace("'", "''") + "'";
     }
 
-    private static String figurative(Figurative f) {
-        return f == Figurative.ZERO ? "ZERO" : "SPACES";
+    private static String figurative(Figurative f, String all) {
+        return f == Figurative.ALL ? "ALL " + quote(all) : f.cobol();
     }
 
     private static void endWithPeriod(List<String> tokens) {

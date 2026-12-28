@@ -1,0 +1,16 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S7H.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 GRP.
+          05 G-N PIC S9(3)V9 VALUE 5.
+          05 G-X PIC X(4) VALUE 'QQQQ'.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           INITIALIZE GRP THEN REPLACING NUMERIC BY 7
+           DISPLAY '[' G-N '][' G-X ']'
+           IF G-N = 7 THEN INITIALIZE G-N G-X THEN
+               REPLACING ALPHANUMERIC DATA BY 'KLM' NUMERIC DATA BY -1.5
+           END-IF
+           DISPLAY '[' G-N '][' G-X ']'
+           STOP RUN.

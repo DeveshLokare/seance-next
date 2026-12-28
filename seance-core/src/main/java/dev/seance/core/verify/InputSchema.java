@@ -14,15 +14,34 @@ import java.util.Map;
  *
  * @param literals alphanumeric item name to the literals its conditions compare it with: source order, exact
  *                 case, no duplicates, at most {@link SchemaBuilder#MAX_LITERALS_PER_ITEM} per item
+ * @param sizeErrorRoles name of each item in a statement with a size-error phrase to what it does there
+ * @param outsideRanges item name to the lines just outside the ranges its conditions compare it with, at most
+ *                 {@link SchemaBuilder#MAX_OUTSIDE_PER_ITEM} per item: for text every comparison by order, for
+ *                 numbers only THRU
+ * @param itemConstants numeric ACCEPT target to its share of the constants; empty for a program with few constants,
+ *                 where every target uses all of them
  */
-public record InputSchema(List<SchemaEntry> entries, List<BigDecimal> constants, Map<String, List<String>> literals) {
+public record InputSchema(List<SchemaEntry> entries, List<BigDecimal> constants, Map<String, List<String>> literals,
+                          Map<String, SizeErrorRole> sizeErrorRoles, Map<String, List<String>> outsideRanges,
+                          Map<String, ItemConstants> itemConstants) {
 
     public InputSchema {
         entries = List.copyOf(entries);
         constants = List.copyOf(constants);
+        literals = copy(literals);
+        sizeErrorRoles = Map.copyOf(sizeErrorRoles);
+        outsideRanges = copy(outsideRanges);
+        itemConstants = Map.copyOf(itemConstants);
+    }
+
+    private static Map<String, List<String>> copy(Map<String, List<String>> lists) {
         Map<String, List<String>> copy = new LinkedHashMap<>();
-        literals.forEach((name, values) -> copy.put(name, List.copyOf(values)));
-        literals = Collections.unmodifiableMap(copy);
+        lists.forEach((name, values) -> copy.put(name, List.copyOf(values)));
+        return Collections.unmodifiableMap(copy);
+    }
+
+    public InputSchema(List<SchemaEntry> entries, List<BigDecimal> constants, Map<String, List<String>> literals) {
+        this(entries, constants, literals, Map.of(), Map.of(), Map.of());
     }
 
     public InputSchema(List<SchemaEntry> entries, List<BigDecimal> constants) {
@@ -45,5 +64,10 @@ public record InputSchema(List<SchemaEntry> entries, List<BigDecimal> constants,
     /** The literals compared with {@code itemName}; empty when there are none. */
     public List<String> literalsFor(String itemName) {
         return literals.getOrDefault(itemName, List.of());
+    }
+
+    /** The lines just outside the ranges that {@code itemName} is compared with; empty when there are none. */
+    public List<String> outsideRangesOf(String itemName) {
+        return outsideRanges.getOrDefault(itemName, List.of());
     }
 }

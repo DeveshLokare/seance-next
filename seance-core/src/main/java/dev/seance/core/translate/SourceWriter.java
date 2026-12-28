@@ -1,6 +1,8 @@
 package dev.seance.core.translate;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Writes Java source: 4-space indentation, {@code \n} line endings, deterministic wrapping of long
@@ -59,6 +61,62 @@ final class SourceWriter {
         level--;
         line("} " + middle + " {");
         level++;
+    }
+
+    /**
+     * Writes a condition, on one line if it fits. Otherwise every alternative gets a line of its own, and one that is
+     * still too long is broken in front of its {@code &&} and {@code ||}.
+     */
+    void condition(String start, List<String> alternatives, String end) {
+        String whole = start + String.join(" || ", alternatives) + end;
+        if (fits(whole, 0)) {
+            line(whole);
+            return;
+        }
+        List<String> lines = new ArrayList<>();
+        for (int k = 0; k < alternatives.size(); k++) {
+            String text = (k == 0 ? start : "|| ") + alternatives.get(k) + (k == alternatives.size() - 1 ? end : "");
+            if (fits(text, k == 0 ? 0 : 2)) {
+                lines.add(text);
+            } else {
+                lines.addAll(atOperators(text, k == 0 ? start.length() : 0));
+            }
+        }
+        line(lines.get(0));
+        level += 2;
+        lines.subList(1, lines.size()).forEach(this::line);
+        level -= 2;
+    }
+
+    private boolean fits(String text, int indent) {
+        return INDENT.length() * (level + indent) + text.length() <= WIDTH;
+    }
+
+    /** Cuts {@code s} in front of each connective that stands outside parentheses and string literals. */
+    private static List<String> atOperators(String s, int from) {
+        List<String> parts = new ArrayList<>();
+        int start = 0;
+        int depth = 0;
+        boolean inString = false;
+        for (int k = from; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (inString) {
+                if (c == '\\') {
+                    k++;
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else if (c == '"') {
+                inString = true;
+            } else if (c == '(' || c == ')') {
+                depth += c == '(' ? 1 : -1;
+            } else if (depth == 0 && k > from && (s.startsWith(" && ", k) || s.startsWith(" || ", k))) {
+                parts.add(s.substring(start, k));
+                start = k + 1;
+            }
+        }
+        parts.add(s.substring(start));
+        return parts;
     }
 
     void indent() {

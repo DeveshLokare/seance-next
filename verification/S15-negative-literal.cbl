@@ -1,0 +1,14 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. P-S15.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 A PIC S9 VALUE 0.
+          88 A-RANGE VALUE -84 THRU 5.
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           IF A < -9 DISPLAY '< -9' END-IF
+           IF A < -10 DISPLAY '< -10' END-IF
+           IF A < - 10 DISPLAY '< - 10' END-IF
+           IF A = -10 DISPLAY '= -10' END-IF
+           IF A-RANGE DISPLAY 'RANGE' ELSE DISPLAY 'NO RANGE' END-IF
+           STOP RUN.

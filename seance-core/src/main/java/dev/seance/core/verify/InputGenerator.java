@@ -69,7 +69,16 @@ public final class InputGenerator {
             // literals every literal appears in some run.
             int forced = cycle == 0 ? runIndex : -1;
             for (int e = 0; e < entries.size(); e++) {
-                lines.add(line(entries.get(e), domains.get(e), random, literalRandom, forced));
+                String line = line(entries.get(e), domains.get(e), random, literalRandom, forced);
+                SizeErrorRole role = schema.sizeErrorRoles().get(entries.get(e).targetName());
+                if (domains.get(e) instanceof NumericDomain n) {
+                    // Inputs 1 to 3 belong to the size errors, so the constants go on behind them.
+                    line = n.constantLine(role == null || forced == 0 ? forced : forced - 3, e).orElse(line);
+                    if (role != null) {
+                        line = n.sizeErrorLine(role, forced).orElse(line);
+                    }
+                }
+                lines.add(line);
             }
         }
         return new TestInput(lines);
@@ -91,9 +100,13 @@ public final class InputGenerator {
         List<Object> domains = new ArrayList<>();
         for (SchemaEntry entry : schema.entries()) {
             domains.add(switch (entry.pic()) {
-                case AlphanumericPic a -> new AlphanumericDomain(a.length(), schema.literalsFor(entry.targetName()));
+                case AlphanumericPic a -> new AlphanumericDomain(a.length(), schema.literalsFor(entry.targetName()),
+                        schema.outsideRangesOf(entry.targetName()));
                 case NumericPic n when n.intDigits() == 0 -> "fraction-only";
-                case NumericPic n -> new NumericDomain(n, entry.divisorTarget(), schema.constants());
+                case NumericPic n when schema.itemConstants().containsKey(entry.targetName()) ->
+                        new NumericDomain(n, entry.divisorTarget(), schema.itemConstants().get(entry.targetName()));
+                case NumericPic n -> new NumericDomain(n, entry.divisorTarget(), schema.constants(),
+                        schema.outsideRangesOf(entry.targetName()));
             });
         }
         return domains;

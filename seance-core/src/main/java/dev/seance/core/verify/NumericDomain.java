@@ -3,11 +3,14 @@ package dev.seance.core.verify;
 import dev.seance.core.ast.NumericPic;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
+import java.util.stream.Stream;
 
 /**
  * The lines that a numeric ACCEPT target can take exactly. For {@code PIC [S]9(i)V9(d)} let {@code L = i + d},
@@ -56,6 +59,14 @@ final class NumericDomain {
     private final BigInteger totalWeight;
     private final List<Item> boundary;
     private final List<BigDecimal> constants;
+    /** How often the own constants come back; more often would leave too few random values. */
+    private static final int MORE_ROUNDS = 2;
+    /** Of {@link ItemConstants}, those that are valid for this target; empty in a program with few constants. */
+    private final List<BigDecimal> own;
+    private final List<BigDecimal> other;
+    private final boolean manyConstants;
+    /** How many of the boundary items do not come from the constants; they are the first ones. */
+    private int generalItems;
 
     NumericDomain(NumericPic pic, boolean divisorTarget) {
         this(pic, divisorTarget, List.of());
@@ -63,12 +74,31 @@ final class NumericDomain {
 
     /** {@code constants}: the numbers the program compares with; each, and its two neighbours, is a boundary item. */
     NumericDomain(NumericPic pic, boolean divisorTarget, List<BigDecimal> constants) {
+        this(pic, divisorTarget, constants, List.of());
+    }
+
+    /** {@code outside}: lines just outside the ranges the target is compared with. */
+    NumericDomain(NumericPic pic, boolean divisorTarget, List<BigDecimal> constants, List<String> outside) {
+        this(pic, divisorTarget, constants, outside, new ItemConstants(List.of(), List.of()));
+    }
+
+    /** For a program with many constants: only those of {@code share} are boundary items. */
+    NumericDomain(NumericPic pic, boolean divisorTarget, ItemConstants share) {
+        this(pic, divisorTarget, Stream.concat(share.own().stream(), share.other().stream()).toList(), List.of(),
+                share);
+    }
+
+    private NumericDomain(NumericPic pic, boolean divisorTarget, List<BigDecimal> constants, List<String> outside,
+                          ItemConstants share) {
         if (pic.intDigits() < 1) {
             throw new IllegalArgumentException("A fraction-only PIC has no numeric domain: " + pic);
         }
         this.pic = pic;
         this.divisorTarget = divisorTarget;
         this.constants = List.copyOf(constants);
+        this.own = share.own().stream().filter(this::expressible).toList();
+        this.other = share.other().stream().filter(this::expressible).toList();
+        this.manyConstants = !own.isEmpty() || !other.isEmpty();
         int length = pic.intDigits() + pic.decDigits();
         for (int g = 0; g <= (pic.signed() ? 1 : 0); g++) {
             for (int s = 0; s <= pic.decDigits(); s++) {
@@ -90,7 +120,7 @@ final class NumericDomain {
             weight = weight.add(stratum.count());
         }
         this.totalWeight = weight;
-        this.boundary = buildBoundary();
+        this.boundary = buildBoundary(outside);
     }
 
     // ---- canonical text ----
@@ -117,6 +147,18 @@ final class NumericDomain {
             return false;
         }
         return LineValidity.isValid(pic, canonical(value));
+    }
+
+    /** The closest number above or below {@code end} that has a valid line; the line has no room for some decimals. */
+    static Optional<BigDecimal> next(NumericPic pic, BigDecimal end, boolean above) {
+        for (int scale = pic.decDigits(); scale >= 0 && pic.intDigits() > 0; scale--) {
+            BigDecimal value = above ? end.setScale(scale, RoundingMode.FLOOR).add(unit(scale))
+                    : end.setScale(scale, RoundingMode.CEILING).subtract(unit(scale));
+            if (LineValidity.isValid(pic, canonical(value))) {
+                return Optional.of(value);
+            }
+        }
+        return Optional.empty();
     }
 
     // ---- uniform draw ----
@@ -177,9 +219,48 @@ final class NumericDomain {
     /** One line: a boundary item when {@code nextBoolean()} is true, otherwise a uniform element. */
     String line(Random random) {
         if (random.nextBoolean()) {
-            return boundary.get(random.nextInt(boundary.size())).text(random);
+            // Many constants must not crowd out the few other boundary values.
+            boolean onlyOther = manyConstants && generalItems > 0 && random.nextBoolean();
+            return boundary.get(random.nextInt(onlyOther ? generalItems : boundary.size())).text(random);
         }
         return uniform(random);
+    }
+
+    /**
+     * The line for an item in a statement with a size-error phrase, for the first inputs, so that both branches of
+     * the phrase run: input 1 has zero divisors, input 2 the largest operands and the smallest divisors, input 3 only
+     * ones. Empty for the other inputs, which keep their random line.
+     */
+    Optional<String> sizeErrorLine(SizeErrorRole role, int run) {
+        boolean divisor = role == SizeErrorRole.DIVISOR;
+        BigDecimal value = switch (run) {
+            case 1 -> divisor ? BigDecimal.ZERO : null;
+            case 2 -> strata.stream().filter(s -> !s.negative()).map(divisor ? Stratum::smallest : Stratum::largest)
+                    .reduce(divisor ? BigDecimal::min : BigDecimal::max).orElse(null);
+            case 3 -> BigDecimal.ONE;
+            default -> null;
+        };
+        return Optional.ofNullable(value).filter(this::expressible).map(NumericDomain::canonical);
+    }
+
+    /**
+     * The constant that input {@code run} must have in a program with many constants, or empty: the target's own
+     * constants one after the other, then one of the others in every second input. After that the own ones come
+     * {@value #MORE_ROUNDS} times more, in every second input. There the targets take turns by {@code entry}, their
+     * place in the schema: with {@code A = 5 AND B > 9} a constant of A must also meet a B that is not one.
+     */
+    Optional<String> constantLine(int run, int entry) {
+        int rest = run - own.size();
+        int more = rest - 2 * other.size() - entry % 2;
+        BigDecimal value = null;
+        if (run >= 0 && rest < 0) {
+            value = own.get(run);
+        } else if (rest >= 0 && rest < 2 * other.size()) {
+            value = rest % 2 == 0 ? other.get(rest / 2) : null;
+        } else if (more >= 0 && more % 2 == 0 && more / 2 < MORE_ROUNDS * own.size()) {
+            value = own.get(more / 2 % own.size());
+        }
+        return Optional.ofNullable(value).map(NumericDomain::canonical);
     }
 
     // ---- boundary set ----
@@ -191,7 +272,7 @@ final class NumericDomain {
 
     private Map<String, Item> boundaryMap;
 
-    private List<Item> buildBoundary() {
+    private List<Item> buildBoundary(List<String> outside) {
         Map<String, Item> items = new LinkedHashMap<>();
         if (!divisorTarget) {
             addFixed(items, BigDecimal.ZERO);
@@ -237,12 +318,14 @@ final class NumericDomain {
             }
         }
         // The constants of the program's conditions and their neighbours: where a branch decision changes.
+        generalItems = items.size();
         BigDecimal unit = unit(pic.decDigits());
         for (BigDecimal constant : constants) {
             addFixed(items, constant);
             addFixed(items, constant.subtract(unit));
             addFixed(items, constant.add(unit));
         }
+        outside.forEach(line -> addFixed(items, new BigDecimal(line)));
         if (items.isEmpty()) {
             throw new IllegalStateException("empty boundary set for " + pic);
         }

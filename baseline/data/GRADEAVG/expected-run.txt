@@ -1,0 +1,9 @@
+No.    Name                  Avg   Grade
+10021  ABERNATHY LOIS       92.4   A
+10034  BRANDT KURT          76.6   C
+10047  CHOWDHURY ANIKA      97.8   A
+10052  DELGADO RAUL         60.2   D
+10066  EKSTROM NILS         84.4   B
+10071  FAIRWEATHER JUNE     38.8   F
+Class average:  75.0
+Best student:  CHOWDHURY ANIKA     

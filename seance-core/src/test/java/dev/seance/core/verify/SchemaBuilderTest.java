@@ -19,7 +19,9 @@ class SchemaBuilderTest {
             "       77 X PIC X.",
             "       77 Y PIC X(3).",
             "       77 Z PIC X(5).",
-            "       77 I PIC 9(2).");
+            "       77 I PIC 9(2).",
+            "       77 J PIC 9(3).",
+            "       77 K PIC 9(3).");
 
     /** A program with the items of {@link #DATA} and the given procedure lines (without the 7-column indent). */
     private static InputSchema schema(String... procedure) {
@@ -46,6 +48,27 @@ class SchemaBuilderTest {
                 "    IF 'B' = X DISPLAY 'TWO' END-IF.",
                 "    STOP RUN.");
         assertThat(s.literals()).containsExactly(Map.entry("X", List.of("A", "B")));
+    }
+
+    @Test
+    void whenValuesAndRangeEndsAndAcceptsInBranches() {
+        InputSchema s = schema(
+                "MAIN-PARA.",
+                "    EVALUATE X ALSO TRUE",
+                "        WHEN 'A' THRU 'C' ALSO ANY ACCEPT Y",
+                "        WHEN NOT 'D' ALSO Y = 'E' OR 'F'",
+                "            IF X = 'G' NEXT SENTENCE END-IF",
+                "            ACCEPT X",
+                "        WHEN > 'H' ALSO FALSE CONTINUE",
+                "        WHEN OTHER PERFORM 2 TIMES ACCEPT Y END-PERFORM",
+                "    END-EVALUATE.",
+                "    EVALUATE 7 WHEN 8 THRU 9 STOP RUN.");
+        // TRUE against FALSE never matches, so 'H' decides nothing.
+        assertThat(s.literalsFor("X")).containsExactly("A", "C", "D", "G");
+        assertThat(s.literalsFor("Y")).containsExactly("E", "F");
+        assertThat(s.constants()).extracting(c -> c.toPlainString()).containsExactlyInAnyOrder("7", "8", "9");
+        assertThat(s.entries()).extracting(SchemaEntry::targetName).containsExactly("Y", "X", "Y");
+        assertThat(s.entries()).extracting(SchemaEntry::repeatable).containsExactly(false, false, true);
     }
 
     @Test
@@ -138,17 +161,96 @@ class SchemaBuilderTest {
     }
 
     @Test
-    void atMostSixteenLiteralsPerItem() {
+    void atMostSixtyFourLiteralsPerItem() {
         List<String> procedure = new ArrayList<>(List.of("MAIN-PARA."));
-        for (int i = 0; i < 20; i++) {
-            procedure.add("    IF Y = 'L" + (char) ('A' + i) + "' DISPLAY 'HIT' END-IF.");
+        for (int i = 0; i < 70; i++) {
+            procedure.add("    IF Y = 'L" + (10 + i) + "' DISPLAY 'HIT' END-IF.");
         }
         procedure.add("    IF X = 'Q' DISPLAY 'X' END-IF.");
         procedure.add("    STOP RUN.");
         InputSchema s = schema(procedure.toArray(String[]::new));
-        assertThat(s.literalsFor("Y")).hasSize(SchemaBuilder.MAX_LITERALS_PER_ITEM).startsWith("LA", "LB")
-                .endsWith("LP");
+        assertThat(SchemaBuilder.MAX_LITERALS_PER_ITEM).isEqualTo(64);
+        assertThat(s.literalsFor("Y")).hasSize(64).startsWith("L10", "L11").endsWith("L73");
         assertThat(s.literalsFor("X")).containsExactly("Q");
+    }
+
+    @Test
+    void theTextJustOutsideARangeIsRecorded() {
+        InputSchema s = schema(
+                "MAIN-PARA.",
+                "    EVALUATE X WHEN 'B' THRU 'D' CONTINUE END-EVALUATE.",
+                "    IF Y > 'M' OR 'AB' > Y DISPLAY 'ONE' END-IF.",
+                "    IF Z = 'Q' OR Z NOT = 'R' DISPLAY 'TWO' END-IF.",
+                "    STOP RUN.");
+        assertThat(s.literalsFor("X")).containsExactly("B", "D");
+        assertThat(s.outsideRangesOf("X")).containsExactly("A", "E");
+        // > 'M' starts right above it, and < 'AB' ends right below it.
+        assertThat(s.outsideRangesOf("Y")).containsExactly("M !", "AA~");
+        assertThat(s.outsideRangesOf("Z")).isEmpty();
+    }
+
+    @Test
+    void theNumbersJustOutsideAThruAreRecordedAndThoseOfOtherComparisonsAreNot() {
+        InputSchema s = schema(
+                "MAIN-PARA.",
+                "    EVALUATE J WHEN 10 THRU 20",
+                "        WHEN NOT 30 THRU 999 CONTINUE END-EVALUATE.",
+                "    IF K > 5 AND K < 9 DISPLAY 'ONE' END-IF.",
+                "    STOP RUN.");
+        assertThat(s.outsideRangesOf("J")).containsExactly("9", "21", "29");
+        assertThat(s.outsideRangesOf("K")).isEmpty();
+    }
+
+    /** {@code count} WHENs for the numbers from {@code first} on. */
+    private static List<String> menu(String subject, int first, int count) {
+        List<String> lines = new ArrayList<>(List.of("    EVALUATE " + subject));
+        for (int i = 0; i < count; i++) {
+            lines.add("        WHEN " + (first + i) + " DISPLAY 'HIT'");
+        }
+        lines.add("    END-EVALUATE.");
+        return lines;
+    }
+
+    private static List<String> texts(List<java.math.BigDecimal> values) {
+        return values.stream().map(java.math.BigDecimal::toPlainString).toList();
+    }
+
+    @Test
+    void aProgramWithFewConstantsHasNoSharesOfThem() {
+        List<String> procedure = new ArrayList<>(List.of("MAIN-PARA.", "    ACCEPT I."));
+        procedure.addAll(menu("I", 1, SchemaBuilder.FEW_CONSTANTS));
+        assertThat(schema(procedure.toArray(String[]::new)).itemConstants()).isEmpty();
+        procedure.add("    IF I = 7 CONTINUE.");
+        assertThat(schema(procedure.toArray(String[]::new)).itemConstants()).containsOnlyKeys("I");
+    }
+
+    @Test
+    void withManyConstantsEachTargetHasItsOwnAndThoseOfOtherItems() {
+        List<String> procedure = new ArrayList<>(List.of("MAIN-PARA.", "    ACCEPT I. ACCEPT J."));
+        procedure.addAll(menu("I", 1, 18));
+        procedure.addAll(menu("J", 101, 2));
+        procedure.addAll(menu("K", 201, 1));
+        procedure.addAll(menu("I + J", 301, 1));
+        procedure.add("    IF J >= 40 AND J <= 50 OR J * 2 > 77 DISPLAY 'IN'.");
+        procedure.add("    IF I - 88 IS POSITIVE DISPLAY 'BIG'.");
+        InputSchema s = schema(procedure.toArray(String[]::new));
+        ItemConstants i = s.itemConstants().get("I");
+        assertThat(texts(i.own())).hasSize(18).startsWith("1", "2").endsWith("18");
+        assertThat(texts(i.other())).containsExactly("201", "301", "77", "88").doesNotContain("101", "40");
+        // Upper ends come behind the other values, and the values just outside come last.
+        assertThat(texts(s.itemConstants().get("J").own())).containsExactly("101", "102", "40", "50", "39", "51");
+        assertThat(s.itemConstants()).containsOnlyKeys("I", "J");
+    }
+
+    @Test
+    void atMostSixtyFourConstantsPerProgramButEachTargetKeepsItsOwn() {
+        List<String> procedure = new ArrayList<>(List.of("MAIN-PARA.", "    ACCEPT I. ACCEPT J."));
+        procedure.addAll(menu("I", 1, 70));
+        procedure.addAll(menu("J", 101, 40));
+        InputSchema s = schema(procedure.toArray(String[]::new));
+        assertThat(texts(s.constants())).hasSize(64).endsWith("64");
+        assertThat(texts(s.itemConstants().get("I").own())).hasSize(64).endsWith("64");
+        assertThat(texts(s.itemConstants().get("J").own())).hasSize(40).endsWith("140");
     }
 
     @Test

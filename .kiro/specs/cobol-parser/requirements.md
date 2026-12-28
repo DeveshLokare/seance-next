@@ -172,7 +172,7 @@ Out of scope: Java translation, the runtime classes (`CobolNumeric`, `CobolAlpha
 1. WHEN the Parser reads an IDENTIFICATION DIVISION containing a PROGRAM-ID paragraph, THE Parser SHALL record the PROGRAM-ID name in the Program node.
 2. WHEN the IDENTIFICATION DIVISION contains the paragraphs AUTHOR, INSTALLATION, DATE-WRITTEN, DATE-COMPILED, SECURITY, or REMARKS, THE Parser SHALL skip the contents of those paragraphs up to the next division header or recognized paragraph header.
 3. IF the IDENTIFICATION DIVISION or the PROGRAM-ID paragraph is missing, THEN THE Parser SHALL throw a ParseException with the Original_Line_Number and Original_Column of the first Token that does not match the expected header.
-4. WHEN the source contains an ENVIRONMENT DIVISION with a CONFIGURATION SECTION, THE Parser SHALL skip the contents of the CONFIGURATION SECTION.
+4. WHEN the source contains an ENVIRONMENT DIVISION with a CONFIGURATION SECTION, THE Parser SHALL skip the contents of the CONFIGURATION SECTION (changed 2026-12-28: except the entries that change the program, see `cobol-semantics.md`).
 5. IF the ENVIRONMENT DIVISION contains an INPUT-OUTPUT SECTION, THEN THE Parser SHALL throw an UnsupportedFeatureException naming INPUT-OUTPUT SECTION, with the Original_Line_Number and Original_Column of the section header.
 
 ### Requirement 9: Data Division parsing
@@ -309,7 +309,7 @@ Out of scope: Java translation, the runtime classes (`CobolNumeric`, `CobolAlpha
 
 1. WHEN the Validator receives a Program, THE Symbol_Table SHALL index every DataItem and every Paragraph of the Program by upper-case name.
 2. IF a statement, Expression, or Condition references a data name that is not declared in WORKING-STORAGE, THEN THE Validator SHALL throw a ParseException naming the unknown identifier, with the Original_Line_Number and Original_Column of the reference.
-3. IF two DataItems share a name, two Paragraphs share a name, or a DataItem and a Paragraph share a name, THEN THE Validator SHALL throw a ParseException naming the duplicate, with the Original_Line_Number and Original_Column of the second declaration.
+3. (Changed 2026-12-28: two DataItems or two Paragraphs of one name are an UnsupportedFeatureException, because GnuCOBOL accepts them.) IF two DataItems share a name, two Paragraphs share a name, or a DataItem and a Paragraph share a name, THEN THE Validator SHALL throw a ParseException naming the duplicate, with the Original_Line_Number and Original_Column of the second declaration.
 4. IF a Group_Item is used as an operand of MOVE, an arithmetic statement, COMPUTE, DISPLAY, ACCEPT, PERFORM TIMES, PERFORM VARYING, or a Condition, THEN THE Validator SHALL throw an UnsupportedFeatureException naming the Group_Item, with the Original_Line_Number and Original_Column of the reference.
 5. IF a PERFORM statement names a paragraph that does not exist in the Program, THEN THE Validator SHALL throw a ParseException naming the unknown paragraph, with the Original_Line_Number and Original_Column of the paragraph reference.
 6. IF the PERFORM references among Paragraphs form a cycle, including a Paragraph that PERFORMs itself, THEN THE Validator SHALL throw an UnsupportedFeatureException naming recursive PERFORM and listing the Paragraphs in the cycle, with the Original_Line_Number and Original_Column of the PERFORM statement that closes the cycle.

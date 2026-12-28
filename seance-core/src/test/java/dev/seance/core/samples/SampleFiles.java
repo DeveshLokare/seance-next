@@ -14,7 +14,8 @@ import dev.seance.core.RepoPaths;
 public final class SampleFiles {
 
     public static final List<String> REQUIRED = List.of(
-            "simple-interest", "compound-interest", "payroll", "grade-calculator", "savings-goal", "tax-calculator");
+            "simple-interest", "compound-interest", "payroll", "grade-calculator", "savings-goal", "tax-calculator",
+            "ticket-pricing");
 
     private SampleFiles() {
     }
