@@ -19,7 +19,7 @@ These files load by themselves when Kiro works on matching files; open them by h
 ## Supported subset (v1)
 **Divisions**
 - `IDENTIFICATION`: `PROGRAM-ID` required; other paragraphs (AUTHOR, DATE-WRITTEN…) are ignored.
-- `ENVIRONMENT`: may be present; `CONFIGURATION SECTION` contents ignored; `INPUT-OUTPUT SECTION` → unsupported.
+- `ENVIRONMENT`: may be present; `CONFIGURATION SECTION`: names of computers, devices, alphabets and classes and the currency sign are ignored (S24e); `DECIMAL-POINT IS COMMA`, `COLLATING SEQUENCE`, `WITH DEBUGGING MODE`, `CONSOLE IS CRT`, `NUMERIC SIGN`, `SYMBOLIC CHARACTERS` and `ON` / `OFF STATUS` of a switch → unsupported (S24 to S24d), and so is a condition with a class of `SPECIAL-NAMES`; `INPUT-OUTPUT SECTION` → unsupported.
 - `DATA`: `WORKING-STORAGE SECTION` only.
 - `PROCEDURE`: paragraphs only (no SECTIONs). Statements before the first paragraph name are allowed.
 

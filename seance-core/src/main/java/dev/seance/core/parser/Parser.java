@@ -172,6 +172,7 @@ public final class Parser {
             c.expectWord("SECTION", "SECTION after CONFIGURATION");
             c.expectPeriod("after CONFIGURATION SECTION");
             while (!c.atEof() && !atDivisionHeader(c) && !atInputOutput(c)) {
+                configurationWord(c);
                 c.advance();
             }
         }
@@ -181,6 +182,47 @@ public final class Parser {
         }
         if (!atDivisionHeader(c)) {
             throw c.expected("CONFIGURATION SECTION, DATA DIVISION or PROCEDURE DIVISION");
+        }
+    }
+
+    /**
+     * The CONFIGURATION SECTION is skipped, except for the entries that change what a program does (probes S24 to S24c)
+     * or that define names it can use (S24d). Each has a word of its own; names of computers and devices do no harm.
+     */
+    private static void configurationWord(TokenCursor c) {
+        Token t = c.peek();
+        if (t.type() != TokenType.WORD) {
+            return;
+        }
+        int next = c.peek(1).isWord("IS") ? 2 : 1;
+        switch (t.text()) {
+            case "DECIMAL-POINT" -> report(c, TokenCursor.unsupported(t, "DECIMAL-POINT IS COMMA"));
+            case "SEQUENCE" -> report(c, TokenCursor.unsupported(t, "COLLATING SEQUENCE", "A COLLATING SEQUENCE"));
+            case "DEBUGGING" -> report(c, TokenCursor.unsupported(t, "WITH DEBUGGING MODE"));
+            case "CONSOLE" -> {
+                if (c.peek(next).isWord("CRT")) {
+                    report(c, TokenCursor.unsupported(t, "CONSOLE IS CRT"));
+                }
+            }
+            case "NUMERIC" -> {
+                if (c.peek(1).isWord("SIGN")) {
+                    report(c, TokenCursor.unsupported(t, "NUMERIC SIGN"));
+                }
+            }
+            case "SYMBOLIC" -> {
+                report(c, TokenCursor.unsupported(t, "SYMBOLIC CHARACTERS"));
+                for (int k = 1; c.peek(k).type() == TokenType.WORD; k++) {
+                    c.coverage().uncertain(c.peek(k).text());
+                }
+            }
+            case "ON", "OFF" -> {
+                report(c, TokenCursor.unsupported(t, "Switch in SPECIAL-NAMES", "A switch (" + t.text() + " STATUS)"));
+                int k = c.peek(1).isWord("STATUS") ? 2 : 1;
+                c.coverage().uncertain(c.peek(c.peek(k).isWord("IS") ? k + 1 : k).text());
+            }
+            case "CLASS" -> c.addClassName(c.peek(1).text());
+            default -> {
+            }
         }
     }
 

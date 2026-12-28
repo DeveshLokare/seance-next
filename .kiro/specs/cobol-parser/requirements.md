@@ -172,7 +172,7 @@ Out of scope: Java translation, the runtime classes (`CobolNumeric`, `CobolAlpha
 1. WHEN the Parser reads an IDENTIFICATION DIVISION containing a PROGRAM-ID paragraph, THE Parser SHALL record the PROGRAM-ID name in the Program node.
 2. WHEN the IDENTIFICATION DIVISION contains the paragraphs AUTHOR, INSTALLATION, DATE-WRITTEN, DATE-COMPILED, SECURITY, or REMARKS, THE Parser SHALL skip the contents of those paragraphs up to the next division header or recognized paragraph header.
 3. IF the IDENTIFICATION DIVISION or the PROGRAM-ID paragraph is missing, THEN THE Parser SHALL throw a ParseException with the Original_Line_Number and Original_Column of the first Token that does not match the expected header.
-4. WHEN the source contains an ENVIRONMENT DIVISION with a CONFIGURATION SECTION, THE Parser SHALL skip the contents of the CONFIGURATION SECTION.
+4. WHEN the source contains an ENVIRONMENT DIVISION with a CONFIGURATION SECTION, THE Parser SHALL skip the contents of the CONFIGURATION SECTION (changed 2026-12-28: except the entries that change the program, see `cobol-semantics.md`).
 5. IF the ENVIRONMENT DIVISION contains an INPUT-OUTPUT SECTION, THEN THE Parser SHALL throw an UnsupportedFeatureException naming INPUT-OUTPUT SECTION, with the Original_Line_Number and Original_Column of the section header.
 
 ### Requirement 9: Data Division parsing

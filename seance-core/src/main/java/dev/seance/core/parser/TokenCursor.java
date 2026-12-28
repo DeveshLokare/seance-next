@@ -17,6 +17,7 @@ final class TokenCursor {
     private final List<Token> tokens;
     private int pos;
     private final Set<String> conditionNames = new HashSet<>();
+    private final Set<String> classNames = new HashSet<>();
     private int fillers;
     /** Null in a translation, where the first error ends parsing. */
     private final CoverageCollector coverage;
@@ -139,6 +140,15 @@ final class TokenCursor {
 
     boolean isConditionName(String word) {
         return conditionNames.contains(word);
+    }
+
+    /** The names of CLASS clauses in SPECIAL-NAMES. */
+    void addClassName(String name) {
+        classNames.add(name);
+    }
+
+    boolean isClassName(String word) {
+        return classNames.contains(word);
     }
 
     String nextFillerName() {

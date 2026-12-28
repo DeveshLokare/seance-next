@@ -41,6 +41,7 @@ class ProbeTranslationTest {
             "S1h-size-error-empty-when-open", "S1i-zero-power-zero", "S3c-remainder-rounded",
             "S7c-initialize-text-to-number", "S7d-initialize-other-phrases", "S7e-initialize-category-twice",
             "S11e-second-program", "S11g-nested-program", "S11i-exit-before-when",
+            "S24-decimal-comma", "S24b-collating-sequence", "S24c-debugging-mode", "S24d-special-names-used",
             "S9b-high-to-numeric",
             "S15-negative-literal", "S6c-abbreviation-parentheses", "S6h-not-unequal-list", "S16-not-zero",
             "S5m-empty-when-nested", "S5p-empty-other-nested", "S22-constant-comparison", "S15b-negative-constant", "S17-constant-overflow", "S19b-constant-quotient");

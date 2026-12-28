@@ -182,6 +182,14 @@ class StaticAssetsTest {
     }
 
     @Test
+    void aHauntWithoutAResultIsNotCalledUncaught() throws IOException {
+        Matcher block = Pattern.compile("const HAUNT_RESULT = \\{(.*?)\n\\};", Pattern.DOTALL).matcher(file("app.js"));
+        assertThat(block.find()).isTrue();
+        assertThat(block.group(1)).contains("FAILED:", "PASSED:").doesNotContain("INCONCLUSIVE", "UNAVAILABLE", "BUSY");
+        assertThat(file("app.js")).contains("HAUNT_RESULT[verdict] || HAUNT_OPEN", "HAUNT_RESULT[r.data.verdict] || HAUNT_OPEN");
+    }
+
+    @Test
     void fileUploadAndDownloadControlsArePresent() throws IOException {
         String html = file("index.html");
         assertThat(html).containsPattern("<button[^>]*id=\"open-file\"[^>]*aria-label=\"Open .cbl file[^\"]*\"[^>]*>Open .cbl file</button>");

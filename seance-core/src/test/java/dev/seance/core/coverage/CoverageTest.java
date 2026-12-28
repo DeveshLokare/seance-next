@@ -141,6 +141,28 @@ class CoverageTest {
     }
 
     @Test
+    void theScanGoesOnBehindTheConfigurationSection() {
+        CoverageReport r = Seance.coverage(source("IDENTIFICATION DIVISION.", "PROGRAM-ID. T.", "ENVIRONMENT DIVISION.",
+                "CONFIGURATION SECTION.",
+                "SOURCE-COMPUTER. X WITH DEBUGGING MODE.",                                       // 5
+                "OBJECT-COMPUTER. X COLLATING SEQUENCE E.",
+                "SPECIAL-NAMES. ALPHABET E IS EBCDIC",
+                "    SYMBOLIC CHARACTERS STAR IS 43",                                            // 8
+                "    SWITCH-1 IS SW ON STATUS IS SW-ON",
+                "    CLASS VOWEL IS 'A' 'E'",
+                "    DECIMAL-POINT IS COMMA.",                                                   // 11
+                "DATA DIVISION.", "WORKING-STORAGE SECTION.",
+                "01 A PIC 9(3)V99 VALUE 1,5.", "01 X PIC X.",
+                "PROCEDURE DIVISION.",
+                "    COMPUTE A = (1,5 + A) * 2,25",
+                "    IF SW-ON DISPLAY STAR END-IF",
+                "    IF X IS VOWEL OR A = 1,5 GO TO Q END-IF."));                                // 19
+        assertThat(r.stoppedAt()).isEmpty();
+        assertThat(found(r)).containsExactly("5 WITH DEBUGGING MODE", "6 COLLATING SEQUENCE", "8 SYMBOLIC CHARACTERS",
+                "9 Switch in SPECIAL-NAMES", "11 DECIMAL-POINT IS COMMA", "19 Class of SPECIAL-NAMES", "19 GO TO");
+    }
+
+    @Test
     void aCopybookExplainsNoErrorInFrontOfIt() {
         assertThat(Seance.coverage(program(List.of("01 A PIC 9 : .", "COPY R."), "    DISPLAY A."))
                 .stoppedAt().orElseThrow().message()).isEqualTo("Unexpected character ':'");

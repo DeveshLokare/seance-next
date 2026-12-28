@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Nested;
@@ -168,6 +169,46 @@ class ParserTest {
                     "PROCEDURE DIVISION.",
                     "STOP RUN."));
             assertThat(p.leadingStatements()).singleElement().isInstanceOf(StopRun.class);
+        }
+
+        private static String configured(String entry, String statement) {
+            return src("IDENTIFICATION DIVISION.", "PROGRAM-ID. DEMO.", "ENVIRONMENT DIVISION.", "CONFIGURATION SECTION.",
+                    entry, "PROCEDURE DIVISION.", statement);
+        }
+
+        @Test
+        void configurationEntriesThatChangeTheProgramAreUnsupported() {
+            Map<String, String> entries = Map.of(
+                    "SPECIAL-NAMES. DECIMAL-POINT IS COMMA.", "DECIMAL-POINT",
+                    "SPECIAL-NAMES. C01 IS TOP DECIMAL-POINT COMMA.", "DECIMAL-POINT",
+                    "OBJECT-COMPUTER. X PROGRAM COLLATING SEQUENCE IS E.", "SEQUENCE",
+                    "SOURCE-COMPUTER. X WITH DEBUGGING MODE.", "DEBUGGING",
+                    "SPECIAL-NAMES. CONSOLE IS CRT.", "CONSOLE",
+                    "SPECIAL-NAMES. NUMERIC SIGN IS TRAILING SEPARATE.", "NUMERIC",
+                    "SPECIAL-NAMES. SYMBOLIC CHARACTERS STAR IS 43.", "SYMBOLIC",
+                    "SPECIAL-NAMES. SWITCH-1 IS SW ON STATUS IS SW-ON.", "ON STATUS",
+                    "SPECIAL-NAMES. SWITCH-1 OFF IS SW-OFF.", "OFF");
+            entries.forEach((entry, at) -> error(configured(entry, "STOP RUN."), UnsupportedFeatureException.class,
+                    5, 8 + entry.indexOf(at)));
+        }
+
+        @Test
+        void harmlessConfigurationEntriesAreSkipped() {
+            for (String entry : List.of("SPECIAL-NAMES.", "SPECIAL-NAMES. C01 IS TOP-OF-FORM CONSOLE IS TERMINAL.",
+                    "SPECIAL-NAMES. CURRENCY SIGN IS '#' ALPHABET E IS EBCDIC CLASS VOWEL IS 'A' 'E'.",
+                    "OBJECT-COMPUTER. X MEMORY SIZE 100 WORDS.", "REPOSITORY. FUNCTION ALL INTRINSIC.")) {
+                assertThat(parse(configured(entry, "STOP RUN.")).leadingStatements()).as(entry).hasSize(1);
+            }
+        }
+
+        @Test
+        void aClassOfSpecialNamesIsUnsupportedWhereItIsUsed() {
+            String entry = "SPECIAL-NAMES. CLASS VOWEL IS 'A' 'E'.";
+            for (String test : List.of("IF X IS VOWEL", "IF X NOT VOWEL", "IF (X VOWEL)")) {
+                UnsupportedFeatureException e = error(configured(entry, test + " STOP RUN."),
+                        UnsupportedFeatureException.class, 7, 8 + test.indexOf("VOWEL"));
+                assertThat(e.getMessage()).contains("class condition IS VOWEL");
+            }
         }
 
         @Test

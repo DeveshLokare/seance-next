@@ -178,6 +178,13 @@ class CoverageProperties {
             "01 ZD# OCCURS 5 TIMES INDEXED BY ZI#.|   05 ZE# PIC 9.|   05 ZF# PIC X.",
             "01 ZD# REDEFINES ZX.|   05 ZE# PIC 9.");
 
+    private static final List<String> CONFIGURATION = List.of(
+            "SPECIAL-NAMES. DECIMAL-POINT IS COMMA.",
+            "SPECIAL-NAMES. CONSOLE IS CRT|    CLASS VOWEL IS 'A' 'E'.",
+            "SPECIAL-NAMES. SYMBOLIC CHARACTERS ZZ-S IS 43.",
+            "SOURCE-COMPUTER. X WITH DEBUGGING MODE.|OBJECT-COMPUTER. X.",
+            "OBJECT-COMPUTER. X COLLATING SEQUENCE IS E.|SPECIAL-NAMES. ALPHABET E IS EBCDIC.");
+
     /** Inserts unsupported statements and data entries into a random valid program, at random places. */
     static Inserted insert(long seed, int count) {
         Random r = new Random(seed ^ 0x5EA9CEL);
@@ -216,6 +223,15 @@ class CoverageProperties {
                 lines.add(at + i, (data ? "       " : "           ") + text[i]);
             }
             insertedAt.add(at + 1);
+        }
+        if (count > 0 && r.nextInt(4) == 0) {
+            List<String> text = new ArrayList<>(List.of("ENVIRONMENT DIVISION.", "CONFIGURATION SECTION."));
+            text.addAll(List.of(CONFIGURATION.get(r.nextInt(CONFIGURATION.size())).split("\\|")));
+            int at = lines.contains("       DATA DIVISION.") ? lines.indexOf("       DATA DIVISION.")
+                    : lines.indexOf("       PROCEDURE DIVISION.");
+            lines.addAll(at, text.stream().map(l -> "       " + l).toList());
+            insertedAt.replaceAll(line -> line + text.size());
+            insertedAt.add(at + 3);
         }
         insertedAt.sort(null);
         return new Inserted(lines, insertedAt);

@@ -39,20 +39,30 @@ public final class Lexer {
      * earlier parser error first. A character that starts no token becomes an OPERATOR token that no rule accepts.
      */
     public LenientResult tokenizeLenient(List<NormalizedLine> lines) {
-        return new Run(lines).run();
+        return tokenizeLenient(lines, false);
+    }
+
+    /**
+     * @param decimalComma whether {@code 1,5} is one number, as after DECIMAL-POINT IS COMMA. Only a coverage scan sets
+     *                     it, to read on behind that unsupported clause.
+     */
+    public LenientResult tokenizeLenient(List<NormalizedLine> lines, boolean decimalComma) {
+        return new Run(lines, decimalComma).run();
     }
 
     private static final class Run {
         private final List<SeanceException> errors = new ArrayList<>();
         private final List<NormalizedLine> lines;
+        private final boolean decimalComma;
         private final List<Token> tokens = new ArrayList<>();
         /** 0 = normal, 1 = after PIC/PICTURE (IS allowed), 2 = after PIC IS. */
         private int picState;
         /** Open parentheses in the current sentence; a comma or semicolon separates nothing inside them. */
         private int parentheses;
 
-        Run(List<NormalizedLine> lines) {
+        Run(List<NormalizedLine> lines, boolean decimalComma) {
             this.lines = lines;
+            this.decimalComma = decimalComma;
         }
 
         LenientResult run() {
@@ -212,7 +222,7 @@ public final class Lexer {
                 i++;
             }
             int digits = i - digitsStart;
-            if (i + 1 < n && s.charAt(i) == '.' && isDigit(s.charAt(i + 1))) {
+            if (i + 1 < n && (s.charAt(i) == '.' || decimalComma && s.charAt(i) == ',') && isDigit(s.charAt(i + 1))) {
                 i++;
                 int fracStart = i;
                 while (i < n && isDigit(s.charAt(i))) {
@@ -227,7 +237,7 @@ public final class Lexer {
                                 + MAX_NUMERIC_DIGITS + " digits are supported",
                         nl.lineOf(start), nl.columnOf(start)));
             }
-            add(TokenType.NUMERIC_LITERAL, raw, nl.lineOf(start), nl.columnOf(start), raw);
+            add(TokenType.NUMERIC_LITERAL, raw.replace(',', '.'), nl.lineOf(start), nl.columnOf(start), raw);
             return i;
         }
 

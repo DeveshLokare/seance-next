@@ -134,9 +134,11 @@ Not supported (each gives a clear error naming the construct and its line): file
 `GO TO`, `CALL`, `STRING`/`UNSTRING`/`INSPECT`, `OCCURS`, `REDEFINES`, edited PICs,
 `COMP`/`COMP-3`, `COPY`, SECTIONs, `PERFORM ... THRU`, `WITH TEST AFTER`, recursive `PERFORM`, `EXIT PARAGRAPH` and its
 like, `FUNCTION`, `ACCEPT ... FROM`, group items as operands, qualified names (`A OF B`), subscripts and reference
-modification, `**` with a variable exponent, a second program in the same source, and a division inside a
-condition unless the divisor is a non-zero literal, class conditions (`IS NUMERIC`), and special registers
-(`RETURN-CODE`, `TALLY`). A few forms that GnuCOBOL 3.2.0 itself gets wrong, such as an `EXIT` directly
+modification, `**` with a variable exponent, a second program in the same source, a division inside a
+condition unless the divisor is a non-zero literal, class conditions (`IS NUMERIC`), special registers
+(`RETURN-CODE`, `TALLY`), and the entries of the CONFIGURATION SECTION that change a program (`DECIMAL-POINT IS COMMA`,
+`COLLATING SEQUENCE`, `WITH DEBUGGING MODE`, `CONSOLE IS CRT`, `NUMERIC SIGN`, `SYMBOLIC CHARACTERS`, switches); its other
+entries are skipped. A few forms that GnuCOBOL 3.2.0 itself gets wrong, such as an `EXIT` directly
 in front of the next `WHEN`, are rejected as well. The full rules, with every behaviour checked against
 GnuCOBOL, are in [`.kiro/steering/cobol-semantics.md`](.kiro/steering/cobol-semantics.md) and the `semantics-*.md` files
 next to it.

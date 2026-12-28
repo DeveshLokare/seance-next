@@ -6,6 +6,10 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Fixed (configuration section)
+- Entries of the CONFIGURATION SECTION that change what a program does were skipped without a word, so the Java gave other output than GnuCOBOL. They are reported as unsupported now: `DECIMAL-POINT IS COMMA` (`007,00`), `COLLATING SEQUENCE`, `WITH DEBUGGING MODE`, `CONSOLE IS CRT`, `NUMERIC SIGN`, `SYMBOLIC CHARACTERS` and switches. Names of computers and devices, alphabets, the currency sign and unused classes are still skipped.
+- A condition with a class of `SPECIAL-NAMES` (`IF X IS VOWEL`) is reported as unsupported, not as a syntax error.
+- Haunt the Java said "Not caught" when verification could not run or finish. It now says that the result is open.
 ### Fixed (coverage report)
 - Class conditions (`IS NUMERIC`, `NOT ALPHABETIC`), special registers (`RETURN-CODE`, `TALLY` and others) and subscripts with a space in front of the parenthesis (`WS-TOTAL (I)`) are reported as unsupported, by name. They were syntax errors before, and a syntax error ends the coverage report.
 - The coverage report reads on behind `COPY ... REPLACING ==:TAG:== BY ==X==`, also when the replaced text contains a period.

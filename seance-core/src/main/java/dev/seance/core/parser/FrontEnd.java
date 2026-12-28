@@ -79,6 +79,9 @@ public final class FrontEnd {
     public Program scan(String source, CoverageCollector coverage) {
         SourceNormalizer.Result normalized = normalizer.normalizePartial(source);
         Lexer.LenientResult lexed = lexer.tokenizeLenient(normalized.lines());
+        if (hasDecimalComma(lexed.tokens())) {
+            lexed = lexer.tokenizeLenient(normalized.lines(), true);
+        }
         for (SeanceException e : lexed.errors()) {
             if (e instanceof UnsupportedFeatureException u) {
                 coverage.unsupported(u);
@@ -113,6 +116,21 @@ public final class FrontEnd {
             coverage.cutOff(unreadable);
         }
         return program;
+    }
+
+    /** Whether SPECIAL-NAMES says DECIMAL-POINT IS COMMA, which is unsupported but changes how the rest is read. */
+    private static boolean hasDecimalComma(List<Token> tokens) {
+        boolean specialNames = false;
+        for (Token t : tokens) {
+            if (t.isWord("PROCEDURE") || t.isWord("DATA")) {
+                return false;
+            }
+            if (specialNames && t.isWord("DECIMAL-POINT")) {
+                return true;
+            }
+            specialNames |= t.isWord("SPECIAL-NAMES");
+        }
+        return false;
     }
 
     /**

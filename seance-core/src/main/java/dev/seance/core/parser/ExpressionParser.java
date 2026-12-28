@@ -521,13 +521,10 @@ final class ExpressionParser {
         return t.isWord("POSITIVE") || t.isWord("NEGATIVE") || t.isWord("ZERO");
     }
 
-    private static boolean isClassWord(Token t) {
-        return t.type() == TokenType.WORD && Keywords.CLASSES.contains(t.text());
-    }
-
-    private static void rejectClass(Token t) {
-        if (isClassWord(t)) {
-            throw TokenCursor.unsupported(t, "IS " + t.text(), "The class condition IS " + t.text());
+    private void rejectClass(Token t) {
+        if (t.type() == TokenType.WORD && (Keywords.CLASSES.contains(t.text()) || c.isClassName(t.text()))) {
+            String construct = c.isClassName(t.text()) ? "Class of SPECIAL-NAMES" : "IS " + t.text();
+            throw TokenCursor.unsupported(t, construct, "The class condition IS " + t.text());
         }
     }
 
@@ -580,7 +577,7 @@ final class ExpressionParser {
                         }
                     }
                     default -> {
-                        if (c.isConditionName(t.text())) {
+                        if (c.isConditionName(t.text()) || c.isClassName(t.text())) {
                             return true;
                         }
                         if (Keywords.isVerb(t.text())) {

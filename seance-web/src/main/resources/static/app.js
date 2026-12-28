@@ -781,6 +781,22 @@ const OPERATOR_TEXT = {
   SIZE_ERROR: 'a size-error check was changed',
 };
 
+/** A mutant is caught or not only if every run could be compared; the other verdicts leave it open. */
+const HAUNT_RESULT = {
+  FAILED: {
+    text: 'Caught: the haunted Java no longer matches GnuCOBOL, so verification failed, as it should.',
+    announce: 'was caught: verification failed.',
+  },
+  PASSED: {
+    text: 'Not caught on these inputs: this change did not alter the output. Try Haunt again for another line.',
+    announce: 'was not caught on these inputs.',
+  },
+};
+const HAUNT_OPEN = {
+  text: 'Not decided: verification did not finish, so this does not show whether the change would be caught. The reason is below.',
+  announce: 'was not decided: verification did not finish.',
+};
+
 /** The haunted line: the translation's original next to the mutated one, above the verdict. */
 function renderMutation(mutation, verdict) {
   const box = node('div', 'mutation');
@@ -798,9 +814,7 @@ function renderMutation(mutation, verdict) {
   grid.appendChild(original);
   grid.appendChild(mutated);
   box.appendChild(grid);
-  box.appendChild(node('p', null, verdict === 'FAILED'
-    ? 'Caught: the haunted Java no longer matches GnuCOBOL, so verification failed, as it should.'
-    : 'Not caught on these inputs: this change did not alter the output. Try Haunt again for another line.'));
+  box.appendChild(node('p', null, (HAUNT_RESULT[verdict] || HAUNT_OPEN).text));
   return box;
 }
 
@@ -824,9 +838,7 @@ async function verify(haunted) {
     renderVerdict(r.data);
     if (r.data.mutation) {
       el.verifyResult.insertBefore(renderMutation(r.data.mutation, r.data.verdict), el.verifyResult.firstChild);
-      announce(r.data.verdict === 'FAILED'
-        ? `Haunted line ${r.data.mutation.line} was caught: verification failed.`
-        : `Haunted line ${r.data.mutation.line} was not caught on these inputs.`);
+      announce(`Haunted line ${r.data.mutation.line} ${(HAUNT_RESULT[r.data.verdict] || HAUNT_OPEN).announce}`);
     } else {
       announce(`Verification ${r.data.verdict}: ${r.data.runsMatched} of ${r.data.runsRequested} runs matched.`);
     }
