@@ -113,6 +113,13 @@ class StaticAssetsTest {
     }
 
     @Test
+    void longOutputLinesDoNotWidenThePage() throws IOException {
+        assertThat(file("styles.css")).containsPattern("table\\.failures \\{[^}]*table-layout: fixed")
+                .containsPattern("\\.table-scroll \\{[^}]*overflow-x: auto");
+        assertThat(file("app.js")).contains("node('table', 'failures')", "node('div', 'table-scroll')");
+    }
+
+    @Test
     void everyControlHasALabelAndThereIsALiveRegion() throws IOException {
         String html = file("index.html");
         Matcher controls = Pattern.compile("<(button|select|textarea)\\b([^>]*)>").matcher(html);

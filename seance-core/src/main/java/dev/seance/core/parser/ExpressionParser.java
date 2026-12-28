@@ -441,6 +441,7 @@ final class ExpressionParser {
         if (isSignWord(t)) {
             return new C(new SignCondition(left.node, sign(c.advance()), not), left.depth + 1);
         }
+        rejectClass(t);
         if (!startsRelationalOperator(0)) {
             if ((afterConnective || carry == Carry.BLOCKED) && !is && !not && c.position() == save) {
                 useCarry(start);
@@ -520,6 +521,16 @@ final class ExpressionParser {
         return t.isWord("POSITIVE") || t.isWord("NEGATIVE") || t.isWord("ZERO");
     }
 
+    private static boolean isClassWord(Token t) {
+        return t.type() == TokenType.WORD && Keywords.CLASSES.contains(t.text());
+    }
+
+    private static void rejectClass(Token t) {
+        if (isClassWord(t)) {
+            throw TokenCursor.unsupported(t, "IS " + t.text(), "The class condition IS " + t.text());
+        }
+    }
+
     private static UnsupportedFeatureException abbreviated(Token t, String what) {
         return new UnsupportedFeatureException("Abbreviated condition",
                 "Abbreviated conditions " + what + " not supported; repeat the subject", t.line(), t.column());
@@ -558,7 +569,8 @@ final class ExpressionParser {
                 }
             } else if (t.type() == TokenType.WORD) {
                 switch (t.text()) {
-                    case "EQUAL", "GREATER", "LESS", "AND", "OR", "NOT", "IS", "POSITIVE", "NEGATIVE" -> {
+                    case "EQUAL", "GREATER", "LESS", "AND", "OR", "NOT", "IS", "POSITIVE", "NEGATIVE",
+                            "NUMERIC", "ALPHABETIC", "ALPHABETIC-LOWER", "ALPHABETIC-UPPER" -> {
                         return true;
                     }
                     case "ZERO" -> {
@@ -625,6 +637,7 @@ final class ExpressionParser {
     }
 
     private WhenObject valueObject(Expression subject) {
+        rejectClass(c.peek(c.atWord("NOT") ? 1 : 0));
         if (startsWithoutSubject() || c.atWord("NOT") && (c.peek(1).isWord("POSITIVE") || c.peek(1).isWord("NEGATIVE"))) {
             WhenObject partial = new WhenObject.Partial(partialCondition(subject));
             if (atThru()) {
@@ -675,6 +688,7 @@ final class ExpressionParser {
             // The generated code computes a longer subject once, so repeating it costs nothing.
             first = relation(new E(subject, 1), 1, not);
         } else {
+            rejectClass(c.peek());
             throw c.expected("a relational operator or a sign condition");
         }
         return orTail(andTail(first)).node;

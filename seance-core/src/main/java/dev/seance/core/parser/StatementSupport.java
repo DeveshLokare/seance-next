@@ -61,7 +61,7 @@ final class StatementSupport {
 
     /**
      * Consumes a data name. Qualification ({@code OF}/{@code IN}) and subscripts or reference
-     * modification ({@code A(1)}, {@code A(1:2)}) are rejected as unsupported.
+     * modification ({@code A(1)}, {@code A (1:2)}) are rejected as unsupported. No other parenthesis can follow a name.
      */
     static Identifier identifier(TokenCursor c) {
         if (!atIdentifier(c)) {
@@ -72,7 +72,7 @@ final class StatementSupport {
         if (next.isWord("OF") || next.isWord("IN")) {
             throw TokenCursor.unsupported(next, "Qualified data name", "Qualified data names (" + next.text() + ")");
         }
-        if (next.isOperator("(") && next.line() == name.line() && next.column() == name.endColumn()) {
+        if (next.isOperator("(")) {
             throw TokenCursor.unsupported(next, "Subscript or reference modification", "Subscripts and reference modification on " + name.text());
         }
         return new Identifier(name.text(), name.line(), name.column());

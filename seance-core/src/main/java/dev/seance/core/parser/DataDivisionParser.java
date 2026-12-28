@@ -99,7 +99,7 @@ final class DataDivisionParser {
                 continue;
             }
             if (level == 1 || level == 77) {
-                closeAll(open);
+                closeAll(open, levelToken);
                 Entry e = entryBody(level, levelToken);
                 top.add(e);
                 open.push(e);
@@ -108,10 +108,10 @@ final class DataDivisionParser {
             // A level-77 item is never closed by level comparison, so a following 05-49 entry is
             // reported as "level 77 as a group" below.
             while (!open.isEmpty() && open.peek().level != 77 && open.peek().level >= level) {
-                close(open.pop());
+                close(open.pop(), levelToken);
             }
             Entry parent = open.peek();
-            if (parent == null && lenient()) {
+            if (parent == null && lenient(levelToken)) {
                 Entry e = entryBody(level, levelToken);
                 top.add(e);
                 open.push(e);
@@ -126,14 +126,14 @@ final class DataDivisionParser {
                         "Level 77 item " + describe(parent)
                         + " cannot have subordinate items (level 77 as a group is not supported)",
                         levelToken.line(), levelToken.column()));
-                closeAll(open);
+                closeAll(open, levelToken);
                 Entry e = entryBody(level, levelToken);
                 e.incomplete = true;
                 top.add(e);
                 open.push(e);
                 continue;
             }
-            if (parent.pic.isPresent() && !parent.incomplete && !lenient()) {
+            if (parent.pic.isPresent() && !parent.incomplete && !lenient(levelToken)) {
                 throw new ParseException("Data item " + describe(parent)
                         + " has a PIC clause, so it cannot have subordinate items", levelToken.line(),
                         levelToken.column());
@@ -142,7 +142,7 @@ final class DataDivisionParser {
                 report(new UnsupportedFeatureException("VALUE on a group item", "VALUE on a group item (" + describe(parent)
                         + ") is not supported", parent.valueToken.line(), parent.valueToken.column()));
             }
-            if (!parent.children.isEmpty() && parent.children.get(0).level != level && !lenient()) {
+            if (!parent.children.isEmpty() && parent.children.get(0).level != level && !lenient(levelToken)) {
                 throw new ParseException("Level " + levelToken.text() + " does not match the level "
                         + String.format("%02d", parent.children.get(0).level) + " of the other items in "
                         + describe(parent), levelToken.line(), levelToken.column());
@@ -151,7 +151,7 @@ final class DataDivisionParser {
             parent.children.add(e);
             open.push(e);
         }
-        closeAll(open);
+        closeAll(open, c.peek());
         return top.stream().filter(Entry::isUsable).map(Entry::build).toList();
     }
 
@@ -165,9 +165,9 @@ final class DataDivisionParser {
         c.coverage().unsupported(e);
     }
 
-    /** With skipped copybooks, a missing parent, child or PIC says nothing about the program. */
-    private boolean lenient() {
-        return c.collecting() && c.coverage().hasCopybooks();
+    /** Behind a skipped copybook, a missing parent, child or PIC in front of {@code at} says nothing about the program. */
+    private boolean lenient(Token at) {
+        return c.collecting() && c.coverage().hasCopybookBefore(at.line(), at.column());
     }
 
     /** FD and SD entries of a FILE SECTION, which only a coverage scan reads this far. */
@@ -210,15 +210,15 @@ final class DataDivisionParser {
                 || Keywords.UNSUPPORTED_USAGES.contains(t.text()) || Keywords.UNSUPPORTED_DATA_CLAUSES.contains(t.text()));
     }
 
-    private void closeAll(Deque<Entry> open) {
+    private void closeAll(Deque<Entry> open, Token next) {
         while (!open.isEmpty()) {
-            close(open.pop());
+            close(open.pop(), next);
         }
     }
 
-    /** An item without PIC must have children (Req 9.9). */
-    private void close(Entry e) {
-        if (e.incomplete || lenient()) {
+    /** An item without PIC must have children (Req 9.9). {@code next} is the first token behind them. */
+    private void close(Entry e, Token next) {
+        if (e.incomplete || lenient(next)) {
             return;
         }
         if (e.pic.isEmpty() && e.children.isEmpty()) {
@@ -234,7 +234,7 @@ final class DataDivisionParser {
         if (name.type() != TokenType.WORD || Keywords.isReserved(name.text())) {
             throw c.expected("a condition name after level 88");
         }
-        if (parent == null && !lenient()) {
+        if (parent == null && !lenient(levelToken)) {
             throw new ParseException("Level 88 item " + name.text() + " has no data item above it",
                     levelToken.line(), levelToken.column());
         }

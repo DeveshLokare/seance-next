@@ -128,6 +128,52 @@ class CoverageTest {
     }
 
     @Test
+    void theTextThatCopyReplacesIsNoCobol() {
+        CoverageReport r = Seance.coverage(program(List.of("COPY R REPLACING ==:TAG:== BY ==W==.",      // 5
+                        "COPY S REPLACING ==01 :T:-REC.== BY ==01 W-REC.==", "   ==:P:== BY ==PIC X(5)==.", // 6, 7
+                        "01 A PIC 9."),
+                "    MOVE W-ID TO A", "    GO TO MAIN-PARA."));
+        assertThat(r.stoppedAt()).isEmpty();
+        assertThat(found(r)).containsExactly("5 COPY", "6 COPY", "12 GO TO");
+        // Without a closing == the statement ends at its first period.
+        assertThat(found(Seance.coverage(program(List.of("COPY R REPLACING ==:T: BY X.", "01 A PIC 9."),
+                "    GO TO MAIN-PARA.")))).containsExactly("5 COPY", "9 GO TO");
+    }
+
+    @Test
+    void aCopybookExplainsNoErrorInFrontOfIt() {
+        assertThat(Seance.coverage(program(List.of("01 A PIC 9 : .", "COPY R."), "    DISPLAY A."))
+                .stoppedAt().orElseThrow().message()).isEqualTo("Unexpected character ':'");
+        assertThat(Seance.coverage(program(List.of("01 G.", "77 A PIC 9.", "COPY R."), "    DISPLAY A."))
+                .stoppedAt().orElseThrow().message()).isEqualTo("Elementary item G has no PIC clause");
+        assertThat(Seance.coverage(program(A, "    MOVE A X.", "    COPY R.")).stoppedAt().orElseThrow().message())
+                .contains("Expected TO in MOVE");
+        assertThat(Seance.coverage(program(List.of("77 A PIC 9.", "01 G.", "COPY R."), "    DISPLAY A.")).stoppedAt())
+                .isEmpty();
+    }
+
+    @Test
+    void whatIsKnownOfAStatementIsReportedNextToUncertainNames() {
+        CoverageReport r = Seance.coverage(program(List.of("01 A PIC 9.", "01 P PIC S9(5) COMP-3.", "COPY REST."),
+                "    COMPUTE P = P * (1 + A) ** A",                                                    // 10
+                "    IF P = 1 AND A = 2 ** A DISPLAY A END-IF",                                        // 11
+                "    IF P > A * 3 ** A DISPLAY A END-IF",                                              // 12
+                "    MOVE 4 TO RETURN-CODE",                                                           // 13
+                "    COMPUTE P = P ** 2."));
+        assertThat(r.stoppedAt()).isEmpty();
+        assertThat(found(r)).containsExactly("6 USAGE COMP-3", "7 COPY", "10 Variable exponent",
+                "11 Variable exponent", "12 Variable exponent", "13 RETURN-CODE");
+    }
+
+    @Test
+    void aRegisterIsReportedEvenIfTheProgramDeclaresItsName() { // probe S23
+        CoverageReport r = Seance.coverage(program(List.of("01 TALLY PIC 9.", "01 COB-CRT-STATUS PIC 9(4)."),
+                "    DISPLAY TALLY", "    DISPLAY COB-CRT-STATUS."));
+        assertThat(found(r)).containsExactly("9 TALLY");
+        assertThat(found(Seance.coverage(program(A, "    DISPLAY COB-CRT-STATUS.")))).containsExactly("9 COB-CRT-STATUS");
+    }
+
+    @Test
     void unsupportedChecksOfTheValidatorAreReportedToo() {
         CoverageReport r = Seance.coverage(program(List.of("01 A PIC 9.", "01 X PIC X.", "01 G.", "   05 B PIC 9."),
                 "    MOVE X TO A", "    MOVE G TO X", "    IF 1 / A > 2 DISPLAY G END-IF", "    PERFORM MAIN-PARA."));

@@ -52,6 +52,9 @@ final class Keywords {
     static final Set<String> CATEGORIES = Set.of("NUMERIC", "ALPHANUMERIC", "ALPHABETIC", "NUMERIC-EDITED",
             "ALPHANUMERIC-EDITED", "NATIONAL", "NATIONAL-EDITED");
 
+    /** The words of a class condition ({@code A IS NUMERIC}). */
+    static final Set<String> CLASSES = Set.of("NUMERIC", "ALPHABETIC", "ALPHABETIC-LOWER", "ALPHABETIC-UPPER");
+
     private static final Set<String> OTHER_RESERVED = Set.of(
             "TO", "FROM", "BY", "INTO", "GIVING", "ROUNDED", "REMAINDER", "ON", "SIZE", "ERROR",
             "NOT", "ELSE", "THEN", "END-IF", "END-PERFORM", "END-ADD", "END-SUBTRACT", "END-MULTIPLY",
@@ -69,7 +72,7 @@ final class Keywords {
 
     static boolean isReserved(String word) {
         return SUPPORTED_VERBS.contains(word) || UNSUPPORTED_VERBS.contains(word) || OTHER_RESERVED.contains(word)
-                || UNSUPPORTED_USAGES.contains(word) || CATEGORIES.contains(word)
+                || UNSUPPORTED_USAGES.contains(word) || CATEGORIES.contains(word) || CLASSES.contains(word)
                 || UNSUPPORTED_DATA_CLAUSES.contains(word);
     }
 

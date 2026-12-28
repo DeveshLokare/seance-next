@@ -124,6 +124,9 @@ public final class Validator {
             + " GnuCOBOL's divide-by-zero behaviour in conditions is inconsistent. Compute the value into a field"
             + " first (COMPUTE WS-TEMP = A / B) and compare that field instead.";
 
+    private static final Set<String> REGISTERS = Set.of("RETURN-CODE", "TALLY", "SORT-RETURN",
+            "NUMBER-OF-CALL-PARAMETERS", "WHEN-COMPILED", "XML-CODE", "JSON-CODE");
+
     /** Ends one check of a coverage scan without a result, because a name in it was not read completely. */
     private static final class UncertainName extends RuntimeException {
         private static final long serialVersionUID = 1L;
@@ -205,6 +208,20 @@ public final class Validator {
                 coverage.stopped(e);
             } catch (UncertainName e) {
                 // Nothing can be said about this part.
+            }
+        }
+
+        /** Runs both checks. In a scan, a name in the first that was not read completely does not hide the second. */
+        private void both(Runnable first, Runnable second) {
+            UncertainName uncertain = null;
+            try {
+                first.run();
+            } catch (UncertainName e) {
+                uncertain = e;
+            }
+            second.run();
+            if (uncertain != null) {
+                throw uncertain;
             }
         }
 
@@ -436,8 +453,7 @@ public final class Validator {
                     x.remainder().ifPresent(id -> numericItem(id, "arithmetic"));
                 }
                 case Compute x -> {
-                    numericItem(x.target(), "COMPUTE");
-                    arithmetic(x.expr());
+                    both(() -> numericItem(x.target(), "COMPUTE"), () -> arithmetic(x.expr()));
                     constantValue(x.expr());
                     if (x.sizeError().isPresent()) {
                         zeroPower(x.expr());
@@ -602,13 +618,15 @@ public final class Validator {
                 case Identifier id -> numericItem(id, "arithmetic");
                 case UnaryMinus u -> arithmetic(u.operand());
                 case BinaryOp b -> {
-                    arithmetic(b.left());
-                    if (b.op() == BinOp.POW && !isNonNegativeIntegerLiteral(b.right())) {
-                        Identifier at = leftmost(b.right());
-                        throw new UnsupportedFeatureException("Variable exponent",
-                                "The exponent of ** must be a non-negative integer literal", pos(at.line()), pos(at.column()));
-                    }
-                    arithmetic(b.right());
+                    both(() -> arithmetic(b.left()), () -> {
+                        if (b.op() == BinOp.POW && !isNonNegativeIntegerLiteral(b.right())) {
+                            Identifier at = leftmost(b.right());
+                            throw new UnsupportedFeatureException("Variable exponent",
+                                    "The exponent of ** must be a non-negative integer literal",
+                                    pos(at.line()), pos(at.column()));
+                        }
+                        arithmetic(b.right());
+                    });
                 }
                 case StringLiteral s -> throw new ParseException("Alphanumeric literal '" + s.value()
                         + "' cannot be used in arithmetic", pos(s.line()), pos(s.column()));
@@ -638,8 +656,10 @@ public final class Validator {
                     oversizedNegative(r.left(), r.op(), r.right(), 0, 0);
                     oversizedNegative(r.right(), r.op(), r.left(), 0, 0);
                     decimalConstants(r);
-                    Kind left = comparand(r.left());
-                    Kind right = comparand(r.right());
+                    Kind[] kinds = new Kind[2];
+                    both(() -> kinds[0] = comparand(r.left()), () -> kinds[1] = comparand(r.right()));
+                    Kind left = kinds[0];
+                    Kind right = kinds[1];
                     if (left == Kind.NUMERIC && right == Kind.ALPHANUMERIC
                             || left == Kind.ALPHANUMERIC && right == Kind.NUMERIC) {
                         Identifier at = leftmost(r.left());
@@ -662,14 +682,8 @@ public final class Validator {
                     oversizedNegative(entry.condition().test(entry.item()), t.name());
                 }
                 case Not n -> condition(n.inner());
-                case And a -> {
-                    condition(a.left());
-                    condition(a.right());
-                }
-                case Or o -> {
-                    condition(o.left());
-                    condition(o.right());
-                }
+                case And a -> both(() -> condition(a.left()), () -> condition(a.right()));
+                case Or o -> both(() -> condition(o.left()), () -> condition(o.right()));
             }
         }
 
@@ -902,6 +916,12 @@ public final class Validator {
 
         /** Resolves a data reference that must be an elementary item. */
         private DataItem elementary(Identifier id, String context) {
+            // For GnuCOBOL an item with the name of a register is ambiguous, except COB-CRT-STATUS.
+            if (REGISTERS.contains(id.name())
+                    || id.name().equals("COB-CRT-STATUS") && symbols.dataItem(id.name()).isEmpty()) {
+                throw new UnsupportedFeatureException(id.name(), "The special register " + id.name()
+                        + " is not supported", pos(id.line()), pos(id.column()));
+            }
             if (coverage != null && coverage.isUncertain(id.name(), symbols.dataItem(id.name()).isPresent())) {
                 throw UncertainName.INSTANCE;
             }

@@ -28,7 +28,8 @@ public final class CoverageCollector {
     private final Set<String> uncertainNames = new HashSet<>();
     private final Set<Long> blockedStatements = new HashSet<>();
     private int statements;
-    private boolean copybooks;
+    /** Where the first COPY stood, or null. */
+    private Finding copybook;
     private boolean sections;
     private SeanceException stop;
     private Finding cutoff;
@@ -89,16 +90,19 @@ public final class CoverageCollector {
 
     /** Whether nothing reliable is known about this name; {@code declared} tells whether it was seen at all. */
     public boolean isUncertain(String name, boolean declared) {
-        return uncertainNames.contains(name) || copybooks && !declared;
+        return uncertainNames.contains(name) || copybook != null && !declared;
     }
 
     /** A COPY statement was skipped, so any name may be declared elsewhere. */
-    public void copybook() {
-        copybooks = true;
+    public void copybook(int line, int column) {
+        if (copybook == null) {
+            copybook = new Finding("", "", line, column);
+        }
     }
 
-    public boolean hasCopybooks() {
-        return copybooks;
+    /** Whether a COPY was skipped in front of this position. A copybook explains nothing that stands before it. */
+    public boolean hasCopybookBefore(int line, int column) {
+        return copybook != null && copybook.before(new Finding("", "", line, column));
     }
 
     /** The program has PROCEDURE DIVISION sections, so a paragraph name may occur in several of them. */

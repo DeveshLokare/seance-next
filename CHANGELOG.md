@@ -6,6 +6,14 @@ accumulate under **Unreleased** until the first tagged version. Numbers in paren
 `cobol-parser` task IDs.
 
 ## [Unreleased]
+### Fixed (coverage report)
+- Class conditions (`IS NUMERIC`, `NOT ALPHABETIC`), special registers (`RETURN-CODE`, `TALLY` and others) and subscripts with a space in front of the parenthesis (`WS-TOTAL (I)`) are reported as unsupported, by name. They were syntax errors before, and a syntax error ends the coverage report.
+- The coverage report reads on behind `COPY ... REPLACING ==:TAG:== BY ==X==`, also when the replaced text contains a period.
+- The coverage report finds a variable exponent next to an item that is unsupported itself (`COMP-3`).
+- An error in front of a `COPY` is reported. The report took the copybook as its explanation, although a copybook can only explain what follows it.
+- An item that is named like a special register and used (`01 TALLY PIC 9.`) is rejected; GnuCOBOL rejects it too.
+### Fixed (web page)
+- A long output line in the tables of failing runs scrolls inside its cell. It made the whole page wider before.
 ### Added (sample and wrap-up of milestone 1)
 - Sample `ticket-pricing`, the seventh: a ticket counter with a menu in `EVALUATE` (`THRU`, `ALSO`, `ANY`, `TRUE`, `WHEN OTHER`), level-88 names and `ON SIZE ERROR`, with a stored explanation. A test checks that 100 generated runs reach every `WHEN` branch and both size-error branches. The other six samples, their Java and their inputs are unchanged.
 ### Changed (sample and wrap-up of milestone 1)

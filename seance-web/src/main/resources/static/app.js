@@ -542,7 +542,7 @@ function outputPre(text, diffLine) {
 }
 
 function failureTable(failures, caption) {
-  const table = node('table');
+  const table = node('table', 'failures');
   if (caption) table.appendChild(node('caption', 'visually-hidden', caption));
   const head = node('tr');
   ['Run', 'Input lines', 'Expected (GnuCOBOL)', 'Actual (Java)'].forEach((h) => head.appendChild(node('th', null, h)));
@@ -567,7 +567,9 @@ function failureTable(failures, caption) {
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
-  return table;
+  const scroller = node('div', 'table-scroll');
+  scroller.appendChild(table);
+  return scroller;
 }
 
 function renderVerdict(data) {

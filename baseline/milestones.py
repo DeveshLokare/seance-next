@@ -1,11 +1,11 @@
 """Which milestones of docs/ROADMAP.md each program in programs/ needs, by patterns in the source: python milestones.py
-A rough count for planning. The coverage report is exact, but stops early in many of these programs."""
+A rough count for planning. The coverage report (scripts/coverage) is exact: it reads all 20 to the end."""
 import re,glob,collections,os
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'programs'))
 T={2:{'COMP':r'\bCOMP(-[35])?\b|\bBINARY\b|PACKED-DECIMAL','edited PIC':r'\bPIC\s+(?=\S*[Z$*/,+B]|\S*\bCR|\S*9\.9|\S*-)(?!X\(|S9)\S+','REDEFINES':r'\bREDEFINES\b','class test':r'\b(NUMERIC|ALPHABETIC)\b','variable exponent':r'\*\*\s*[A-Z(]','SIGN clause':r'\bSEPARATE\b','BLANK ZERO':r'BLANK WHEN'},
 3:{'OCCURS':r'\bOCCURS\b','ref mod':r'\([^()]*\w\s*:\s*[^()]*\)','STRING etc':r'\b(STRING|UNSTRING|INSPECT)\b','SEARCH':r'\bSEARCH\b','FUNCTION':r'\bFUNCTION\b','ACCEPT FROM':r'ACCEPT\s+\S+\s+FROM'},
 4:{'GO TO':r'\bGO TO\b','PERFORM THRU':r'PERFORM\s+\S+\s+(THRU|THROUGH)','SECTIONs':r'(?m)^\s*(?!WORKING-STORAGE|LINKAGE|FILE\b|INPUT-OUTPUT|CONFIGURATION)[\w-]+\s+SECTION\.'},
-5:{'files':r'FILE SECTION','COPY':r'\bCOPY\b','RETURN-CODE':r'RETURN-CODE','SORT':r'(?m)^\s*SORT\b','indexed':r'\bINDEXED\b(?!\s+BY)'},
+5:{'files':r'FILE SECTION','COPY':r'\bCOPY\b','RETURN-CODE':r'(?<![\w-])RETURN-CODE','SORT':r'(?m)^\s*SORT\b','indexed':r'\bINDEXED\b(?!\s+BY)'},
 6:{'CALL':r'\bCALL\b','LINKAGE':r'LINKAGE SECTION'}}
 M1={'EVALUATE':r'\bEVALUATE\b','88-level':r'(?m)^\s*88\s','SIZE ERROR':r'SIZE ERROR','REMAINDER':r'\bREMAINDER\b','INITIALIZE':r'\bINITIALIZE\b','levels 02-49':r'(?m)^\s*(0[2-9]|[1-4]\d)\s+[\w-]','FILLER':r'\bFILLER\b'}
 need={};use=collections.Counter();m1=collections.Counter()

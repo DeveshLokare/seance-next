@@ -314,7 +314,7 @@ final class ProcedureParser {
 
     /** Whether an earlier finding explains a syntax error in the text from {@code start} to the current token. */
     private boolean explained(int start) {
-        return afterFinding || c.coverage().hasCopybooks() || c.touchesUncertainName(start);
+        return afterFinding || c.coverage().hasCopybookBefore(c.current().line(), c.current().column()) || c.touchesUncertainName(start);
     }
 
     private boolean startsStatement(Token t) {

@@ -360,6 +360,10 @@ td code, td pre { font-family: var(--mono); }
 .facts { color: var(--muted); }
 .facts strong { color: var(--text); }
 
+.table-scroll { overflow-x: auto; }
+/* Fixed columns: a long output line scrolls inside its cell instead of widening the page. */
+table.failures { table-layout: fixed; min-width: 40rem; }
+table.failures th:first-child { width: 3.5rem; }
 .failure-heading { margin: 1rem 0 0.25rem; font-size: 1rem; color: var(--fail); }
 pre.out {
   margin: 0;

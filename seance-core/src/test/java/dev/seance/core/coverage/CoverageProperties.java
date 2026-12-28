@@ -154,6 +154,11 @@ class CoverageProperties {
             "IF (1 = 2) OR 3|DISPLAY 'A' ELSE|DISPLAY 'B'|END-IF",
             "MOVE FUNCTION MAX(1 2) TO ZZ-A",
             "MOVE ZZ-T(3) TO ZZ-A",
+            "MOVE ZZ-T (3) TO ZZ-A",
+            "MOVE 16 TO RETURN-CODE",
+            "IF ZZ-A IS NOT NUMERIC OR ZZ-B = 1|DISPLAY 'A' ELSE|DISPLAY 'B'|END-IF",
+            "PERFORM UNTIL (ZZ-A ALPHABETIC)|DISPLAY 'L'|END-PERFORM",
+            "EVALUATE ZZ-A (1:2) WHEN NUMERIC|DISPLAY 'A' WHEN OTHER|DISPLAY 'B' END-EVALUATE",
             "SET ZZ-A TO 1",
             "SORT ZZ-S ON ASCENDING KEY ZZ-K|INPUT PROCEDURE IS ZZ-P OUTPUT PROCEDURE IS ZZ-Q",
             "EXIT PERFORM",
@@ -168,6 +173,8 @@ class CoverageProperties {
     private static final List<String> DATA = List.of(
             "01 ZD# PIC ZZ9.|   88 ZC# VALUE 5.",
             "01 ZD# PIC S9(5) COMP-3 VALUE ZERO.",
+            "COPY ZB# REPLACING ==:TAG:== BY ==ZT#==.",
+            "COPY ZB# REPLACING ==01 :TAG:-REC.==|   BY ==01 ZT#-REC.==.",
             "01 ZD# OCCURS 5 TIMES INDEXED BY ZI#.|   05 ZE# PIC 9.|   05 ZF# PIC X.",
             "01 ZD# REDEFINES ZX.|   05 ZE# PIC 9.");
 

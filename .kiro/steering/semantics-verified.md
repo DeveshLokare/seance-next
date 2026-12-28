@@ -9,7 +9,7 @@ Part of the rules in `cobol-semantics.md`, which is always loaded. GnuCOBOL wins
 
 ## Verified against GnuCOBOL
 Checked with **GnuCOBOL 3.2.0** in the Docker dev image (`Dockerfile.dev`: `eclipse-temurin:21-jdk`, apt package `gnucobol3`; `cobc -x`, default dialect, fixed format) on 2026-12-04, with the probes in `verification/` (`scripts/run-probes`). The spec assumed Ubuntu would give 3.1.2; the image actually gives 3.2.0. The local MSYS2 build is also 3.2.0 and differs only where noted. **The Docker result is the one the runtime follows.** Row ids are the probe names in `verification/`.
-Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7g, S10c, S11b to S11h, S18 to S21b, S5p, S15b, S22 and N19d on 2026-12-27 in the same image, for `coverage-and-syntax`.
+Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7g, S10c, S11b to S11h, S18 to S21b, S5p, S15b, S22 and N19d on 2026-12-27 in the same image, for `coverage-and-syntax`; S23 on 2026-12-28.
 
 | Row | Behaviour | Probe output (Docker, GnuCOBOL 3.2.0) | Status |
 |---|---|---|---|
@@ -135,6 +135,7 @@ Rows S1 to S17 were recorded on 2026-12-26 and S1b to S1i, S3b to S3e, S7b to S7
 | S20 | `ADD ... TO A B C` where A is an addend | one addend is read again for each receiver, several are summed once; literal zeros behind an addend do not count | VERIFIED, **corrected**: v1 always read them again |
 | S21, S21b | literals that start with a point; `1 +.5` | `DISPLAY .5 .50 -.5` as written; "unexpected Literal" | VERIFIED; S21b COMPILE ERROR |
 | S22 | comparison of two constants, also sums and products of literals | right for integers, for `- 1.5` and for items; with decimals `-60.8 >= -25.0` and `1.23 = 12.3` are true, `131.47 >= 99.199` and `11 >= -5.1 + 13.5` false. Of 7,500 random pairs 279 were wrong, always with decimals | VERIFIED: GnuCOBOL bug -> rejected |
+| S23 | `DISPLAY TALLY` with an own item TALLY | "'TALLY' is ambiguous; needs qualification" | VERIFIED: COMPILE ERROR |
 | S11 | levels 02 and 03, FILLER, unnamed item, EXIT paragraph, END PROGRAM | `[A][D]` | VERIFIED |
 | S11b | EXIT paragraphs as targets of every PERFORM and of fall-through, with extra periods; END PROGRAM over two lines, in quotes, then comments | `I 4`, `NEXT`, `LAST` | VERIFIED |
 | S11c | `END PROGRAM p-s11c.` for `P-S11C` | "END PROGRAM 'p-s11c' is different from PROGRAM-ID 'P-S11C'" | VERIFIED: COMPILE ERROR |
